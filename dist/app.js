@@ -407,9 +407,15 @@ function renderGoal() {
   status.classList.toggle("success", plan.reached);
   if (!plan.target) status.textContent = "Enter the extra gold you need to build a buy list.";
   else if (!plan.candidateCount) status.textContent = "No vetted Horde vendor items qualify in this scan. Try the online source or check again after a new scan.";
-  else if (plan.reached) status.textContent = `This ${plan.rows.length}-item list covers ${objective} in projected profit if all ${units} copies sell. Post one of each item at a time.`;
+  else if (plan.reached) status.textContent = `This ${plan.rows.length}-item list covers ${objective} in projected profit if all ${units} ${units === 1 ? "unit sells" : "units sell"}. Post one copy of each item at a time.`;
   else if (budget !== "") status.textContent = `This list fits your spending limit but falls short of ${objective}. The remaining profit target is shown below.`;
-  else status.textContent = `The current 4–5 item list falls short of ${objective} at three copies per item. Review the gap before buying.`;
+  else status.replaceChildren(
+    document.createTextNode(`At current prices, the three-copy cap projects at most `),
+    money(plan.profit),
+    document.createTextNode(` from this ${plan.rows.length}-item list. ${objective} still needs `),
+    money(plan.shortfall),
+    document.createTextNode(` more; check a new scan before buying.`)
+  );
   const body = $("goal-results");
   body.replaceChildren();
   if (!plan.rows.length) {

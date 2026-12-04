@@ -49,7 +49,7 @@ test("trade shortlist excludes slow sellers and tiny margins before ranking", ()
   assert.deepEqual(tradePicks(items, { query: "2" }).map(item => item.id), [2]);
 });
 
-test("gold goal builds a current five-item basket and keeps a useful partial list", () => {
+test("gold goal resizes the buy list as the target changes and keeps a useful partial list", () => {
   const items = [
     { id: 20754, name: "Formula: Lesser Mana Oil", demand: 10.7, profit: 18404, cost: 10000, floor: 29899 },
     { id: 13948, name: "Recipe: Mightfish Steak", demand: 7.5, profit: 26138, cost: 20000, floor: 48567 },
@@ -61,9 +61,15 @@ test("gold goal builds a current five-item basket and keeps a useful partial lis
     { id: 5485, name: "Alliance-only recipe", demand: 100, profit: 100000, cost: 400, floor: 200000 },
     { id: 13949, name: "Slow recipe", demand: 4, profit: 100000, cost: 20000, floor: 200000 }
   ];
+  const one = planGoldGoal(items, { targetGold: 1 });
+  assert.deepEqual(one.rows.map(row => [row.item.id, row.quantity]), [[195, 1]]);
   const four = planGoldGoal(items, { targetGold: 4 });
   assert.equal(four.reached, true);
-  assert.deepEqual(four.rows.map(row => row.item.id), [20754, 13948, 195, 16112]);
+  assert.deepEqual(four.rows.map(row => [row.item.id, row.quantity]), [[13948, 1], [195, 1]]);
+  const ten = planGoldGoal(items, { targetGold: 10 });
+  assert.equal(ten.reached, true);
+  assert.equal(ten.rows.length, 4);
+  assert.notDeepEqual(ten.rows.map(row => row.item.id), four.rows.map(row => row.item.id));
   const five = planGoldGoal(items, { targetGold: 30 });
   assert.equal(five.reached, true);
   assert.deepEqual(five.rows.map(row => [row.item.id, row.quantity]), [[20754, 3], [13948, 3], [20755, 3], [195, 3], [13945, 3]]);
@@ -71,6 +77,11 @@ test("gold goal builds a current five-item basket and keeps a useful partial lis
   assert.equal(five.profit, 305637);
   assert.equal(five.candidateCount, 7);
   assert.equal(five.rows[0].route.name, "Kania");
+  const beyondCap = planGoldGoal(items, { targetGold: 40 });
+  assert.equal(beyondCap.reached, false);
+  assert.equal(beyondCap.rows.length, 5);
+  assert.equal(beyondCap.profit, beyondCap.maxProfit);
+  assert.ok(beyondCap.rows.every(row => row.quantity <= 3));
   const funded = planGoldGoal(items, { targetGold: 30, budgetGold: 5 });
   assert.equal(funded.reached, false);
   assert.equal(funded.rows.length, 4);

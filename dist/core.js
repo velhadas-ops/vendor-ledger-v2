@@ -166,49 +166,48 @@ export function planGoldGoal(items, { targetGold, budgetGold = "", batchLimit = 
     item.demand >= GOLD_GOAL_MIN_DAILY && item.profit >= GOLD_GOAL_MIN_PROFIT &&
     item.cost > 0 && item.floor > 0)
     .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name));
-  const selected = candidates.slice(0, GOLD_GOAL_MAX_ITEMS);
-  const maxProfit = selected.reduce((total, item) => total + item.profit * limit, 0);
+  const maxProfit = [...candidates].sort((a, b) => b.profit - a.profit)
+    .slice(0, GOLD_GOAL_MAX_ITEMS).reduce((total, item) => total + item.profit * limit, 0);
   const empty = { target, budget, rows: [], spent: 0, profit: 0, maxProfit,
     shortfall: target, reached: false, candidateCount: candidates.length, batchLimit: limit };
-  if (!target || !selected.length) return empty;
+  if (!target || !candidates.length) return empty;
+  const bestSingleProfit = Math.max(...candidates.map(item => item.profit));
+  const minimumItems = Math.min(4, Math.max(1, Math.ceil(target / bestSingleProfit)));
 
-  const groups = size => {
-    const result = [];
-    const visit = (start, picked) => {
-      if (picked.length === size) { result.push(picked); return; }
-      for (let index = start; index <= candidates.length - (size - picked.length); index++) visit(index + 1, [...picked, candidates[index]]);
+  // Compare whole shopping lists. A greedy extra-copy pass kept choosing the
+  // same high-demand items even when a smaller goal needed a different mix.
+  const compare = (a, b) => {
+    if (!b) return -1;
+    if (a.reached !== b.reached) return a.reached ? -1 : 1;
+    if (!a.reached) return b.profit - a.profit || a.spent - b.spent || a.effort - b.effort;
+    return a.effort - b.effort || a.units - b.units || a.spent - b.spent ||
+      a.profit - b.profit || a.rows.length - b.rows.length;
+  };
+  const search = sizes => {
+    let best = null;
+    const visit = (start, size, rows, spent, profit, effort, units) => {
+      if (rows.length === size) {
+        const attempt = { target, budget, rows: rows.map(({ item, quantity }) => ({
+          item, route: GOLD_GOAL_VENDOR_ROUTES[item.id], quantity,
+          spend: item.cost * quantity, profit: item.profit * quantity
+        })), spent, profit, effort, units, maxProfit,
+        shortfall: Math.max(0, target - profit), reached: profit >= target,
+        candidateCount: candidates.length, batchLimit: limit };
+        if (compare(attempt, best) < 0) best = attempt;
+        return;
+      }
+      for (let index = start; index <= candidates.length - (size - rows.length); index++) {
+        const item = candidates[index];
+        for (let quantity = 1; quantity <= limit && spent + item.cost * quantity <= budget; quantity++) {
+          visit(index + 1, size, [...rows, { item, quantity }],
+            spent + item.cost * quantity, profit + item.profit * quantity,
+            effort + quantity / item.demand, units + quantity);
+        }
+      }
     };
-    visit(0, []);
-    return result;
+    for (const size of sizes) visit(0, size, [], 0, 0, 0, 0);
+    return best;
   };
-  const attemptFor = chosen => {
-    const basket = chosen.map(item => ({ item, route: GOLD_GOAL_VENDOR_ROUTES[item.id], quantity: 1 }));
-    let spent = basket.reduce((total, row) => total + row.item.cost, 0);
-    if (spent > budget) return null;
-    let profit = basket.reduce((total, row) => total + row.item.profit, 0);
-    while (profit < target) {
-      const next = basket.filter(row => row.quantity > 0 && row.quantity < limit && spent + row.item.cost <= budget)
-        .sort((a, b) => b.item.profit - a.item.profit || b.item.demand - a.item.demand)[0];
-      if (!next) break;
-      next.quantity += 1;
-      spent += next.item.cost;
-      profit += next.item.profit;
-    }
-    const rows = basket.filter(row => row.quantity).map(({ item, route, quantity }) => ({
-      item, route, quantity, spend: item.cost * quantity, profit: item.profit * quantity
-    }));
-    const attempt = { target, budget, rows, spent, profit, maxProfit,
-      shortfall: Math.max(0, target - profit), reached: profit >= target,
-      candidateCount: candidates.length, batchLimit: limit };
-    return attempt;
-  };
-  const plannedSizes = candidates.length >= 4 ? [4, 5].filter(size => size <= candidates.length) : [candidates.length];
-  let attempts = plannedSizes.flatMap(size => groups(size).map(attemptFor).filter(Boolean));
-  if (!attempts.length) attempts = [3, 2, 1].filter(size => size <= candidates.length)
-    .flatMap(size => groups(size).map(attemptFor).filter(Boolean));
-  if (!attempts.length) return empty;
-  attempts.sort((a, b) => Number(b.reached) - Number(a.reached) ||
-    (a.reached ? Math.min(...b.rows.map(row => row.item.demand)) - Math.min(...a.rows.map(row => row.item.demand)) : b.profit - a.profit) ||
-    b.rows.length - a.rows.length || a.spent - b.spent);
-  return attempts[0];
+  return search([1, 2, 3, 4, 5].filter(size => size >= minimumItems && size <= candidates.length)) ||
+    search([3, 2, 1].filter(size => size < minimumItems && size <= candidates.length)) || empty;
 }
