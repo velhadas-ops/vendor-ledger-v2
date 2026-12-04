@@ -227,10 +227,19 @@ function icon(item) {
   const fallback = item.category === "recipes" ? "✧" : item.category === "manuals" ? "≡" : item.category === "potions" ? "◈" : "✦";
   if (/^[a-z0-9_]+$/i.test(item.icon)) {
     const img = document.createElement("img");
-    img.src = `https://render-eu.worldofwarcraft.com/icons/56/${item.icon.toLowerCase()}.jpg`;
+    const iconName = item.icon.toLowerCase();
+    img.src = `https://wow.zamimg.com/images/wow/icons/large/${iconName}.jpg`;
     img.alt = "";
     img.loading = "lazy";
-    img.addEventListener("error", () => { img.remove(); el.textContent = fallback; }, { once: true });
+    img.addEventListener("error", () => {
+      if (!img.dataset.fallback) {
+        img.dataset.fallback = "blizzard";
+        img.src = `https://render-eu.worldofwarcraft.com/icons/56/${iconName}.jpg`;
+      } else {
+        img.remove();
+        el.textContent = fallback;
+      }
+    });
     el.append(img);
   } else {
     el.textContent = fallback;
@@ -255,6 +264,9 @@ function itemCell(item) {
 
 function render() {
   updateSortHeadings();
+  for (const button of document.querySelectorAll("[data-browse-category]")) {
+    button.classList.toggle("active", button.dataset.browseCategory === state.category);
+  }
   $("book-note").hidden = state.category !== "firstaid";
   const books = new Map(firstAidItems.map(item => [item.id, item]));
   const candidates = state.category === "firstaid" ? firstAidItems :
@@ -630,6 +642,23 @@ $("categories").addEventListener("click", event => {
   for (const tab of $("categories").querySelectorAll("button")) tab.classList.toggle("active", tab === button);
   displayLimit = 50;
   render();
+});
+document.querySelector(".market-sidebar").addEventListener("click", event => {
+  const category = event.target.closest("button[data-browse-category]");
+  if (category) {
+    selectView("opportunities");
+    history.replaceState(null, "", "#opportunities");
+    $("categories").querySelector(`button[data-category="${category.dataset.browseCategory}"]`).click();
+    document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
+    return;
+  }
+  const view = event.target.closest("button[data-side-view]");
+  if (view) {
+    const target = view.dataset.sideView;
+    selectView(target);
+    history.replaceState(null, "", target === "goal" ? "#gold-goal" : "#trade-now");
+    document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
+  }
 });
 $("more").addEventListener("click", () => { displayLimit += 50; render(); });
 $("dialog-close").addEventListener("click", () => $("item-dialog").close());

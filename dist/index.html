@@ -7,25 +7,29 @@
   <meta name="description" content="Find WoW Forever EU PvP Horde items you can buy from vendors and list on the auction house for a profit.">
   <title>Vendor Ledger — WoW Forever</title>
   <link rel="stylesheet" href="./styles.css">
+  <link rel="stylesheet" href="./theme.css">
 </head>
 <body>
   <div class="app-shell">
     <aside class="rail" aria-label="Primary navigation">
       <a class="brand" href="#top" aria-label="Vendor Ledger home"><span class="brand-mark">VL</span><span class="brand-name">VENDOR<br>LEDGER</span></a>
+      <span class="edition-pill"><span class="edition-orb">✦</span> FOREVER <span class="edition-caret">⌄</span></span>
       <div class="rail-section-label">WORKSPACE</div>
-      <a class="rail-link active" href="#opportunities"><span class="rail-icon">◈</span> Opportunities</a>
+      <a class="rail-link active" href="#opportunities"><span class="rail-icon">⚒</span> Auction House</a>
       <a class="rail-link" href="#trade-now"><span class="rail-icon">↗</span> Trade now</a>
-      <a class="rail-link" href="#gold-goal"><span class="rail-icon">◎</span> Gold goal</a>
-      <a class="rail-link" href="#method"><span class="rail-icon">≡</span> How it works</a>
+      <a class="rail-link" href="#gold-goal"><span class="rail-icon">◉</span> Gold goal</a>
+      <a class="rail-link" href="#method"><span class="rail-icon">☷</span> How it works</a>
       <div class="rail-bottom"><span class="realm-glyph">H</span><span><strong>EU · PvP · Horde</strong><small>WoW Forever</small></span></div>
     </aside>
 
     <main id="top" class="main">
-      <div class="topline"><span>MARKET INTELLIGENCE <span class="topline-slash">/</span> VENDOR ARBITRAGE</span><span id="feed-status" class="feed-status"><span class="status-pulse"></span> Connecting to market</span></div>
+      <div class="topline"><span>MARKET INTELLIGENCE <span class="topline-slash">◆</span> VENDOR ARBITRAGE</span><span id="feed-status" class="feed-status"><span class="status-pulse"></span> Connecting to market</span></div>
       <section id="opportunities" class="hero">
-        <div class="hero-copy"><span class="eyebrow">VENDOR SCANNER · EU PVP HORDE</span><h1>Find the margin<br><em>before it disappears.</em></h1><p>Vendor goods on the Horde auction house, ranked by net profit and estimated demand. Compare the hourly API with automatically detected Auctionator prices.</p><div class="hero-actions"><button id="refresh" class="primary-button" type="button"><span class="refresh-icon">↻</span> Refresh market</button><span id="scan-time" class="scan-time">Waiting for first scan</span></div></div>
-        <div class="hero-art" aria-hidden="true"><div class="orbit orbit-one"></div><div class="orbit orbit-two"></div><div class="orbit orbit-three"></div><div class="coin"><div class="coin-inner">V</div></div><div class="spark spark-a">✦</div><div class="spark spark-b">✦</div><div class="spark spark-c">✧</div><span class="art-label art-label-top">BUY FROM VENDOR</span><span class="art-label art-label-bottom">SELL ON THE HOUSE</span></div>
+        <div class="hero-copy"><span class="eyebrow">VENDOR LEDGER <span class="topline-slash">◆</span> HORDE · PVP · EU</span><h1>AUCTION HOUSE</h1><p>Find profitable vendor goods on the Horde auction house. Compare live market snapshots with your own Auctionator scan, then build a focused buy list.</p><div class="hero-actions"><button id="refresh" class="primary-button" type="button"><span class="refresh-icon">↻</span> Refresh market</button><span id="scan-time" class="scan-time">Waiting for first scan</span></div></div>
+        <div class="hero-stamp" aria-hidden="true"><span class="stamp-orb">✦</span><span>WORLD OF<br><strong>WARCRAFT</strong><br>FOREVER</span></div>
       </section>
+
+      <div class="realm-toolbar" aria-label="Selected market"><div class="realm-group"><span class="realm-chip compact active">EU</span><span class="realm-chip compact">EN</span><span class="toolbar-divider"></span><span class="realm-chip">⚔ &nbsp; PvP realm</span><span class="realm-chip horde active"><span class="realm-glyph">H</span> Horde</span></div><div class="toolbar-summary"><span class="status-pulse"></span> Vendor flips · current prices <span class="toolbar-arrow">◆</span></div></div>
 
       <section class="metrics" aria-label="Market summary">
         <div class="metric"><span class="metric-label">PROFITABLE MATCHES</span><strong id="metric-matches">—</strong><span class="metric-sub">Vendor items above cost</span></div>
@@ -35,6 +39,8 @@
       </section>
 
       <section class="workspace-section">
+        <aside class="market-sidebar" aria-label="Browse items and tools"><div class="side-panel"><div class="side-title">◆ &nbsp;Browse</div><button class="side-category active" type="button" data-browse-category="all"><span class="side-category-icon">▦</span> All goods <span class="side-category-end">›</span></button><button class="side-category" type="button" data-browse-category="firstaid"><span class="side-category-icon">✚</span> First Aid books <span class="side-category-end">4</span></button><button class="side-category" type="button" data-browse-category="manuals"><span class="side-category-icon">▤</span> Manuals <span class="side-category-end">›</span></button><button class="side-category" type="button" data-browse-category="recipes"><span class="side-category-icon">✧</span> Recipes <span class="side-category-end">›</span></button><button class="side-category" type="button" data-browse-category="potions"><span class="side-category-icon">⚗</span> Potions <span class="side-category-end">›</span></button><button class="side-category" type="button" data-browse-category="supplies"><span class="side-category-icon">◇</span> Other supplies <span class="side-category-end">›</span></button></div><div class="side-panel side-tools"><div class="side-title">◆ &nbsp;Tools</div><button class="side-tool" type="button" data-side-view="trade">↗ &nbsp; Trade now</button><button class="side-tool" type="button" data-side-view="goal">◉ &nbsp; Gold goal planner</button></div><div class="side-tip"><span>MARKET NOTE</span><p>Check stock and deposit in game before listing. Estimated sales are regional.</p></div></aside>
+        <div class="market-content">
         <div id="trade-now" class="view-tabs" role="tablist" aria-label="Opportunity views"><button id="view-opportunities" class="view-tab active" role="tab" type="button" aria-selected="true" aria-controls="opportunities-view">All opportunities</button><button id="view-trade" class="view-tab" role="tab" type="button" aria-selected="false" aria-controls="trade-view">↗ Trade now</button><button id="view-goal" class="view-tab" role="tab" type="button" aria-selected="false" aria-controls="gold-goal">◎ Gold goal</button></div>
         <div class="section-heading"><div><span id="view-eyebrow" class="eyebrow">THE WATCHLIST</span><h2 id="view-title">Vendor opportunities</h2><p id="view-description">Match vendor purchase prices against your selected Horde price source.</p></div><div class="heading-actions"><button id="export" class="ghost-button" type="button" disabled>Export CSV</button></div></div>
         <div class="source-panel"><div class="source-heading"><strong>PRICE SOURCE</strong><span id="source-description">Hourly Blizzard snapshot via Umbral Market</span></div><div class="source-buttons" role="group" aria-label="Auction price source"><button id="source-api" class="source-button active" type="button">Online AH API</button><button id="source-local" class="source-button" type="button">Auctionator · automatic</button></div><div id="import-panel" class="import-panel" hidden><p>The local companion checks WoW Forever account folders every 10 seconds while this page is open. Run a <strong>Full Scan</strong> in Auctionator, then type <strong>/reload</strong> or log out so WoW saves the new prices. Your file stays on this computer.</p><div class="local-scan-state"><span class="status-pulse"></span><span id="import-status" class="import-status" role="status">Looking for a PvP Horde Auctionator scan…</span></div></div></div>
@@ -63,6 +69,7 @@
           <div class="trade-table-wrap"><table class="trade-table goal-table"><thead><tr><th scope="col">ITEM</th><th scope="col">BUY</th><th scope="col">TOTAL VENDOR COST</th><th scope="col">AH FLOOR / ITEM</th><th scope="col">PROJECTED NET PROFIT</th><th scope="col">EST. SALES / DAY</th><th scope="col" aria-label="Verify item"></th></tr></thead><tbody id="goal-results" aria-live="polite"></tbody></table></div>
           <p class="goal-footnote">Projected profit requires every copy to sell at the shown floor. Five regional sales per day may still mean slow sales on your realm; “now” means current scan prices, not instant cash. Confirm vendor availability, stock, AH prices, and deposits in game before buying.</p>
         </section>
+        </div>
       </section>
 
       <section id="method" class="method"><div class="method-intro"><span class="eyebrow">THE METHOD</span><h2>Numbers worth<br><em>checking twice.</em></h2><p>Every opportunity starts with a vendor price and an auction price from your selected source. The final trade still depends on what you can actually buy and sell in game.</p></div><div class="method-list"><div><span class="method-num">01</span><div><h3>Compare the same item</h3><p>Item IDs match the WoW Forever vendor catalog to EU PvP Horde auction prices. Item variants are excluded.</p></div></div><div><span class="method-num">02</span><div><h3>Take the house cut</h3><p>Net profit = floor(auction price × 0.95) − vendor cost. Deposits, travel, and unsold listings can reduce the result.</p></div></div><div><span class="method-num">03</span><div><h3>Check demand and access</h3><p>Sales per day are TradeSkillMaster regional estimates, not confirmed EU PvP Horde sales. Vendor stock, faction access, and bundle size need an in-game check.</p></div></div></div></section>

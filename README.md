@@ -14,16 +14,16 @@ The **Gold goal** tab accepts the extra profit needed for an objective and an op
 
 ## Deploy online with GitHub and Vercel
 
-This repository is ready to import into a new Vercel project. `vercel.json` selects the static `dist` directory and runs the tests as the build gate. Put this project in a GitHub repository owned by the account you want to use, then import that repository in Vercel. Each push to the connected production branch redeploys the site. No API key is required for the public online AH feed.
+The live site is [Vendor Ledger](https://vendor-ledger-velhadas-ops.vercel.app/). Its source is the private [velhadas-ops/vendor-ledger](https://github.com/velhadas-ops/vendor-ledger) repository. `vercel.json` selects the static `dist` directory and runs the tests as the build gate. Each push to `main` redeploys the site. No API key is required for the public online AH feed.
 
 The hosted site starts with **Online AH API**. A public website cannot directly browse your WoW folders. To use **Auctionator** from the hosted page, run the companion on the same PC and explicitly allow the deployed site's exact HTTPS origin:
 
 ```powershell
-$env:WOW_LEDGER_ORIGIN = "https://your-project.vercel.app"
+$env:WOW_LEDGER_ORIGIN = "https://vendor-ledger-velhadas-ops.vercel.app"
 npm start
 ```
 
-Replace the example with the actual Vercel origin. Click **Connect Auctionator scan** on the hosted page and allow the browser's local network access prompt if it appears. The companion listens only on `127.0.0.1:4173`, reads the saved scan locally, and accepts cross-origin requests only from that one configured origin. If you change domains, restart the companion with the new origin. The local website at `http://127.0.0.1:4173/` continues to detect scans automatically without this setting. On phones or other PCs, use the online AH source.
+Click **Connect Auctionator scan** on the hosted page and allow the browser's local network access prompt if it appears. The companion listens only on `127.0.0.1:4173`, reads the saved scan locally, and accepts cross-origin requests only from that one configured origin. If you change domains, restart the companion with the new origin. The local website at `http://127.0.0.1:4173/` continues to detect scans automatically without this setting. On phones or other PCs, use the online AH source.
 
 ## Run locally
 

@@ -9,6 +9,8 @@ const assets = new Map([
   ["/", ["index.html", "text/html; charset=utf-8"]],
   ["/index.html", ["index.html", "text/html; charset=utf-8"]],
   ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
+  ["/theme.css", ["theme.css", "text/css; charset=utf-8"]],
+  ["/assets/market-banner.png", ["assets/market-banner.png", "image/png"]],
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],
   ["/auctionator.js", ["auctionator.js", "text/javascript; charset=utf-8"]],
