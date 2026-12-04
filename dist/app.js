@@ -400,13 +400,16 @@ function renderGoal() {
   $("goal-gap-label").textContent = "STILL NEEDED";
   $("goal-gap").replaceChildren(money(plan.shortfall));
   const units = plan.rows.reduce((total, row) => total + row.quantity, 0);
-  $("goal-list-label").textContent = plan.reached ? "BUY LIST" : "CURRENT LIST";
-  $("goal-count").textContent = `${plan.rows.length} ${plan.rows.length === 1 ? "item" : "items"} · ${units} ${units === 1 ? "unit" : "units"}`;
-  $("goal-guide").textContent = "Post one copy of each item; hold the others until a sale.";
+  const staged = plan.waves.length > 1;
+  $("goal-list-label").textContent = staged ? "STAGED BUY PLAN" : plan.reached ? "BUY LIST" : "CURRENT LIST";
+  $("goal-count").textContent = staged ? `${plan.waves.length} waves · ${units} total units` : `${plan.rows.length} ${plan.rows.length === 1 ? "item" : "items"} · ${units} ${units === 1 ? "unit" : "units"}`;
+  $("goal-guide").textContent = staged ? "Buy wave 1 now. Restock later waves only after earlier copies sell." : "Post one copy of each item; hold the others until a sale.";
   const status = $("goal-status");
   status.classList.toggle("success", plan.reached);
   if (!plan.target) status.textContent = "Enter the extra gold you need to build a buy list.";
   else if (!plan.candidateCount) status.textContent = "No vetted Horde vendor items qualify in this scan. Try the online source or check again after a new scan.";
+  else if (staged && plan.reached) status.textContent = `This goal needs ${plan.waves.length} sell-through waves at current prices. Buy wave 1 now; later waves are restocks after sales, so the full profit is not immediate.`;
+  else if (staged) status.textContent = `The safe plan still falls short after ${plan.waves.length} waves. Buy wave 1 only if the current prices and stock check out in game.`;
   else if (plan.reached) status.textContent = `This ${plan.rows.length}-item list covers ${objective} in projected profit if all ${units} ${units === 1 ? "unit sells" : "units sell"}. Post one copy of each item at a time.`;
   else if (budget !== "") status.textContent = `This list fits your spending limit but falls short of ${objective}. The remaining profit target is shown below.`;
   else status.replaceChildren(
@@ -424,7 +427,16 @@ function renderGoal() {
     body.append(row);
     return;
   }
-  for (const { item, route, quantity, spend, profit } of plan.rows) {
+  let currentWave = 0;
+  for (const { item, route, quantity, spend, profit, wave } of plan.rows) {
+    if (staged && wave !== currentWave) {
+      currentWave = wave;
+      const heading = document.createElement("tr");
+      heading.className = "goal-wave-row";
+      const label = cell(heading, wave === 1 ? `WAVE ${wave} · BUY NOW` : `WAVE ${wave} · RESTOCK AFTER EARLIER SALES`);
+      label.colSpan = 7;
+      body.append(heading);
+    }
     const row = document.createElement("tr");
     const itemWrap = itemCell(item);
     const vendorLink = document.createElement("a");

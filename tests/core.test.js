@@ -78,10 +78,20 @@ test("gold goal resizes the buy list as the target changes and keeps a useful pa
   assert.equal(five.candidateCount, 7);
   assert.equal(five.rows[0].route.name, "Kania");
   const beyondCap = planGoldGoal(items, { targetGold: 40 });
-  assert.equal(beyondCap.reached, false);
-  assert.equal(beyondCap.rows.length, 5);
-  assert.equal(beyondCap.profit, beyondCap.maxProfit);
+  assert.equal(beyondCap.reached, true);
+  assert.equal(beyondCap.waves.length, 2);
+  assert.equal(beyondCap.rows.filter(row => row.wave === 1).length, 5);
+  assert.equal(beyondCap.rows.filter(row => row.wave === 2).length, 4);
+  assert.ok(beyondCap.profit >= beyondCap.target);
   assert.ok(beyondCap.rows.every(row => row.quantity <= 3));
+  const muchLarger = planGoldGoal(items, { targetGold: 100 });
+  assert.equal(muchLarger.reached, true);
+  assert.equal(muchLarger.waves.length, 4);
+  assert.ok(muchLarger.rows.length > beyondCap.rows.length);
+  const pastWaveLimit = planGoldGoal(items, { targetGold: 400 });
+  assert.equal(pastWaveLimit.reached, false);
+  assert.equal(pastWaveLimit.waves.length, 10);
+  assert.equal(pastWaveLimit.shortfall, pastWaveLimit.target - pastWaveLimit.profit);
   const funded = planGoldGoal(items, { targetGold: 30, budgetGold: 5 });
   assert.equal(funded.reached, false);
   assert.equal(funded.rows.length, 4);
@@ -89,9 +99,19 @@ test("gold goal resizes the buy list as the target changes and keeps a useful pa
   assert.ok(funded.spent <= 50000);
   assert.equal(funded.shortfall, funded.target - funded.profit);
   const onlyOne = planGoldGoal(items.slice(0, 1), { targetGold: 30 });
-  assert.equal(onlyOne.rows.length, 1);
-  assert.equal(onlyOne.rows[0].quantity, 3);
+  assert.ok(onlyOne.waves.length > 1);
+  assert.ok(onlyOne.rows.every(row => row.quantity <= 3 && row.item.id === 20754));
   assert.deepEqual(planGoldGoal(items, { targetGold: 0 }).rows, []);
+});
+
+test("gold goal can use additional verified Horde vendor routes", () => {
+  const items = [
+    { id: 6328, name: "Recipe: Longjaw Mud Snapper", demand: 21, profit: 8150, cost: 400, floor: 9000 },
+    { id: 215369, name: "Pattern: Invoker's Cord", demand: 8, profit: 13371, cost: 736, floor: 14850 }
+  ];
+  const plan = planGoldGoal(items, { targetGold: 2 });
+  assert.equal(plan.reached, true);
+  assert.deepEqual(plan.rows.map(row => [row.item.id, row.route.name]), [[6328, "Naal Mistrunner"], [215369, "Borya"]]);
 });
 
 test("classifies recipe forms and renders copper", () => {

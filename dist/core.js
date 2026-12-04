@@ -3,16 +3,23 @@ export const FAST_SALE_MIN_DAILY = 50;
 export const FAST_SALE_MIN_PROFIT = 500;
 export const GOLD_GOAL_BATCH_LIMIT = 3;
 export const GOLD_GOAL_MAX_ITEMS = 5;
+export const GOLD_GOAL_MAX_WAVES = 10;
 export const GOLD_GOAL_MIN_DAILY = 5;
 export const GOLD_GOAL_MIN_PROFIT = 1000;
 export const GOLD_GOAL_VENDOR_ROUTES = Object.freeze({
+  85: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
   195: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  210: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  714: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  6328: { name: "Naal Mistrunner", zone: "Thunder Bluff", npc: 3027 },
   13939: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
   13945: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
   13948: { name: "Sheendra Tallgrass", zone: "Feralas", npc: 8145 },
   16112: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
+  16113: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
   20754: { name: "Kania", zone: "Silithus", npc: 15419 },
-  20755: { name: "Kania", zone: "Silithus", npc: 15419 }
+  20755: { name: "Kania", zone: "Silithus", npc: 15419 },
+  215369: { name: "Borya", zone: "Orgrimmar", npc: 3364 }
 });
 export const FIRST_AID_BOOKS = [
   { id: 16084, name: "Expert First Aid - Under Wraps", icon: "inv_misc_book_08" },
@@ -158,14 +165,15 @@ export function tradePicks(items, filters = {}) {
     .sort((a, b) => b[sort] - a[sort] || b.demand - a.demand || b.profit - a.profit || a.name.localeCompare(b.name));
 }
 
-export function planGoldGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_GOAL_BATCH_LIMIT } = {}) {
+function planSingleGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_GOAL_BATCH_LIMIT } = {}) {
   const target = Math.max(0, Math.round((Number(targetGold) || 0) * 10000));
   const budget = budgetGold === "" || budgetGold == null ? Infinity : Math.max(0, Math.round((Number(budgetGold) || 0) * 10000));
   const limit = Math.max(1, Math.min(GOLD_GOAL_BATCH_LIMIT, Math.floor(Number(batchLimit) || GOLD_GOAL_BATCH_LIMIT)));
   const candidates = items.filter(item => GOLD_GOAL_VENDOR_ROUTES[item.id] &&
     item.demand >= GOLD_GOAL_MIN_DAILY && item.profit >= GOLD_GOAL_MIN_PROFIT &&
     item.cost > 0 && item.floor > 0)
-    .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name));
+    .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name))
+    .slice(0, 9);
   const maxProfit = [...candidates].sort((a, b) => b.profit - a.profit)
     .slice(0, GOLD_GOAL_MAX_ITEMS).reduce((total, item) => total + item.profit * limit, 0);
   const empty = { target, budget, rows: [], spent: 0, profit: 0, maxProfit,
@@ -210,4 +218,26 @@ export function planGoldGoal(items, { targetGold, budgetGold = "", batchLimit = 
   };
   return search([1, 2, 3, 4, 5].filter(size => size >= minimumItems && size <= candidates.length)) ||
     search([3, 2, 1].filter(size => size < minimumItems && size <= candidates.length)) || empty;
+}
+
+export function planGoldGoal(items, options = {}) {
+  const first = planSingleGoal(items, options);
+  const withOneWave = { ...first, waves: first.rows.length ? [{ rows: first.rows, profit: first.profit, spent: first.spent }] : [],
+    rows: first.rows.map(row => ({ ...row, wave: 1 })) };
+  if (!first.target || first.reached || !first.profit || options.budgetGold !== "" && options.budgetGold != null) return withOneWave;
+
+  const waves = [];
+  let remaining = first.target;
+  let spent = 0;
+  let profit = 0;
+  for (let index = 0; index < GOLD_GOAL_MAX_WAVES && remaining > 0; index++) {
+    const wave = index === 0 ? first : planSingleGoal(items, { ...options, targetGold: remaining / 10000 });
+    if (!wave.profit) break;
+    waves.push({ rows: wave.rows, profit: wave.profit, spent: wave.spent });
+    spent += wave.spent;
+    profit += wave.profit;
+    remaining = Math.max(0, first.target - profit);
+  }
+  return { ...first, waves, rows: waves.flatMap((wave, index) => wave.rows.map(row => ({ ...row, wave: index + 1 }))),
+    spent, profit, shortfall: remaining, reached: remaining === 0 };
 }
