@@ -371,7 +371,12 @@ function renderTrade() {
     salesBar.append(salesFill);
     sales.title = "Sales bar reaches full width at 500 TSM estimated daily sales for an average auction house";
     sales.append(salesNumber, salesBar);
-    cell(row, money(item.profit), "num trade-profit");
+    const profitCell = cell(row, money(item.profit), "num trade-profit");
+    const returnValue = document.createElement("span");
+    returnValue.className = "item-meta";
+    returnValue.textContent = `${Math.round(item.roi * 100).toLocaleString()}% ROI`;
+    returnValue.title = "Return on vendor cost: net profit ÷ vendor cost × 100";
+    profitCell.append(returnValue);
     cell(row, money(item.cost), "num");
     cell(row, money(item.floor), "num");
     cell(row, money(item.potential), "num trade-potential");

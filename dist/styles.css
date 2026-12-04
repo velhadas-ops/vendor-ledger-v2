@@ -295,6 +295,7 @@ th:first-child .sort-heading{justify-content:flex-start}
 .trade-sales-bar{display:block;width:94px;max-width:100%;height:5px;margin:6px 0 0 auto;overflow:hidden;border-radius:4px;background:#3b3d40}
 .trade-sales-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#9aa875,#e7c56e)}
 .trade-profit{color:#a7d69e;font-weight:800}
+.trade-profit .item-meta{margin-top:3px;font-size:9px}
 .trade-potential{color:#dfc78f}
 .trade-action{padding:7px 8px;border:1px solid #a68b55;border-radius:4px;background:#2e281f;color:#f0d494;font-size:10px;font-weight:800;white-space:nowrap}
 .trade-action:hover{background:#473723;border-color:#dbb662}
