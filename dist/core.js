@@ -171,9 +171,8 @@ function planSingleGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_
   const limit = Math.max(1, Math.min(GOLD_GOAL_BATCH_LIMIT, Math.floor(Number(batchLimit) || GOLD_GOAL_BATCH_LIMIT)));
   const candidates = items.filter(item => GOLD_GOAL_VENDOR_ROUTES[item.id] &&
     item.demand >= GOLD_GOAL_MIN_DAILY && item.profit >= GOLD_GOAL_MIN_PROFIT &&
-    item.cost > 0 && item.floor > 0)
-    .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name))
-    .slice(0, 9);
+    item.cost > 0 && item.cost <= budget && item.floor > 0)
+    .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name));
   const maxProfit = [...candidates].sort((a, b) => b.profit - a.profit)
     .slice(0, GOLD_GOAL_MAX_ITEMS).reduce((total, item) => total + item.profit * limit, 0);
   const empty = { target, budget, rows: [], spent: 0, profit: 0, maxProfit,

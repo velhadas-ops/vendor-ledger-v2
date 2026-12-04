@@ -36,6 +36,20 @@ test("rejects a file with no PvP Horde market", () => {
   assert.throws(() => parseAuctionator(file.buffer), /No PvP Horde database/);
 });
 
+test("keeps the newest observation when an item appears in multiple chunks", () => {
+  const chunk = (day, price) => Uint8Array.from([
+    0xa1, 0x43, 0x31, 0x32, 0x33,
+    0xa2, 0x41, 0x6d, 0x19, price >> 8, price & 255,
+    0x41, 0x68, 0xa1, 0x44, ...text.encode(String(day)), 0x19, price >> 8, price & 255
+  ]);
+  const file = join(text.encode('AUCTIONATOR_PRICE_DATABASE = {\n["PvP Horde"] = {\n"'),
+    chunk(2529, 1000), text.encode('",\n"'), chunk(2528, 500), text.encode('",\n},\n}'));
+  const parsed = parseAuctionator(file.buffer);
+  assert.equal(parsed.latestDay, 2529);
+  assert.deepEqual(parsed.prices.get(123), { price: 1000, day: 2529, quantity: 0 });
+  assert.equal(parsed.latestCount, 1);
+});
+
 test("uses the latest local prices when the online feed is unavailable", () => {
   const parsed = {
     latestDay: 2529,

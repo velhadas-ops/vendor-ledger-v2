@@ -155,7 +155,9 @@ export function parseAuctionator(buffer) {
       const days = value.h && typeof value.h === "object" ? Object.keys(value.h).map(Number).filter(Number.isInteger) : [];
       const day = days.length ? Math.max(...days) : -1;
       if (day > latestDay) latestDay = day;
-      prices.set(Number(key), { price, day, quantity: Number(value.a?.[day]) || 0 });
+      const id = Number(key);
+      const previous = prices.get(id);
+      if (!previous || day >= previous.day) prices.set(id, { price, day, quantity: Number(value.a?.[day]) || 0 });
     }
   }
   if (!chunks || !prices.size || latestDay < 0) throw new Error(`No usable serialized PvP Horde prices found (${chunks} chunks, ${prices.size} prices, day ${latestDay}). Run a full Auctionator scan and log out or /reload.`);

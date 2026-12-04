@@ -114,6 +114,20 @@ test("gold goal can use additional verified Horde vendor routes", () => {
   assert.deepEqual(plan.rows.map(row => [row.item.id, row.route.name]), [[6328, "Naal Mistrunner"], [215369, "Borya"]]);
 });
 
+test("gold goal considers affordable routes before ranking candidates", () => {
+  const expensiveIds = [85, 195, 210, 714, 6328, 13939, 13945, 13948, 20754];
+  const items = expensiveIds.map(id => ({ id, name: `Expensive ${id}`, demand: 100, profit: 10000,
+    cost: 100000, floor: 120000 }));
+  items.push({ id: 16112, name: "Manual: Heavy Silk Bandage", demand: 5,
+    profit: 2000, cost: 10000, floor: 13000 });
+  assert.equal(planGoldGoal(items, { targetGold: .1 }).candidateCount, 10);
+  const budgeted = planGoldGoal(items, { targetGold: .1, budgetGold: 1 });
+  assert.equal(budgeted.candidateCount, 1);
+  assert.equal(budgeted.reached, true);
+  assert.deepEqual(budgeted.rows.map(row => row.item.id), [16112]);
+  assert.ok(budgeted.spent <= 10000);
+});
+
 test("classifies recipe forms and renders copper", () => {
   assert.equal(categoryOf("Pattern: Silk Cloak"), "recipes");
   assert.equal(categoryOf("Expert First Aid - Under Wraps"), "manuals");

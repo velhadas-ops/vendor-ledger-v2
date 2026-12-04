@@ -369,7 +369,7 @@ function renderTrade() {
     const salesFill = document.createElement("i");
     salesFill.style.width = `${Math.max(5, Math.min(100, item.demand / SALES_BAR_FULL * 100))}%`;
     salesBar.append(salesFill);
-    sales.title = "Sales bar reaches full width at 500 estimated regional sales per day";
+    sales.title = "Sales bar reaches full width at 500 TSM estimated daily sales for an average auction house";
     sales.append(salesNumber, salesBar);
     cell(row, money(item.profit), "num trade-profit");
     cell(row, money(item.cost), "num");
@@ -393,23 +393,30 @@ function renderGoal() {
   const objective = $("goal-name").value.trim() || "your objective";
   const plan = planGoldGoal(allItems, { targetGold: amount, budgetGold: budget });
   $("goal-target").replaceChildren(money(plan.target));
-  $("goal-spend-label").textContent = "VENDOR SPEND";
-  $("goal-spend").replaceChildren(money(plan.spent));
-  $("goal-profit-label").textContent = "PROJECTED PROFIT";
-  $("goal-profit").replaceChildren(money(plan.profit));
-  $("goal-gap-label").textContent = "STILL NEEDED";
-  $("goal-gap").replaceChildren(money(plan.shortfall));
+  const firstWave = plan.waves[0];
+  const immediateProfit = firstWave?.profit || 0;
+  $("goal-spend-label").textContent = "BUY NOW · VENDOR SPEND";
+  $("goal-spend").replaceChildren(money(firstWave?.spent || 0));
+  $("goal-profit-label").textContent = "BUY NOW · IF SOLD";
+  $("goal-profit").replaceChildren(money(immediateProfit));
+  $("goal-gap-label").textContent = "AFTER FIRST WAVE";
+  $("goal-gap").replaceChildren(money(Math.max(0, plan.target - immediateProfit)));
   const units = plan.rows.reduce((total, row) => total + row.quantity, 0);
   const staged = plan.waves.length > 1;
   $("goal-list-label").textContent = staged ? "STAGED BUY PLAN" : plan.reached ? "BUY LIST" : "CURRENT LIST";
   $("goal-count").textContent = staged ? `${plan.waves.length} waves · ${units} total units` : `${plan.rows.length} ${plan.rows.length === 1 ? "item" : "items"} · ${units} ${units === 1 ? "unit" : "units"}`;
   $("goal-guide").textContent = staged ? "Buy wave 1 now. Restock later waves only after earlier copies sell." : "Post one copy of each item; hold the others until a sale.";
   const status = $("goal-status");
-  status.classList.toggle("success", plan.reached);
+  status.classList.toggle("success", immediateProfit >= plan.target && plan.target > 0);
   if (!plan.target) status.textContent = "Enter the extra gold you need to build a buy list.";
+  else if (!plan.candidateCount && budget !== "") status.textContent = "No vetted vendor item qualifies within this spending limit and scan. Increase the budget or check a new scan.";
   else if (!plan.candidateCount) status.textContent = "No vetted Horde vendor items qualify in this scan. Try the online source or check again after a new scan.";
-  else if (staged && plan.reached) status.textContent = `This goal needs ${plan.waves.length} sell-through waves at current prices. Buy wave 1 now; later waves are restocks after sales, so the full profit is not immediate.`;
-  else if (staged) status.textContent = `The safe plan still falls short after ${plan.waves.length} waves. Buy wave 1 only if the current prices and stock check out in game.`;
+  else if (staged && plan.reached) status.replaceChildren(
+    document.createTextNode("The buy-now batch projects "),
+    money(immediateProfit),
+    document.createTextNode(` if every copy sells. Reaching the full goal would require ${plan.waves.length} waves at unchanged prices; later restocks are hypothetical.`)
+  );
+  else if (staged) status.textContent = `The staged scenario still falls short after ${plan.waves.length} waves. Buy wave 1 only if current prices and stock check out in game.`;
   else if (plan.reached) status.textContent = `This ${plan.rows.length}-item list covers ${objective} in projected profit if all ${units} ${units === 1 ? "unit sells" : "units sell"}. Post one copy of each item at a time.`;
   else if (budget !== "") status.textContent = `This list fits your spending limit but falls short of ${objective}. The remaining profit target is shown below.`;
   else status.replaceChildren(
@@ -526,13 +533,13 @@ function openItem(item, tradeAction = false) {
     stat("Vendor catalog cost", money(item.cost)),
     stat("Lowest AH buyout", item.listed === false ? "No listing" : money(item.floor)),
     stat("Profit after 5% cut", item.profit === null ? "Unavailable" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), item.profit > 0),
-    stat("Estimated regional sales / day", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
+    stat("TSM estimated sales / day · average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
     stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString()),
     stat(item.source === "local" ? "API market value" : "Market value", item.market ? money(item.market) : "Unavailable")
   );
   const note = document.createElement("p");
   note.className = "dialog-note";
-  note.textContent = `The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. ${item.listed === false ? "This item had no listing in the selected scan. " : ""}${item.source === "local" ? "Auctionator's price is the last observed minimum for this item on the latest scan day, not an exact live listing. " : ""}Check a Horde-accessible seller and the actual per-unit cost, stock, and AH deposit in game. Sales are regional estimates; market potential assumes you capture every estimated sale.`;
+  note.textContent = `The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. ${item.listed === false ? "This item had no listing in the selected scan. " : ""}${item.source === "local" ? "Auctionator's price is the last observed minimum for this item on the latest scan day, not an exact live listing. " : ""}Check a Horde-accessible seller and the actual per-unit cost, stock, and AH deposit in game. TSM sales are the regional average for one auction house, not observed sales on this realm; daily potential assumes you capture all of them.`;
   const links = document.createElement("div");
   links.className = "dialog-links";
   for (const [label, href] of [
@@ -567,7 +574,7 @@ function openItem(item, tradeAction = false) {
 }
 
 function exportCSV() {
-  const headers = ["item_id", "item", "category", "price_source", "source_saved_at", "vendor_cost_copper", "ah_floor_copper", "profit_after_cut_copper", "roi_percent", "estimated_regional_sales_per_day", "market_potential_copper_per_day", "units_listed_or_daily_max", "wowhead_url"];
+  const headers = ["item_id", "item", "category", "price_source", "source_saved_at", "vendor_cost_copper", "ah_floor_copper", "profit_after_cut_copper", "roi_percent", "estimated_sales_per_day_average_house", "theoretical_profit_copper_per_day", "units_listed_or_daily_max", "wowhead_url"];
   const safe = value => {
     let text = String(value ?? "");
     if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
