@@ -33,10 +33,10 @@ test("trade shortlist excludes slow sellers and tiny margins before ranking", ()
     { id: 2, name: "Rich", category: "recipes", demand: 60, profit: 20000, cost: 5000, potential: 1200000 },
     { id: 3, name: "Loss", category: "recipes", demand: 90, profit: -100, cost: 100, potential: 0 },
     { id: 4, name: "No demand", category: "potions", demand: 0, profit: 30000, cost: 100, potential: 0 },
-    { id: 5, name: "Slow rich", category: "recipes", demand: 49.9, profit: 30000, cost: 100, potential: 1497000 },
+    { id: 5, name: "Slow rich", category: "recipes", demand: 9.9, profit: 30000, cost: 100, potential: 297000 },
     { id: 6, name: "Tiny margin", category: "potions", demand: 1000, profit: 499, cost: 100, potential: 499000 }
   ];
-  assert.equal(FAST_SALE_MIN_DAILY, 50);
+  assert.equal(FAST_SALE_MIN_DAILY, 10);
   assert.equal(FAST_SALE_MIN_PROFIT, 500);
   assert.deepEqual(tradePicks(items, { sort: "demand" }).map(item => item.id), [1, 2]);
   assert.deepEqual(tradePicks(items, { sort: "profit" }).map(item => item.id), [2, 1]);
@@ -47,6 +47,17 @@ test("trade shortlist excludes slow sellers and tiny margins before ranking", ()
   assert.deepEqual(tradePicks(items, { category: "recipes" }).map(item => item.id), [2]);
   assert.deepEqual(tradePicks(items, { query: "fast" }).map(item => item.id), [1]);
   assert.deepEqual(tradePicks(items, { query: "2" }).map(item => item.id), [2]);
+});
+
+test("trade shortlist keeps active recipes and supplies alongside manuals", () => {
+  const items = [
+    { id: 1, name: "Manual", category: "manuals", demand: 58, profit: 1200, cost: 100, potential: 69600 },
+    { id: 2, name: "Recipe", category: "recipes", demand: 20, profit: 2000, cost: 100, potential: 40000 },
+    { id: 3, name: "Supply", category: "supplies", demand: 11, profit: 700, cost: 100, potential: 7700 },
+    { id: 4, name: "Slow item", category: "recipes", demand: 9.9, profit: 10000, cost: 100, potential: 99000 }
+  ];
+  assert.deepEqual(tradePicks(items).map(item => item.id), [1, 2, 3]);
+  assert.deepEqual(tradePicks(items, { minSales: 25 }).map(item => item.id), [1]);
 });
 
 test("gold goal resizes the buy list as the target changes and keeps a useful partial list", () => {

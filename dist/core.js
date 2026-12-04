@@ -1,5 +1,5 @@
 export const AH_CUT = 0.05;
-export const FAST_SALE_MIN_DAILY = 50;
+export const FAST_SALE_MIN_DAILY = 10;
 export const FAST_SALE_MIN_PROFIT = 500;
 export const GOLD_GOAL_BATCH_LIMIT = 3;
 export const GOLD_GOAL_MAX_ITEMS = 5;
