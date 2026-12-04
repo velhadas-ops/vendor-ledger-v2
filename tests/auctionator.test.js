@@ -27,6 +27,9 @@ test("imports the serialized PvP Horde price and joins online item metadata", ()
   assert.equal(opportunities[0].floor, 1000);
   assert.equal(opportunities[0].profit, 850);
   assert.equal(opportunities[0].demand, 4);
+  assert.equal(opportunities[0].stockQty, 2);
+  assert.equal(opportunities[0].stockDays, 0.5);
+  assert.equal(opportunities[0].stockSource, "api");
   assert.equal(opportunities[0].icon, "inv_scroll_03");
   assert.equal(opportunities[0].source, "local");
 });
@@ -64,5 +67,7 @@ test("uses the latest local prices when the online feed is unavailable", () => {
   assert.equal(opportunities[0].name, "Item #123");
   assert.equal(opportunities[0].profit, 850);
   assert.equal(opportunities[0].demand, 0);
+  assert.equal(opportunities[0].stockQty, 5);
+  assert.equal(opportunities[0].stockSource, "local-peak");
   assert.equal(filterAndSort(opportunities, { query: "", category: "all", minProfit: 0, minDemand: 0, sort: "profit" }).length, 1);
 });

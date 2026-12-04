@@ -1,20 +1,25 @@
-import { buildOpportunities, buildFirstAidBooks, filterAndSort, tradePicks, planGoldGoal, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "./core.js";
+import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterAndSort, filterReverseOpportunities, tradePicks, planGoldGoal, moneyParts, speedLabel, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT, FAST_SALE_MAX_STOCK_DAYS } from "./core.js";
 import { auctionatorToScan } from "./auctionator.js";
 
 const API = "https://umbralmarket.com/api/forever/v1";
 const LOCAL_COMPANION_URL = "http://127.0.0.1:4173/api/local-scan";
 const runningLocally = location.hostname === "127.0.0.1" || location.hostname === "localhost";
 const $ = id => document.getElementById(id);
-const state = { query: "", category: "all", minProfit: 0, minDemand: 1, minRoi: 0, maxCost: "", maxListings: "", sort: "potential", direction: "desc" };
+const state = { query: "", category: "all", minProfit: 0, minDemand: 1, minRoi: 0, maxCost: "", maxListings: "", maxStockDays: "", sort: "potential", direction: "desc" };
 const SALES_BAR_FULL = 500;
-const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", sort: "demand" };
+const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", maxStockDays: FAST_SALE_MAX_STOCK_DAYS, sort: "demand" };
+const reverseState = { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" };
 let tradeLimit = 25;
+let reverseLimit = 50;
 let allItems = [];
+let allReverseItems = [];
 let firstAidItems = [];
 let visibleItems = [];
 let displayLimit = 50;
 let loading = false;
 let vendors = null;
+let sellbacks = null;
+let sellbackError = "";
 let onlineScan = null;
 let localParsed = null;
 let localFile = null;
@@ -26,6 +31,20 @@ let checkingLocal = false;
 let sourceChosen = false;
 let source = "api";
 let activeScan = null;
+let currentView = "opportunities";
+
+function updateMetrics() {
+  const reverse = currentView === "reverse";
+  $("metric-matches-label").textContent = reverse ? "REVERSE FLIPS" : "PROFITABLE MATCHES";
+  $("metric-matches").textContent = !activeScan ? "—" : (reverse ? allReverseItems.length : allItems.length).toLocaleString();
+  $("metric-matches-sub").textContent = reverse ? "AH buyout below vendor sellback" : "Vendor items above cost";
+  $("metric-catalog-label").textContent = reverse ? "SELLBACK CATALOG" : "VENDOR CATALOG";
+  $("metric-catalog").textContent = reverse ? sellbacks ? Object.keys(sellbacks.values).length.toLocaleString() : "—" : vendors ? Object.keys(vendors).length.toLocaleString() : "—";
+  $("metric-catalog-sub").textContent = reverse ? "Verified WoW Forever sell values" : "WoW Forever item prices";
+  $("metric-cut-label").textContent = reverse ? "VENDOR SALE CUT" : "AUCTION HOUSE CUT";
+  $("metric-cut-value").firstChild.textContent = reverse ? "0" : "5";
+  $("metric-cut-sub").textContent = reverse ? "No AH cut on vendor sales" : "Already removed from profit";
+}
 
 function setStatus(message, kind = "") {
   $("feed-status").className = `feed-status ${kind}`;
@@ -54,11 +73,10 @@ function showSource() {
   $("refresh").lastChild.textContent = source === "api" ? " Refresh market" : " Check local scan";
   $("import-status").textContent = localStatus;
   activeScan = source === "api" ? onlineScan : localParsed ? auctionatorToScan(localParsed, onlineScan, localFile.lastModified) : null;
-  $("metric-catalog").textContent = vendors ? Object.keys(vendors).length.toLocaleString() : "—";
   if (!activeScan || !vendors) {
     allItems = [];
+    allReverseItems = [];
     firstAidItems = [];
-    $("metric-matches").textContent = "—";
     $("metric-scanned").textContent = "—";
     $("scan-time").textContent = source === "local" ? "Waiting for a saved Auctionator scan" : "Waiting for auction feed";
     $("export").disabled = true;
@@ -66,12 +84,13 @@ function showSource() {
       setStatus(companionOnline ? "Waiting for local scan" : "Local companion needed", "error");
       notice(companionOnline ? "No usable PvP Horde scan was found yet. Run a Full Scan in Auctionator, then /reload or log out." : runningLocally ? "Start this site with npm start to let the local companion find Auctionator.lua automatically." : "Run npm start on this PC, allow this site's origin in the companion, then click Connect Auctionator scan. Your browser may ask for local network access.", "warning");
     }
+    updateMetrics();
     render();
     return;
   }
   allItems = buildOpportunities(activeScan, vendors);
+  allReverseItems = sellbacks ? buildReverseOpportunities(activeScan, sellbacks) : [];
   firstAidItems = buildFirstAidBooks(activeScan, vendors);
-  $("metric-matches").textContent = allItems.length.toLocaleString();
   $("metric-scanned").textContent = activeScan.rows.length.toLocaleString();
   $("export").disabled = false;
   displayLimit = 50;
@@ -89,9 +108,10 @@ function showSource() {
       notice(`The latest auction snapshot is ${ageMinutes} minutes old. Check current prices in game before trading.`, "warning");
     } else {
       setStatus("Market data live");
-      notice("Prices use the lowest current buyout. Profit includes the 5% Horde auction cut. Vendor access, stock, bundle size, and deposit still need an in-game check.");
+      notice("Prices use the lowest current buyout. AH resale profit includes the 5% cut; direct vendor sales do not. Check exact listings, vendor values, and stack sizes in game.");
     }
   }
+  updateMetrics();
   render();
 }
 
@@ -102,6 +122,10 @@ async function loadMarket() {
   if (source === "api") { setStatus("Updating market"); notice("Loading vendor catalog and auction prices…"); }
   try {
     if (!vendors) vendors = await getJSON("./vendor-items.json");
+    if (!sellbacks) {
+      try { sellbacks = await getJSON("./vendor-sell-values.json"); sellbackError = ""; }
+      catch (error) { sellbackError = error.message; }
+    }
     const houses = await getJSON(`${API}/houses?region=eu`);
     const pvp = houses.sets?.find(set => set.ruleset === "pvp" && !set.empty);
     if (!pvp) throw new Error("EU PvP auction house is unavailable in the house index.");
@@ -211,6 +235,22 @@ function money(value, sign = "") {
   return el;
 }
 
+function roiPercent(ratio) {
+  const percent = ratio * 100;
+  return `${percent.toLocaleString(undefined, { maximumFractionDigits: percent < 1 ? 2 : percent < 100 ? 1 : 0 })}%`;
+}
+
+function stockSpeed(item) {
+  const badge = document.createElement("span");
+  badge.className = `stock-speed ${item.stockDays === null ? "unknown" : item.stockDays <= 1 ? "fast" : item.stockDays <= 3 ? "steady" : "slow"}`;
+  badge.textContent = item.stockDays === null ? "Stock speed unknown" :
+    `≈${item.stockDays.toLocaleString(undefined, { maximumFractionDigits: 1 })}d stock · ${speedLabel(item.stockDays)}`;
+  const stockBasis = item.stockSource === "local-peak" ? "Auctionator's highest observed quantity that day" : "current online listed units";
+  badge.title = item.stockDays === null ? "A stock estimate needs both listed quantity and estimated daily sales." :
+    `${item.stockQty.toLocaleString()} ${stockBasis} ÷ ${item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 })} TSM estimated daily sales for an average house. This is a market speed proxy, not a measured sale time.`;
+  return badge;
+}
+
 function updateSortHeadings() {
   for (const button of document.querySelectorAll(".sort-heading")) {
     const active = button.dataset.sort === state.sort;
@@ -305,6 +345,7 @@ function render() {
     fill.style.width = `${Math.max(3, Math.min(100, Math.log10(item.demand + 1) * 27))}%`;
     bar.append(fill);
     demandCell.append(bar);
+    demandCell.append(stockSpeed(item));
     cell(row, item.profit > 0 && item.demand ? money(item.potential) : "—", "num potential");
     const details = document.createElement("button");
     details.type = "button";
@@ -318,6 +359,7 @@ function render() {
   $("showing").textContent = `Showing ${subset.length.toLocaleString()} of ${visibleItems.length.toLocaleString()} items`;
   $("more").hidden = subset.length >= visibleItems.length;
   renderTrade();
+  renderReverse();
   renderGoal();
 }
 
@@ -370,7 +412,7 @@ function renderTrade() {
     salesFill.style.width = `${Math.max(5, Math.min(100, item.demand / SALES_BAR_FULL * 100))}%`;
     salesBar.append(salesFill);
     sales.title = "Sales bar reaches full width at 500 TSM estimated daily sales for an average auction house";
-    sales.append(salesNumber, salesBar);
+    sales.append(salesNumber, salesBar, stockSpeed(item));
     const profitCell = cell(row, money(item.profit), "num trade-profit");
     const returnValue = document.createElement("span");
     returnValue.className = "item-meta";
@@ -390,6 +432,60 @@ function renderTrade() {
     results.append(row);
   }
   $("trade-more").hidden = picks.length <= tradeLimit;
+}
+
+function renderReverse() {
+  const picks = filterReverseOpportunities(allReverseItems, reverseState);
+  $("reverse-count").textContent = `${picks.length.toLocaleString()} matching · ${allReverseItems.length.toLocaleString()} profitable`;
+  for (const button of $("reverse-categories").querySelectorAll("button[data-reverse-category]")) {
+    const active = button.dataset.reverseCategory === reverseState.category;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  for (const button of $("reverse-ranks").querySelectorAll("button[data-reverse-sort]")) {
+    const active = button.dataset.reverseSort === reverseState.sort;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  for (const button of document.querySelectorAll("[data-reverse-heading]")) {
+    const active = button.dataset.reverseHeading === reverseState.sort;
+    button.classList.toggle("active", active);
+    button.parentElement.setAttribute("aria-sort", active ? reverseState.direction === "asc" ? "ascending" : "descending" : "none");
+    button.querySelector(".sort-arrow").textContent = active ? reverseState.direction === "asc" ? "↑" : "↓" : "↕";
+  }
+  const results = $("reverse-results");
+  results.replaceChildren();
+  if (!picks.length) {
+    const row = document.createElement("tr");
+    const message = !activeScan ? "Waiting for a Horde auction scan." : !sellbacks ? `Vendor sellback values are unavailable${sellbackError ? ` (${sellbackError})` : ""}. Refresh the page to retry.` :
+      !allReverseItems.length ? "No AH items are below their verified vendor sellback values in this scan." :
+        "No reverse flips match these filters. Lower the minimum profit or choose another category.";
+    cell(row, message, "loading-cell").colSpan = 6;
+    results.append(row);
+  }
+  for (const [index, item] of picks.slice(0, reverseLimit).entries()) {
+    const row = document.createElement("tr");
+    const itemWrap = document.createElement("div");
+    itemWrap.className = "trade-item";
+    const rank = document.createElement("span");
+    rank.className = "trade-rank";
+    rank.textContent = String(index + 1).padStart(2, "0");
+    itemWrap.append(rank, itemCell(item));
+    cell(row, itemWrap);
+    cell(row, money(item.ah), "num");
+    cell(row, money(item.sell), "num");
+    cell(row, money(item.profit, "+"), "num trade-profit");
+    cell(row, roiPercent(item.roi), "num reverse-roi");
+    const button = document.createElement("button");
+    button.className = "trade-action";
+    button.type = "button";
+    button.textContent = "Verify ↗";
+    button.setAttribute("aria-label", `Verify AH to vendor flip for ${item.name}`);
+    button.addEventListener("click", () => openReverseItem(item));
+    cell(row, button);
+    results.append(row);
+  }
+  $("reverse-more").hidden = picks.length <= reverseLimit;
 }
 
 function renderGoal() {
@@ -417,9 +513,9 @@ function renderGoal() {
   else if (!plan.candidateCount && budget !== "") status.textContent = "No vetted vendor item qualifies within this spending limit and scan. Increase the budget or check a new scan.";
   else if (!plan.candidateCount) status.textContent = "No vetted Horde vendor items qualify in this scan. Try the online source or check again after a new scan.";
   else if (staged && plan.reached) status.replaceChildren(
-    document.createTextNode("The buy-now batch projects "),
+    document.createTextNode(`Only ${plan.candidateCount} vetted items pass the stock-speed check. The buy-now batch projects `),
     money(immediateProfit),
-    document.createTextNode(` if every copy sells. Reaching the full goal would require ${plan.waves.length} waves at unchanged prices; later restocks are hypothetical.`)
+    document.createTextNode(` if every copy sells. This does not meet the goal now; ${plan.waves.length} waves at unchanged prices would be needed. Later restocks are hypothetical.`)
   );
   else if (staged) status.textContent = `The staged scenario still falls short after ${plan.waves.length} waves. Buy wave 1 only if current prices and stock check out in game.`;
   else if (plan.reached) status.textContent = `This ${plan.rows.length}-item list covers ${objective} in projected profit if all ${units} ${units === 1 ? "unit sells" : "units sell"}. Post one copy of each item at a time.`;
@@ -477,7 +573,7 @@ function renderGoal() {
     const fill = document.createElement("i");
     fill.style.width = `${Math.max(5, Math.min(100, item.demand / SALES_BAR_FULL * 100))}%`;
     bar.append(fill);
-    sales.append(salesNumber, bar);
+    sales.append(salesNumber, bar, stockSpeed(item));
     const button = document.createElement("button");
     button.className = "trade-action";
     button.type = "button";
@@ -490,22 +586,29 @@ function renderGoal() {
 }
 
 function selectView(view) {
+  currentView = view;
   const trade = view === "trade";
+  const reverse = view === "reverse";
   const goal = view === "goal";
-  $("opportunities-view").hidden = trade || goal;
+  $("opportunities-view").hidden = trade || reverse || goal;
   $("trade-view").hidden = !trade;
+  $("reverse-flips").hidden = !reverse;
   $("gold-goal").hidden = !goal;
-  $("view-opportunities").classList.toggle("active", !trade && !goal);
+  $("view-opportunities").classList.toggle("active", !trade && !reverse && !goal);
   $("view-trade").classList.toggle("active", trade);
+  $("view-reverse").classList.toggle("active", reverse);
   $("view-goal").classList.toggle("active", goal);
-  $("view-opportunities").setAttribute("aria-selected", String(!trade && !goal));
+  $("view-opportunities").setAttribute("aria-selected", String(!trade && !reverse && !goal));
   $("view-trade").setAttribute("aria-selected", String(trade));
+  $("view-reverse").setAttribute("aria-selected", String(reverse));
   $("view-goal").setAttribute("aria-selected", String(goal));
-  $("view-eyebrow").textContent = goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
-  $("view-title").textContent = goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
-  $("view-description").textContent = goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
-  $("export").hidden = trade || goal;
-  for (const link of document.querySelectorAll(".rail-link")) link.classList.toggle("active", link.getAttribute("href") === (goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities"));
+  $("view-eyebrow").textContent = reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
+  $("view-title").textContent = reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
+  $("view-description").textContent = reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
+  $("market-note").textContent = reverse ? "Reverse profits use vendor sellback minus AH buyout per unit. Check the full listing and stack before buying." : "Check stock and deposit in game before listing. Sales are a TSM regional average per auction house, not observed on this realm.";
+  $("export").hidden = trade || reverse || goal;
+  for (const link of document.querySelectorAll(".rail-link")) link.classList.toggle("active", link.getAttribute("href") === (reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities"));
+  updateMetrics();
 }
 
 function stat(label, value, green = false) {
@@ -540,11 +643,12 @@ function openItem(item, tradeAction = false) {
     stat("Profit after 5% cut", item.profit === null ? "Unavailable" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), item.profit > 0),
     stat("TSM estimated sales / day · average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
     stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString()),
+    stat("Est. days of stock · speed proxy", item.stockDays === null ? "Unavailable" : `${item.stockDays.toLocaleString(undefined, { maximumFractionDigits: 1 })} days · ${speedLabel(item.stockDays)}`),
     stat(item.source === "local" ? "API market value" : "Market value", item.market ? money(item.market) : "Unavailable")
   );
   const note = document.createElement("p");
   note.className = "dialog-note";
-  note.textContent = `The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. ${item.listed === false ? "This item had no listing in the selected scan. " : ""}${item.source === "local" ? "Auctionator's price is the last observed minimum for this item on the latest scan day, not an exact live listing. " : ""}Check a Horde-accessible seller and the actual per-unit cost, stock, and AH deposit in game. TSM sales are the regional average for one auction house, not observed sales on this realm; daily potential assumes you capture all of them.`;
+  note.textContent = `The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. ${item.listed === false ? "This item had no listing in the selected scan. " : ""}${item.source === "local" ? "Auctionator's price is the last observed minimum for this item on the latest scan day, not an exact live listing. " : ""}Check a Horde-accessible seller and the actual per-unit cost, stock, and AH deposit in game. Stock speed divides ${item.stockSource === "local-peak" ? "Auctionator's highest quantity seen that day" : "current online listed units"} by TSM regional estimated daily sales for an average auction house. It is a proxy, not observed sale time; daily potential assumes you capture all estimated sales.`;
   const links = document.createElement("div");
   links.className = "dialog-links";
   for (const [label, href] of [
@@ -578,6 +682,48 @@ function openItem(item, tradeAction = false) {
   $("item-dialog").showModal();
 }
 
+function openReverseItem(item) {
+  const content = $("dialog-content");
+  content.replaceChildren();
+  const top = document.createElement("div");
+  top.className = "dialog-top";
+  const title = document.createElement("div");
+  const h2 = document.createElement("h2");
+  h2.textContent = item.name;
+  const subtitle = document.createElement("p");
+  subtitle.textContent = `Item #${item.id} · EU PvP Horde · AH to vendor`;
+  title.append(h2, subtitle);
+  top.append(icon(item), title);
+  const stats = document.createElement("div");
+  stats.className = "dialog-stats";
+  stats.append(
+    stat("AH buyout per unit", money(item.ah)),
+    stat("Vendor sellback per unit", money(item.sell)),
+    stat("Profit per unit · no AH cut", money(item.profit, "+"), true),
+    stat("Return on AH cost", roiPercent(item.roi)),
+    stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString())
+  );
+  const note = document.createElement("p");
+  note.className = "dialog-note";
+  note.textContent = `${item.source === "local" ? "Auctionator recorded this minimum earlier on the latest scan day; it is not a live listing. " : "The API price is a market snapshot, not a live order. "}The per-unit floor does not reveal the cheapest listing's stack size or remaining quantity. Verify the total AH buyout and the vendor's actual sell value before buying. The sellback value comes from visible WoW Forever client item data.`;
+  const links = document.createElement("div");
+  links.className = "dialog-links";
+  for (const [label, href] of [
+    ["View item on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
+    ["View AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
+    ["Sellback data source", "https://gblaku.github.io/wow-forever-kb/"]
+  ]) {
+    const link = document.createElement("a");
+    link.textContent = label;
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    links.append(link);
+  }
+  content.append(top, stats, note, links);
+  $("item-dialog").showModal();
+}
+
 function exportCSV() {
   const headers = ["item_id", "item", "category", "price_source", "source_saved_at", "vendor_cost_copper", "ah_floor_copper", "profit_after_cut_copper", "roi_percent", "estimated_sales_per_day_average_house", "theoretical_profit_copper_per_day", "units_listed_or_daily_max", "wowhead_url"];
   const safe = value => {
@@ -600,14 +746,16 @@ $("source-local").addEventListener("click", () => { sourceChosen = true; source 
 $("export").addEventListener("click", exportCSV);
 $("view-opportunities").addEventListener("click", () => { selectView("opportunities"); history.replaceState(null, "", "#opportunities"); });
 $("view-trade").addEventListener("click", () => { selectView("trade"); history.replaceState(null, "", "#trade-now"); });
+$("view-reverse").addEventListener("click", () => { selectView("reverse"); history.replaceState(null, "", "#reverse-flips"); });
 $("view-goal").addEventListener("click", () => { selectView("goal"); history.replaceState(null, "", "#gold-goal"); });
 document.querySelector('.rail-link[href="#opportunities"]').addEventListener("click", () => selectView("opportunities"));
 document.querySelector('.rail-link[href="#trade-now"]').addEventListener("click", () => selectView("trade"));
+document.querySelector('.rail-link[href="#reverse-flips"]').addEventListener("click", () => selectView("reverse"));
 document.querySelector('.rail-link[href="#gold-goal"]').addEventListener("click", () => selectView("goal"));
-window.addEventListener("hashchange", () => { if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
+window.addEventListener("hashchange", () => { if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#reverse-flips") selectView("reverse"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
 $("goal-form").addEventListener("submit", event => { event.preventDefault(); renderGoal(); });
 for (const id of ["goal-name", "goal-amount", "goal-budget"]) $(id).addEventListener("input", renderGoal);
-for (const [id, key] of [["trade-search", "query"], ["trade-min-sales", "minSales"], ["trade-min-profit", "minProfit"], ["trade-max-cost", "maxCost"]]) {
+for (const [id, key] of [["trade-search", "query"], ["trade-min-sales", "minSales"], ["trade-min-profit", "minProfit"], ["trade-max-cost", "maxCost"], ["trade-max-stock-days", "maxStockDays"]]) {
   $(id).addEventListener("input", event => { tradeState[key] = event.target.value; tradeLimit = 25; renderTrade(); });
 }
 $("trade-categories").addEventListener("click", event => {
@@ -632,19 +780,54 @@ document.querySelector(".trade-table thead").addEventListener("click", event => 
   renderTrade();
 });
 $("trade-reset").addEventListener("click", () => {
-  Object.assign(tradeState, { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", sort: "demand" });
-  for (const [id, value] of [["trade-search", ""], ["trade-min-sales", String(FAST_SALE_MIN_DAILY)], ["trade-min-profit", String(FAST_SALE_MIN_PROFIT / 10000)], ["trade-max-cost", ""]]) $(id).value = value;
+  Object.assign(tradeState, { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", maxStockDays: FAST_SALE_MAX_STOCK_DAYS, sort: "demand" });
+  for (const [id, value] of [["trade-search", ""], ["trade-min-sales", String(FAST_SALE_MIN_DAILY)], ["trade-min-profit", String(FAST_SALE_MIN_PROFIT / 10000)], ["trade-max-cost", ""], ["trade-max-stock-days", String(FAST_SALE_MAX_STOCK_DAYS)]]) $(id).value = value;
   tradeLimit = 25;
   renderTrade();
 });
 $("trade-more").addEventListener("click", () => { tradeLimit += 25; renderTrade(); });
+for (const [id, key] of [["reverse-search", "query"], ["reverse-min-profit", "minProfit"], ["reverse-min-roi", "minRoi"], ["reverse-max-cost", "maxCost"]]) {
+  $(id).addEventListener("input", event => { reverseState[key] = event.target.value; reverseLimit = 50; renderReverse(); });
+}
+$("reverse-categories").addEventListener("click", event => {
+  const button = event.target.closest("button[data-reverse-category]");
+  if (!button) return;
+  reverseState.category = button.dataset.reverseCategory;
+  reverseLimit = 50;
+  renderReverse();
+});
+$("reverse-ranks").addEventListener("click", event => {
+  const button = event.target.closest("button[data-reverse-sort]");
+  if (!button) return;
+  reverseState.sort = button.dataset.reverseSort;
+  reverseState.direction = reverseState.sort === "ah" ? "asc" : "desc";
+  reverseLimit = 50;
+  renderReverse();
+});
+document.querySelector(".reverse-table thead").addEventListener("click", event => {
+  const button = event.target.closest("button[data-reverse-heading]");
+  if (!button) return;
+  const key = button.dataset.reverseHeading;
+  reverseState.direction = reverseState.sort === key ? reverseState.direction === "asc" ? "desc" : "asc" : ["name", "ah"].includes(key) ? "asc" : "desc";
+  reverseState.sort = key;
+  reverseLimit = 50;
+  renderReverse();
+});
+$("reverse-reset").addEventListener("click", () => {
+  Object.assign(reverseState, { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" });
+  for (const [id, value] of [["reverse-search", ""], ["reverse-min-profit", "1"], ["reverse-min-roi", "0"], ["reverse-max-cost", ""]]) $(id).value = value;
+  reverseLimit = 50;
+  renderReverse();
+});
+$("reverse-more").addEventListener("click", () => { reverseLimit += 50; renderReverse(); });
 $("search").addEventListener("input", event => { state.query = event.target.value; displayLimit = 50; render(); });
 $("min-profit").addEventListener("input", event => { state.minProfit = event.target.value; displayLimit = 50; render(); });
 $("min-demand").addEventListener("input", event => { state.minDemand = event.target.value; displayLimit = 50; render(); });
 $("min-roi").addEventListener("input", event => { state.minRoi = event.target.value; displayLimit = 50; render(); });
 $("max-cost").addEventListener("input", event => { state.maxCost = event.target.value; displayLimit = 50; render(); });
 $("max-listings").addEventListener("input", event => { state.maxListings = event.target.value; displayLimit = 50; render(); });
-$("sort").addEventListener("change", event => { state.sort = event.target.value; state.direction = ["name", "cost", "qty"].includes(state.sort) ? "asc" : "desc"; render(); });
+$("max-stock-days").addEventListener("input", event => { state.maxStockDays = event.target.value; displayLimit = 50; render(); });
+$("sort").addEventListener("change", event => { state.sort = event.target.value; state.direction = ["name", "cost", "qty", "stockDays"].includes(state.sort) ? "asc" : "desc"; render(); });
 document.querySelector(".table-wrap thead").addEventListener("click", event => {
   const button = event.target.closest("button[data-sort]");
   if (!button) return;
@@ -656,8 +839,8 @@ document.querySelector(".table-wrap thead").addEventListener("click", event => {
   render();
 });
 $("clear-filters").addEventListener("click", () => {
-  Object.assign(state, { query: "", minProfit: 0, minDemand: state.category === "firstaid" || state.category === "manuals" ? 0 : 1, minRoi: 0, maxCost: "", maxListings: "", sort: "potential", direction: "desc" });
-  for (const [id, value] of [["search", ""], ["min-profit", "0"], ["min-demand", String(state.minDemand)], ["min-roi", "0"], ["max-cost", ""], ["max-listings", ""], ["sort", "potential"]]) $(id).value = value;
+  Object.assign(state, { query: "", minProfit: 0, minDemand: state.category === "firstaid" || state.category === "manuals" ? 0 : 1, minRoi: 0, maxCost: "", maxListings: "", maxStockDays: "", sort: "potential", direction: "desc" });
+  for (const [id, value] of [["search", ""], ["min-profit", "0"], ["min-demand", String(state.minDemand)], ["min-roi", "0"], ["max-cost", ""], ["max-listings", ""], ["max-stock-days", ""], ["sort", "potential"]]) $(id).value = value;
   displayLimit = 50;
   render();
 });
@@ -686,7 +869,7 @@ document.querySelector(".market-sidebar").addEventListener("click", event => {
   if (view) {
     const target = view.dataset.sideView;
     selectView(target);
-    history.replaceState(null, "", target === "goal" ? "#gold-goal" : "#trade-now");
+    history.replaceState(null, "", target === "goal" ? "#gold-goal" : target === "reverse" ? "#reverse-flips" : "#trade-now");
     document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
@@ -702,4 +885,5 @@ else {
 setInterval(() => { if (runningLocally || source === "local" && localConnected) pollLocal(); }, 10000);
 document.addEventListener("visibilitychange", () => { if (!document.hidden && (runningLocally || source === "local" && localConnected)) pollLocal(); });
 if (location.hash === "#trade-now") selectView("trade");
+else if (location.hash === "#reverse-flips") selectView("reverse");
 else if (location.hash === "#gold-goal") selectView("goal");

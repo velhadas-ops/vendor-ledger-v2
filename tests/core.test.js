@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildOpportunities, buildFirstAidBooks, categoryOf, filterAndSort, tradePicks, planGoldGoal, copper, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "../dist/core.js";
+import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterReverseOpportunities, categoryOf, filterAndSort, tradePicks, planGoldGoal, stockCoverage, speedLabel, copper, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "../dist/core.js";
 
 const scan = {
   fields: ["id", "bkey", "sfx", "name", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate", "chg24", "q", "icon"],
@@ -35,7 +35,7 @@ test("trade shortlist excludes slow sellers and tiny margins before ranking", ()
     { id: 4, name: "No demand", category: "potions", demand: 0, profit: 30000, cost: 100, potential: 0 },
     { id: 5, name: "Slow rich", category: "recipes", demand: 9.9, profit: 30000, cost: 100, potential: 297000 },
     { id: 6, name: "Tiny margin", category: "potions", demand: 1000, profit: 499, cost: 100, potential: 499000 }
-  ];
+  ].map(item => ({ ...item, stockDays: 0.5 }));
   assert.equal(FAST_SALE_MIN_DAILY, 10);
   assert.equal(FAST_SALE_MIN_PROFIT, 500);
   assert.deepEqual(tradePicks(items, { sort: "demand" }).map(item => item.id), [1, 2]);
@@ -55,9 +55,50 @@ test("trade shortlist keeps active recipes and supplies alongside manuals", () =
     { id: 2, name: "Recipe", category: "recipes", demand: 20, profit: 2000, cost: 100, potential: 40000 },
     { id: 3, name: "Supply", category: "supplies", demand: 11, profit: 700, cost: 100, potential: 7700 },
     { id: 4, name: "Slow item", category: "recipes", demand: 9.9, profit: 10000, cost: 100, potential: 99000 }
-  ];
+  ].map(item => ({ ...item, stockDays: 0.5 }));
   assert.deepEqual(tradePicks(items).map(item => item.id), [1, 2, 3]);
   assert.deepEqual(tradePicks(items, { minSales: 25 }).map(item => item.id), [1]);
+});
+
+test("large stock backlog excludes Green Firework despite high daily volume", () => {
+  const market = { fields: scan.fields, rows: [
+    [9313, "", "", "Green Firework", 791, 900, 328, 12, 33.448, .296, 0, 1, ""],
+    [6328, "", "", "Recipe: Longjaw Mud Snapper", 9000, 9500, 7, 3, 21.219, .643, 0, 1, ""]
+  ] };
+  const items = buildOpportunities(market, { 9313: { price: 20 }, 6328: { price: 400 } });
+  const firework = items.find(item => item.id === 9313);
+  assert.equal(firework.profit, 731);
+  assert.ok(firework.stockDays > 9 && firework.stockDays < 10);
+  assert.equal(speedLabel(firework.stockDays), "Sells slowly");
+  assert.ok(stockCoverage(7, 21.219) < 1);
+  assert.deepEqual(tradePicks(items).map(item => item.id), [6328]);
+  assert.deepEqual(planGoldGoal(items, { targetGold: 1 }).rows.map(row => row.item.id), [6328]);
+  assert.deepEqual(filterAndSort(items, { query: "", category: "all", minProfit: 0, minDemand: 0, maxStockDays: 3, sort: "stockDays" }).map(item => item.id), [6328]);
+  assert.equal(stockCoverage(0, 33.448), null);
+});
+
+test("reverse flips compare AH per-unit buyout with verified vendor sellback", () => {
+  const reverseScan = { source: "local", fields: ["id", "bkey", "sfx", "name", "minp", "qty", "icon"], rows: [
+    [1, "", "", "Item #1", 100, 25, ""],
+    [2, "", "", "Overpriced", 200, 3, ""],
+    [3, "bonus", "", "Variant", 50, 2, ""],
+    [4, "", "", "Cheap material", 50, 9, "inv_misc_01"]
+  ] };
+  const sellbacks = { values: { 1: [150, "Verified Sword", "Weapon"], 2: [100, "Overpriced", "Armor"],
+    3: [100, "Variant", "Armor"], 4: [51, "Cheap material", "Trade Goods"] } };
+  const items = buildReverseOpportunities(reverseScan, sellbacks);
+  assert.deepEqual(items.map(item => item.id), [1, 4]);
+  assert.equal(items[0].name, "Verified Sword");
+  assert.equal(items[0].category, "gear");
+  assert.equal(items[0].profit, 50);
+  assert.equal(items[0].roi, 0.5);
+  assert.equal(items[0].source, "local");
+  assert.equal(items[1].profit, 1);
+  assert.deepEqual(filterReverseOpportunities(items, { minProfit: 2 }).map(item => item.id), [1]);
+  assert.deepEqual(filterReverseOpportunities(items, { category: "materials" }).map(item => item.id), [4]);
+  assert.deepEqual(filterReverseOpportunities(items, { minRoi: 40 }).map(item => item.id), [1]);
+  assert.deepEqual(filterReverseOpportunities(items, { maxCost: .005 }).map(item => item.id), [4]);
+  assert.deepEqual(filterReverseOpportunities(items, { sort: "profit", direction: "asc" }).map(item => item.id), [4, 1]);
 });
 
 test("gold goal resizes the buy list as the target changes and keeps a useful partial list", () => {
@@ -71,7 +112,7 @@ test("gold goal resizes the buy list as the target changes and keeps a useful pa
     { id: 13939, name: "Recipe: Spotted Yellowtail", demand: 5.1, profit: 14960, cost: 16000, floor: 32590 },
     { id: 5485, name: "Alliance-only recipe", demand: 100, profit: 100000, cost: 400, floor: 200000 },
     { id: 13949, name: "Slow recipe", demand: 4, profit: 100000, cost: 20000, floor: 200000 }
-  ];
+  ].map(item => ({ ...item, stockDays: 2 }));
   const one = planGoldGoal(items, { targetGold: 1 });
   assert.deepEqual(one.rows.map(row => [row.item.id, row.quantity]), [[195, 1]]);
   const four = planGoldGoal(items, { targetGold: 4 });
@@ -119,7 +160,7 @@ test("gold goal can use additional verified Horde vendor routes", () => {
   const items = [
     { id: 6328, name: "Recipe: Longjaw Mud Snapper", demand: 21, profit: 8150, cost: 400, floor: 9000 },
     { id: 215369, name: "Pattern: Invoker's Cord", demand: 8, profit: 13371, cost: 736, floor: 14850 }
-  ];
+  ].map(item => ({ ...item, stockDays: 2 }));
   const plan = planGoldGoal(items, { targetGold: 2 });
   assert.equal(plan.reached, true);
   assert.deepEqual(plan.rows.map(row => [row.item.id, row.route.name]), [[6328, "Naal Mistrunner"], [215369, "Borya"]]);
@@ -128,9 +169,9 @@ test("gold goal can use additional verified Horde vendor routes", () => {
 test("gold goal considers affordable routes before ranking candidates", () => {
   const expensiveIds = [85, 195, 210, 714, 6328, 13939, 13945, 13948, 20754];
   const items = expensiveIds.map(id => ({ id, name: `Expensive ${id}`, demand: 100, profit: 10000,
-    cost: 100000, floor: 120000 }));
+    cost: 100000, floor: 120000, stockDays: 1 }));
   items.push({ id: 16112, name: "Manual: Heavy Silk Bandage", demand: 5,
-    profit: 2000, cost: 10000, floor: 13000 });
+    profit: 2000, cost: 10000, floor: 13000, stockDays: 1 });
   assert.equal(planGoldGoal(items, { targetGold: .1 }).candidateCount, 10);
   const budgeted = planGoldGoal(items, { targetGold: .1, budgetGold: 1 });
   assert.equal(budgeted.candidateCount, 1);

@@ -165,7 +165,7 @@ export function parseAuctionator(buffer) {
 }
 
 export function auctionatorToScan(parsed, onlineScan, fileModified) {
-  const fields = ["id", "bkey", "sfx", "name", "q", "icon", "cls", "sub", "ilvl", "req", "minp", "mkt", "med", "qty", "n", "chg24", "inv", "sold_per_day", "sale_rate", "avg_sale"];
+  const fields = ["id", "bkey", "sfx", "name", "q", "icon", "cls", "sub", "ilvl", "req", "minp", "mkt", "med", "qty", "n", "chg24", "inv", "sold_per_day", "sale_rate", "avg_sale", "stock_qty", "stock_source"];
   const onlineIndex = onlineScan?.fields ? Object.fromEntries(onlineScan.fields.map((field, index) => [field, index])) : null;
   const meta = new Map();
   if (onlineIndex) for (const row of onlineScan.rows) {
@@ -180,7 +180,9 @@ export function auctionatorToScan(parsed, onlineScan, fileModified) {
       id, "", "", get("name") || `Item #${id}`, get("q") ?? 1, get("icon") || "",
       get("cls") ?? 0, get("sub") ?? 0, get("ilvl") ?? 0, get("req") ?? 0,
       item.price, get("mkt") ?? 0, item.price, item.quantity, 0, 0, 0,
-      get("sold_per_day") ?? 0, get("sale_rate") ?? 0, get("avg_sale") ?? 0
+      get("sold_per_day") ?? 0, get("sale_rate") ?? 0, get("avg_sale") ?? 0,
+      Number(get("qty")) > 0 ? Number(get("qty")) : item.quantity,
+      Number(get("qty")) > 0 ? "api" : "local-peak"
     ]);
   }
   return {

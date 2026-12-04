@@ -1,11 +1,13 @@
 export const AH_CUT = 0.05;
 export const FAST_SALE_MIN_DAILY = 10;
 export const FAST_SALE_MIN_PROFIT = 500;
+export const FAST_SALE_MAX_STOCK_DAYS = 3;
 export const GOLD_GOAL_BATCH_LIMIT = 3;
 export const GOLD_GOAL_MAX_ITEMS = 5;
 export const GOLD_GOAL_MAX_WAVES = 10;
 export const GOLD_GOAL_MIN_DAILY = 5;
 export const GOLD_GOAL_MIN_PROFIT = 1000;
+export const GOLD_GOAL_MAX_STOCK_DAYS = 3;
 export const GOLD_GOAL_VENDOR_ROUTES = Object.freeze({
   85: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
   195: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
@@ -52,6 +54,21 @@ export function categoryOf(name) {
   return "supplies";
 }
 
+export function stockCoverage(quantity, dailySales) {
+  const qty = Number(quantity);
+  const sales = Number(dailySales);
+  return Number.isFinite(qty) && qty > 0 && Number.isFinite(sales) && sales > 0
+    ? qty / sales : null;
+}
+
+export function speedLabel(days) {
+  if (days === null || !Number.isFinite(days)) return "Speed unknown";
+  if (days <= 1) return "Sells fast";
+  if (days <= 3) return "Sells steadily";
+  if (days <= 14) return "Sells slowly";
+  return "Rarely sells";
+}
+
 export function buildFirstAidBooks(scan, vendors) {
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return [];
   const indexes = Object.fromEntries(scan.fields.map((field, index) => [field, index]));
@@ -75,7 +92,9 @@ export function buildFirstAidBooks(scan, vendors) {
       cost, ah: floor, floor, net, profit, listed: floor > 0, source: scan.source || "api",
       roi: profit === null ? null : profit / cost, demand,
       potential: profit > 0 ? profit * demand : 0,
-      qty: Number(get("qty")) || 0, auctions: Number(get("n")) || 0,
+      qty: Number(get("qty")) || 0, stockQty: Number(get("stock_qty") ?? get("qty")) || 0,
+      stockSource: String(get("stock_source") || (scan.source === "local" ? "local-peak" : "api")),
+      stockDays: stockCoverage(get("stock_qty") ?? get("qty"), demand), auctions: Number(get("n")) || 0,
       market: Number(get("mkt")) || 0, saleRate: Number(get("sale_rate")) || 0,
       change24: Number(get("chg24")) || 0, quality: Number(get("q")) || 0,
       icon: String(get("icon") || book.icon),
@@ -110,6 +129,9 @@ export function buildOpportunities(scan, vendors, priceBasis = "minp") {
       demand,
       potential: profit * demand,
       qty: Number(row[indexes.qty]) || 0,
+      stockQty: Number(row[indexes.stock_qty ?? indexes.qty]) || 0,
+      stockSource: indexes.stock_source === undefined ? scan.source === "local" ? "local-peak" : "api" : String(row[indexes.stock_source] || "local-peak"),
+      stockDays: stockCoverage(row[indexes.stock_qty ?? indexes.qty], demand),
       auctions: Number(row[indexes.n]) || 0,
       market: Number(row[indexes.mkt]) || 0,
       floor: Number(row[indexes.minp]) || 0,
@@ -131,15 +153,17 @@ export function filterAndSort(items, state) {
   const minRoi = Math.max(0, Number(state.minRoi) || 0);
   const maxCost = Number(state.maxCost) > 0 ? Number(state.maxCost) * 10000 : Infinity;
   const maxListings = Number(state.maxListings) > 0 ? Number(state.maxListings) : Infinity;
+  const maxStockDays = Number(state.maxStockDays) > 0 ? Number(state.maxStockDays) : Infinity;
   const filtered = items.filter(item =>
     (state.category === "all" || item.category === state.category) &&
     (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
     (state.includeLosses && minProfit === 0 || item.profit !== null && item.profit >= minProfit) &&
     (state.includeLosses && minRoi === 0 || item.roi !== null && item.roi * 100 >= minRoi) &&
-    item.demand >= minDemand && item.cost <= maxCost && item.qty <= maxListings
+    item.demand >= minDemand && item.cost <= maxCost && item.qty <= maxListings &&
+    (maxStockDays === Infinity || item.stockDays !== null && Number.isFinite(item.stockDays) && item.stockDays <= maxStockDays)
   );
-  const sortKey = ["name", "potential", "profit", "demand", "roi", "cost", "floor", "qty"].includes(state.sort) ? state.sort : "potential";
-  const direction = state.direction === "asc" ? 1 : state.direction === "desc" ? -1 : ["name", "cost", "qty"].includes(sortKey) ? 1 : -1;
+  const sortKey = ["name", "potential", "profit", "demand", "roi", "cost", "floor", "qty", "stockDays"].includes(state.sort) ? state.sort : "potential";
+  const direction = state.direction === "asc" ? 1 : state.direction === "desc" ? -1 : ["name", "cost", "qty", "stockDays"].includes(sortKey) ? 1 : -1;
   filtered.sort((a, b) => {
     const left = a[sortKey];
     const right = b[sortKey];
@@ -157,12 +181,63 @@ export function tradePicks(items, filters = {}) {
   const minSales = Math.max(FAST_SALE_MIN_DAILY, Number(filters.minSales) || 0);
   const minProfit = Math.max(FAST_SALE_MIN_PROFIT, (Number(filters.minProfit) || 0) * 10000);
   const maxCost = Number(filters.maxCost) > 0 ? Number(filters.maxCost) * 10000 : Infinity;
-  const sort = ["demand", "profit", "potential"].includes(filters.sort) ? filters.sort : "demand";
+  const maxStockDays = Math.min(FAST_SALE_MAX_STOCK_DAYS, Number(filters.maxStockDays) > 0 ? Number(filters.maxStockDays) : FAST_SALE_MAX_STOCK_DAYS);
+  const sort = ["demand", "profit", "potential", "stockDays"].includes(filters.sort) ? filters.sort : "demand";
   return items.filter(item => item.profit > 0 && item.demand > 0 &&
     (category === "all" || item.category === category) &&
     (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
-    item.demand >= minSales && item.profit >= minProfit && item.cost <= maxCost)
-    .sort((a, b) => b[sort] - a[sort] || b.demand - a.demand || b.profit - a.profit || a.name.localeCompare(b.name));
+    item.demand >= minSales && item.profit >= minProfit && item.cost <= maxCost &&
+    item.stockDays !== null && Number.isFinite(item.stockDays) && item.stockDays <= maxStockDays)
+    .sort((a, b) => (sort === "stockDays" ? a.stockDays - b.stockDays : b[sort] - a[sort]) || b.demand - a.demand || b.profit - a.profit || a.name.localeCompare(b.name));
+}
+
+export function buildReverseOpportunities(scan, sellbacks) {
+  if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) throw new Error("Auction feed returned an unexpected format.");
+  const indexes = Object.fromEntries(scan.fields.map((field, index) => [field, index]));
+  for (const required of ["id", "bkey", "sfx", "minp"]) {
+    if (!(required in indexes)) throw new Error(`Auction feed is missing ${required}.`);
+  }
+  const values = sellbacks?.values || sellbacks;
+  if (!values || typeof values !== "object") throw new Error("Vendor sellback catalog is unavailable.");
+  const categories = { Armor: "gear", Weapon: "gear", Recipe: "recipes", "Trade Goods": "materials", Consumable: "consumables" };
+  const result = [];
+  for (const row of scan.rows) {
+    if (row[indexes.bkey] || row[indexes.sfx]) continue;
+    const id = Number(row[indexes.id]);
+    const data = values[id];
+    if (!Array.isArray(data)) continue;
+    const [sell, catalogName, itemClass] = data;
+    const ah = Number(row[indexes.minp]);
+    if (!Number.isSafeInteger(ah) || ah <= 0 || !Number.isSafeInteger(sell) || sell <= ah) continue;
+    const scanName = indexes.name === undefined ? "" : String(row[indexes.name] || "");
+    const profit = sell - ah;
+    result.push({
+      id, name: scanName && !/^Item #\d+$/.test(scanName) ? scanName : catalogName || `Item #${id}`,
+      category: categories[itemClass] || "other", itemClass, ah, sell, profit, roi: profit / ah,
+      icon: indexes.icon === undefined ? "" : String(row[indexes.icon] || ""),
+      quality: indexes.q === undefined ? 0 : Number(row[indexes.q]) || 0,
+      qty: indexes.qty === undefined ? 0 : Number(row[indexes.qty]) || 0,
+      source: scan.source || "api"
+    });
+  }
+  return result;
+}
+
+export function filterReverseOpportunities(items, filters = {}) {
+  const query = String(filters.query || "").trim().toLowerCase();
+  const category = filters.category || "all";
+  const minProfit = Math.max(1, Number(filters.minProfit) || 0);
+  const minRoi = Math.max(0, Number(filters.minRoi) || 0);
+  const maxCost = Number(filters.maxCost) > 0 ? Number(filters.maxCost) * 10000 : Infinity;
+  const sort = ["profit", "roi", "ah", "sell", "name"].includes(filters.sort) ? filters.sort : "profit";
+  const direction = filters.direction === "asc" ? 1 : -1;
+  return items.filter(item => (category === "all" || item.category === category) &&
+    (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
+    item.profit >= minProfit && item.roi * 100 >= minRoi && item.ah <= maxCost)
+    .sort((a, b) => {
+      const compared = sort === "name" ? a.name.localeCompare(b.name) : a[sort] - b[sort];
+      return compared * direction || b.profit - a.profit || a.name.localeCompare(b.name);
+    });
 }
 
 function planSingleGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_GOAL_BATCH_LIMIT } = {}) {
@@ -171,6 +246,7 @@ function planSingleGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_
   const limit = Math.max(1, Math.min(GOLD_GOAL_BATCH_LIMIT, Math.floor(Number(batchLimit) || GOLD_GOAL_BATCH_LIMIT)));
   const candidates = items.filter(item => GOLD_GOAL_VENDOR_ROUTES[item.id] &&
     item.demand >= GOLD_GOAL_MIN_DAILY && item.profit >= GOLD_GOAL_MIN_PROFIT &&
+    item.stockDays !== null && Number.isFinite(item.stockDays) && item.stockDays <= GOLD_GOAL_MAX_STOCK_DAYS &&
     item.cost > 0 && item.cost <= budget && item.floor > 0)
     .sort((a, b) => b.profit * b.demand - a.profit * a.demand || b.profit - a.profit || b.demand - a.demand || a.name.localeCompare(b.name));
   const maxProfit = [...candidates].sort((a, b) => b.profit - a.profit)
