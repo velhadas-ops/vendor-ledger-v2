@@ -1,0 +1,11 @@
+{
+  "name": "forever-vendor-ledger",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "npm test",
+    "test": "node --test tests/*.test.js",
+    "start": "node scripts/companion-server.mjs",
+    "serve": "node scripts/companion-server.mjs"
+  }
+}

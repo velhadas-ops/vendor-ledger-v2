@@ -1,0 +1,126 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildOpportunities, buildFirstAidBooks, categoryOf, filterAndSort, tradePicks, planGoldGoal, copper, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "../dist/core.js";
+
+const scan = {
+  fields: ["id", "bkey", "sfx", "name", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate", "chg24", "q", "icon"],
+  rows: [
+    [1, "", "", "Manual: Example", 20000, 22000, 4, 2, 20, .5, 0, 1, ""],
+    [2, "", "", "Healing Potion", 10000, 12000, 8, 3, 5, .2, 0, 1, ""],
+    [3, "bonus", "", "Pattern: Variant", 50000, 51000, 1, 1, 3, .1, 0, 1, ""],
+    [4, "", "", "Coarse Thread", 100, 110, 30, 2, 20, .4, 0, 1, ""]
+  ]
+};
+
+test("matches vendor goods and removes the 5% auction cut in copper", () => {
+  const items = buildOpportunities(scan, { 1: { price: 10000 }, 2: { price: 9600 }, 3: { price: 1000 }, 4: { price: 100 } });
+  assert.deepEqual(items.map(item => item.id), [1]);
+  assert.equal(items[0].profit, 9000);
+  assert.equal(items[0].potential, 180000);
+  assert.equal(items[0].category, "manuals");
+});
+
+test("filters and ranks by demand when selected", () => {
+  const items = buildOpportunities(scan, { 1: { price: 10000 }, 2: { price: 5000 } });
+  const visible = filterAndSort(items, { query: "", category: "all", minProfit: 0, minDemand: 0, sort: "demand" });
+  assert.deepEqual(visible.map(item => item.id), [1, 2]);
+  assert.deepEqual(filterAndSort(items, { query: "potion", category: "potions", minProfit: 0, minDemand: 0, sort: "profit" }).map(item => item.id), [2]);
+});
+
+test("trade shortlist excludes slow sellers and tiny margins before ranking", () => {
+  const items = [
+    { id: 1, name: "Fast", category: "potions", demand: 80, profit: 1000, cost: 2000, potential: 80000 },
+    { id: 2, name: "Rich", category: "recipes", demand: 60, profit: 20000, cost: 5000, potential: 1200000 },
+    { id: 3, name: "Loss", category: "recipes", demand: 90, profit: -100, cost: 100, potential: 0 },
+    { id: 4, name: "No demand", category: "potions", demand: 0, profit: 30000, cost: 100, potential: 0 },
+    { id: 5, name: "Slow rich", category: "recipes", demand: 49.9, profit: 30000, cost: 100, potential: 1497000 },
+    { id: 6, name: "Tiny margin", category: "potions", demand: 1000, profit: 499, cost: 100, potential: 499000 }
+  ];
+  assert.equal(FAST_SALE_MIN_DAILY, 50);
+  assert.equal(FAST_SALE_MIN_PROFIT, 500);
+  assert.deepEqual(tradePicks(items, { sort: "demand" }).map(item => item.id), [1, 2]);
+  assert.deepEqual(tradePicks(items, { sort: "profit" }).map(item => item.id), [2, 1]);
+  assert.deepEqual(tradePicks(items, { sort: "potential" }).map(item => item.id), [2, 1]);
+  assert.deepEqual(tradePicks(items, { minSales: 20, minProfit: 0, maxCost: .25 }).map(item => item.id), [1]);
+  assert.deepEqual(tradePicks(items, { minSales: 100 }).map(item => item.id), []);
+  assert.deepEqual(tradePicks(items, { minProfit: 1, maxCost: .25 }).map(item => item.id), []);
+  assert.deepEqual(tradePicks(items, { category: "recipes" }).map(item => item.id), [2]);
+  assert.deepEqual(tradePicks(items, { query: "fast" }).map(item => item.id), [1]);
+  assert.deepEqual(tradePicks(items, { query: "2" }).map(item => item.id), [2]);
+});
+
+test("gold goal builds a current five-item basket and keeps a useful partial list", () => {
+  const items = [
+    { id: 20754, name: "Formula: Lesser Mana Oil", demand: 10.7, profit: 18404, cost: 10000, floor: 29899 },
+    { id: 13948, name: "Recipe: Mightfish Steak", demand: 7.5, profit: 26138, cost: 20000, floor: 48567 },
+    { id: 20755, name: "Formula: Wizard Oil", demand: 7.2, profit: 25220, cost: 20000, floor: 47600 },
+    { id: 195, name: "Tattered Cloth Boots", demand: 11.6, profit: 14119, cost: 36, floor: 14900 },
+    { id: 13945, name: "Recipe: Nightfin Soup", demand: 5.7, profit: 17998, cost: 20000, floor: 39998 },
+    { id: 16112, name: "Manual: Heavy Silk Bandage", demand: 58.1, profit: 1551, cost: 2200, floor: 3949 },
+    { id: 13939, name: "Recipe: Spotted Yellowtail", demand: 5.1, profit: 14960, cost: 16000, floor: 32590 },
+    { id: 5485, name: "Alliance-only recipe", demand: 100, profit: 100000, cost: 400, floor: 200000 },
+    { id: 13949, name: "Slow recipe", demand: 4, profit: 100000, cost: 20000, floor: 200000 }
+  ];
+  const four = planGoldGoal(items, { targetGold: 4 });
+  assert.equal(four.reached, true);
+  assert.deepEqual(four.rows.map(row => row.item.id), [20754, 13948, 195, 16112]);
+  const five = planGoldGoal(items, { targetGold: 30 });
+  assert.equal(five.reached, true);
+  assert.deepEqual(five.rows.map(row => [row.item.id, row.quantity]), [[20754, 3], [13948, 3], [20755, 3], [195, 3], [13945, 3]]);
+  assert.equal(five.spent, 210108);
+  assert.equal(five.profit, 305637);
+  assert.equal(five.candidateCount, 7);
+  assert.equal(five.rows[0].route.name, "Kania");
+  const funded = planGoldGoal(items, { targetGold: 30, budgetGold: 5 });
+  assert.equal(funded.reached, false);
+  assert.equal(funded.rows.length, 4);
+  assert.equal(funded.profit, 114080);
+  assert.ok(funded.spent <= 50000);
+  assert.equal(funded.shortfall, funded.target - funded.profit);
+  const onlyOne = planGoldGoal(items.slice(0, 1), { targetGold: 30 });
+  assert.equal(onlyOne.rows.length, 1);
+  assert.equal(onlyOne.rows[0].quantity, 3);
+  assert.deepEqual(planGoldGoal(items, { targetGold: 0 }).rows, []);
+});
+
+test("classifies recipe forms and renders copper", () => {
+  assert.equal(categoryOf("Pattern: Silk Cloak"), "recipes");
+  assert.equal(categoryOf("Expert First Aid - Under Wraps"), "manuals");
+  assert.equal(categoryOf("Major Healing Potion"), "potions");
+  assert.equal(copper(20304), "2g 03s 04c");
+  assert.deepEqual(moneyParts(20304).map(part => [part.kind, part.display]), [["gold", "2"], ["silver", "03"], ["copper", "04"]]);
+});
+
+test("sorts a clicked column in both directions and keeps missing prices last", () => {
+  const items = [
+    { id: 1, name: "Alpha", category: "manuals", cost: 100, floor: 500, profit: 200, roi: 2, demand: 5, potential: 1000, qty: 3 },
+    { id: 2, name: "Beta", category: "manuals", cost: 200, floor: 300, profit: 50, roi: .25, demand: 2, potential: 100, qty: 8 },
+    { id: 3, name: "Gamma", category: "manuals", cost: 50, floor: 0, profit: null, roi: null, demand: 0, potential: 0, qty: 0 }
+  ];
+  const state = { query: "", category: "all", minProfit: 0, minDemand: 0, minRoi: 0, includeLosses: true, sort: "profit" };
+  assert.deepEqual(filterAndSort(items, { ...state, direction: "desc" }).map(item => item.id), [1, 2, 3]);
+  assert.deepEqual(filterAndSort(items, { ...state, direction: "asc" }).map(item => item.id), [2, 1, 3]);
+  assert.deepEqual(filterAndSort(items, { ...state, sort: "cost", direction: "asc" }).map(item => item.id), [3, 1, 2]);
+  assert.deepEqual(filterAndSort(items, { ...state, sort: "name", direction: "desc" }).map(item => item.id), [3, 2, 1]);
+});
+
+test("keeps all vendor sold First Aid books visible across profit states", () => {
+  const books = buildFirstAidBooks({
+    fields: scan.fields,
+    rows: [
+      [16084, "", "", "Expert First Aid - Under Wraps", 20000, 22000, 4, 2, 20, .5, 0, 1, "inv_misc_book_08"],
+      [16112, "", "", "Manual: Heavy Silk Bandage", 1000, 1200, 8, 3, 5, .2, 0, 1, "inv_misc_book_03"]
+    ]
+  }, {
+    16084: { price: 10000 }, 16112: { price: 2200 },
+    16113: { price: 5000 }, 255729: { price: 80000 }
+  });
+  assert.deepEqual(books.map(book => book.id), [16084, 16112, 16113, 255729]);
+  assert.equal(books[0].profit, 9000);
+  assert.equal(books[1].profit, -1250);
+  assert.equal(books[2].profit, null);
+  const state = { query: "", category: "all", minProfit: 0, minDemand: 0, minRoi: 0, maxCost: "", maxListings: "", sort: "profit", includeLosses: true };
+  assert.equal(filterAndSort(books, state).length, 4);
+  assert.deepEqual(filterAndSort(books, { ...state, maxCost: .25 }).map(book => book.id), [16112]);
+  assert.deepEqual(filterAndSort(books, { ...state, minRoi: 10 }).map(book => book.id), [16084]);
+});
