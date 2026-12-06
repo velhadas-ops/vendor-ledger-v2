@@ -116,12 +116,20 @@ function ns:InitUI()
   local closeBtn = makeButton(header, "|cfff07a62X|r", 26, 26, function() f:Hide() end)
   closeBtn:SetPoint("RIGHT", -10, 0)
 
-  local honoredBtn = makeButton(header, "Honored -10%: OFF", 126, 26, function()
+  local honoredBtn = makeButton(header, "Honored -10%: OFF", 122, 26, function()
     VendorLedgerDB.honored = not VendorLedgerDB.honored
     ns:RefreshUI()
   end)
   honoredBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
   f.honoredBtn = honoredBtn
+
+  local badgesBtn = makeButton(header, "Bag Badges: ON", 116, 26, function()
+    VendorLedgerDB.bagOverlays = not VendorLedgerDB.bagOverlays
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays() end
+    ns:RefreshUI()
+  end)
+  badgesBtn:SetPoint("RIGHT", honoredBtn, "LEFT", -6, 0)
+  f.badgesBtn = badgesBtn
 
   -- Tab Bar
   local tabBar = CreateFrame("Frame", nil, f)
@@ -1308,6 +1316,11 @@ function ns:RefreshUI()
   ns.mainFrame.honoredBtn.label:SetText(
     VendorLedgerDB.honored and "|cff7fd693Honored -10%: ON|r" or "Honored -10%: OFF"
   )
+  if ns.mainFrame.badgesBtn then
+    ns.mainFrame.badgesBtn.label:SetText(
+      VendorLedgerDB.bagOverlays ~= false and "|cff7fd693Bag Badges: ON|r" or "|cff909aa8Bag Badges: OFF|r"
+    )
+  end
 
   for key, btn in pairs(tabButtons) do
     btn._active = (activeTab == key)

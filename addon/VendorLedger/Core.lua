@@ -369,12 +369,14 @@ initFrame:SetScript("OnEvent", function(_, event, arg1)
     if VendorLedgerDB.minimapAngle == nil then VendorLedgerDB.minimapAngle = 215 end
     if VendorLedgerDB.minFlipCopper == nil then VendorLedgerDB.minFlipCopper = 500 end
     if VendorLedgerDB.soundAlert == nil then VendorLedgerDB.soundAlert = true end
+    if VendorLedgerDB.bagOverlays == nil then VendorLedgerDB.bagOverlays = true end
     VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
 
     VendorLedgerCharDB = VendorLedgerCharDB or {}
     VendorLedgerCharDB.cooldowns = VendorLedgerCharDB.cooldowns or {}
     if ns.InitIntegrations then ns:InitIntegrations() end
     if ns.InitInventory then ns:InitInventory() end
+    if ns.InitBagOverlays then ns:InitBagOverlays() end
     ns:InitTooltips()
     ns:InitMerchant()
     ns:InitUI()
@@ -400,6 +402,11 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     ns:ToggleUI()
   elseif cmd == "bags" or cmd == "bag" or cmd == "bank" or cmd == "inv" then
     ns:OpenTab("bags")
+  elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
+    VendorLedgerDB.bagOverlays = not VendorLedgerDB.bagOverlays
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays() end
+    if ns.RefreshUI then ns:RefreshUI() end
+    ns:Print("Bag & Bank item badges: " .. (VendorLedgerDB.bagOverlays and "|cff7fd693ON|r" or "|cfff07a62OFF|r"))
   elseif cmd == "prof" or cmd == "ah" then
     ns:OpenTab("prof")
   elseif cmd == "snipe" or cmd == "sellback" then
