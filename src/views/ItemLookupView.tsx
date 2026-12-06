@@ -4,9 +4,11 @@ import { searchItemLookup } from "../domain/lookup.ts";
 import { effectiveVendorCost, localObservationDate } from "../domain/money.ts";
 import type { LookupItem, VendorCatalog } from "../domain/types.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
+import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface ItemLookupViewProps {
   items: LookupItem[];
@@ -52,17 +54,14 @@ export function ItemLookupView({
 
   return (
     <div className="space-y-4">
-      <section className="fv-panel p-5 sm:p-6">
-        <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-          FULL ITEM CATALOG <span className="fv-sep" /> EU PVP
-        </div>
-        <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-          Item lookup
-        </h1>
-        <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-          Search {items.length.toLocaleString()} indexed WoW Forever items and auction variants by name or ID. Compare Horde, Alliance, Blackwater, vendor cost, and your saved Horde Auctionator scan side by side.
-        </p>
-
+      <DeskHero
+        icon={DESK_ICONS.lookup}
+        eyebrow="FULL ITEM CATALOG"
+        eyebrowRight="EU PVP"
+        title="Item lookup"
+        description={`Search ${items.length.toLocaleString()} indexed WoW Forever items and auction variants by name or ID. Compare Horde, Alliance, Blackwater, vendor cost, and your saved Horde Auctionator scan side by side.`}
+        accentRgba="rgba(95,185,238,0.11)"
+      >
         <div className="flex flex-wrap items-center gap-3 mt-4">
           <div className="fv-inset rounded-[8px] flex items-center gap-2.5 px-3.5 h-10 flex-1 min-w-[240px]">
             <Search className="w-4 h-4 text-[#c9a36b] shrink-0" />
@@ -77,21 +76,21 @@ export function ItemLookupView({
               className="w-full bg-transparent text-sm text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
-          <div className="flex items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs">
             <span className="text-[#667080]">Try:</span>
             {["Mooncloth", "Arcane Crystal", "Black Lotus", "Heavy Silk Bandage"].map(term => (
               <button
                 key={term}
                 type="button"
                 onClick={() => onQueryChange(term)}
-                className="fv-pill px-2.5 py-1.5 rounded-[7px] text-xs cursor-pointer"
+                className="fv-pill h-[34px] px-3 rounded-[8px] text-xs font-semibold cursor-pointer"
               >
                 {term}
               </button>
             ))}
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       <section className="fv-panel overflow-hidden">
         <div className="overflow-x-auto">
@@ -126,13 +125,13 @@ export function ItemLookupView({
             <tbody>
               {!query.trim() ? (
                 <tr>
-                  <td colSpan={7} className="py-14 text-center text-sm text-[#909aa8]">
+                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                     Enter any item name or item ID above to compare prices across EU PvP.
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
+                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                     No items match “{query}”. Check spelling or search by numeric item ID.
                   </td>
                 </tr>

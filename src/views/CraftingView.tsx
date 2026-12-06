@@ -34,12 +34,13 @@ import type {
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
-import { HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { DESK_ICONS, HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CraftingViewProps {
   recipeData: CraftingRecipeFeed | null;
@@ -684,31 +685,19 @@ export function CraftingView({
 
   return (
     <div className="space-y-4">
-      {/* Header Panel matching Umbral Market .fv-cr-head */}
-      <section
-        className="fv-panel relative overflow-hidden p-5 sm:p-6"
-        style={{
-          backgroundImage:
-            "radial-gradient(460px 200px at 96% 0%, rgba(243,201,95,0.12), transparent 70%), linear-gradient(180deg, #171c24 0%, #12161d 140px)"
-        }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              GOLD MAKING <span className="fv-sep" /> EU PVP HORDE
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              Crafting profits
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Every WoW Forever recipe across 8 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <DeskHero
+        icon={DESK_ICONS.crafting}
+        eyebrow="GOLD MAKING"
+        eyebrowRight="EU PVP HORDE"
+        title="Crafting profits"
+        description="Every WoW Forever recipe across 8 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices."
+        accentRgba="rgba(243,201,95,0.12)"
+        actions={
+          <>
             <button
               type="button"
               onClick={applyFastPreset}
-              className="fv-btn-primary px-3 py-1.5 rounded-[8px] text-xs cursor-pointer"
+              className="fv-btn-primary h-8 px-3 rounded-[8px] text-xs cursor-pointer"
             >
               Best sellers preset
             </button>
@@ -716,14 +705,14 @@ export function CraftingView({
               type="button"
               onClick={exportCsv}
               disabled={!filtered.length}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
             </button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         {/* Seamless 4-stat Umbral strip */}
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
@@ -766,7 +755,7 @@ export function CraftingView({
             </div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       {/* Profession Filter Chips with WoW Profession Icons */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Professions">
@@ -782,11 +771,11 @@ export function CraftingView({
                 setProfession(prof);
                 setLimit(60);
               }}
-              className={`h-[38px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 text-[13.5px] font-ui font-bold cursor-pointer ${
+              className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 text-[12.5px] font-ui font-semibold cursor-pointer ${
                 active ? "fv-pill-active" : "fv-pill"
               }`}
             >
-              <WowIcon icon={PROFESSION_ICONS[prof]} size={22} ring={active ? "gold" : "bronze"} />
+              <WowIcon icon={PROFESSION_ICONS[prof]} size={20} ring={active ? "gold" : "bronze"} />
               <span>{label}</span>
               <span className={`text-[11px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
                 {count.toLocaleString()}

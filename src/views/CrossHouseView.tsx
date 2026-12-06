@@ -22,11 +22,13 @@ import type {
   HouseScans
 } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { TransmuteArbRadar } from "../components/TransmuteArbRadar.tsx";
+import { DESK_ICONS } from "../components/WowIcon.tsx";
 import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CrossHouseViewProps {
@@ -201,19 +203,14 @@ export function CrossHouseView({
 
   return (
     <div className="space-y-4">
-      <section className="fv-panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              EU PVP <span className="fv-sep" /> THREE-HOUSE BUYER VERIFICATION
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              Cross-house arbitrage
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Cross-checks all three EU PvP houses to filter out Blackwater ghost listings priced above Alliance AH — surfacing only spreads where another faction actually has a reason to buy.
-            </p>
-          </div>
+      <DeskHero
+        icon={DESK_ICONS.cross}
+        eyebrow="EU PVP"
+        eyebrowRight="THREE-HOUSE BUYER VERIFICATION"
+        title="Cross-house arbitrage"
+        description="Cross-checks all three EU PvP houses to filter out Blackwater ghost listings priced above Alliance AH — surfacing only spreads where another faction actually has a reason to buy."
+        accentRgba="rgba(86,155,240,0.12)"
+        actions={
           <button
             type="button"
             disabled={!filtered.length}
@@ -256,13 +253,13 @@ export function CrossHouseView({
                 ])
               )
             }
-            className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
-        </div>
-
+        }
+      >
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REALISTIC ROUTES</div>
@@ -297,7 +294,7 @@ export function CrossHouseView({
             </div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       {/* Clean Desk Mode Switcher: All Routes vs Transmutes & Staples */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -305,7 +302,7 @@ export function CrossHouseView({
           <button
             type="button"
             onClick={() => setDeskTab("routes")}
-            className={`h-[32px] px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
+            className={`h-8 px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
               deskTab === "routes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
             }`}
           >
@@ -314,7 +311,7 @@ export function CrossHouseView({
           <button
             type="button"
             onClick={() => setDeskTab("transmutes")}
-            className={`h-[32px] px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
+            className={`h-8 px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
               deskTab === "transmutes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
             }`}
           >

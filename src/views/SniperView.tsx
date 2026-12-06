@@ -27,11 +27,12 @@ import {
 } from "../domain/sniper.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
-import { DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
   deals: SniperDeal[];
@@ -207,140 +208,121 @@ export function SniperView({
 
   return (
     <div className="space-y-4">
-      {/* Focused Hero */}
-      <section
-        className="fv-panel relative overflow-hidden p-5 sm:p-6"
-        style={{
-          backgroundImage:
-            mode === "vendors"
-              ? "radial-gradient(500px 210px at 96% 0%, rgba(243,201,95,0.13), transparent 72%), linear-gradient(180deg, #171c24 0%, #12161d 150px)"
-              : "radial-gradient(500px 210px at 96% 0%, rgba(198,125,247,0.13), transparent 72%), linear-gradient(180deg, #171c24 0%, #12161d 150px)"
-        }}
+      <DeskHero
+        icon={DESK_ICONS.sniper}
+        eyebrow={mode === "vendors" ? "LIMITED-SUPPLY VENDOR SNIPES" : "LIVE HORDE AH SNIPER"}
+        eyebrowRight={mode === "vendors" ? "RESPAWN TIMERS" : "BOE WEAPONS, EPICS & GEAR"}
+        title={mode === "vendors" ? "Rare Vendor Spawns" : "AH Sniper"}
+        description={
+          mode === "vendors"
+            ? "Horde & Neutral vendors that only stock rare recipes periodically (1 in stock on a respawn timer). Check them when passing through capitals or run a /way snipe loop."
+            : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
+        }
+        accentRgba={mode === "vendors" ? "rgba(243,201,95,0.13)" : "rgba(198,125,247,0.13)"}
+        actions={
+          mode === "gear" ? (
+            <>
+              {filtered.length > 0 && (
+                <CopyButton text={shoppingString} label="Copy top 20 for Auctionator" size="sm" />
+              )}
+              <button
+                type="button"
+                disabled={!filtered.length}
+                onClick={() =>
+                  downloadCsv(
+                    "vendor-ledger-sniper.csv",
+                    [
+                      "item_id",
+                      "item",
+                      "type",
+                      "quality",
+                      "ilvl",
+                      "buyout_copper",
+                      "fair_value_copper",
+                      "est_profit_copper",
+                      "discount_pct",
+                      "roi_pct",
+                      "change24_pct",
+                      "sales_day",
+                      "sale_rate_pct",
+                      "reason"
+                    ],
+                    filtered.map(d => [
+                      d.id,
+                      d.name,
+                      d.category,
+                      d.quality,
+                      d.itemLevel,
+                      d.floor,
+                      d.targetResale,
+                      d.profit,
+                      d.discountPct,
+                      Math.round(d.roi * 100),
+                      Math.round(d.change24),
+                      d.demand,
+                      Math.round(d.saleRate * 100),
+                      d.reason
+                    ])
+                  )
+                }
+                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
+            </>
+          ) : (
+            <>
+              {rareStats.waypointMacro && (
+                <CopyButton
+                  text={rareStats.waypointMacro}
+                  label={`Copy /way route (${rareStats.uniqueVendorCount} vendors)`}
+                  size="sm"
+                />
+              )}
+              <button
+                type="button"
+                disabled={!filteredRare.length}
+                onClick={() =>
+                  downloadCsv(
+                    "vendor-ledger-rare-vendors.csv",
+                    [
+                      "item_id",
+                      "item",
+                      "profession",
+                      "vendor",
+                      "zone",
+                      "waypoint",
+                      "stock",
+                      "vendor_cost_copper",
+                      "horde_ah_copper",
+                      "net_profit_copper",
+                      "sales_day"
+                    ],
+                    filteredRare.map(r => [
+                      r.id,
+                      r.name,
+                      r.profession,
+                      r.vendorName,
+                      r.zone,
+                      r.waypoint,
+                      r.stockNote,
+                      r.vendorCost,
+                      r.floor ?? "",
+                      r.profit ?? "",
+                      r.demand
+                    ])
+                  )
+                }
+                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
+            </>
+          )
+        }
       >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <WowIcon icon={DESK_ICONS.sniper} size={44} ring="gold" className="mt-0.5 rounded-[9px]!" />
-            <div>
-              <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-                {mode === "vendors"
-                  ? "LIMITED-SUPPLY VENDOR SNIPES · RESPAWN TIMERS"
-                  : "LIVE HORDE AH SNIPER · BOE WEAPONS, EPICS & GEAR"}
-              </div>
-              <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-0.5">
-                {mode === "vendors" ? "Rare Vendor Spawns" : "AH Sniper"}
-              </h1>
-              <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-                {mode === "vendors"
-                  ? "Horde & Neutral vendors that only stock rare recipes periodically (1 in stock on a respawn timer). Check them when passing through capitals or run a /way snipe loop."
-                  : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."}
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
-            {mode === "gear" ? (
-              <>
-                {filtered.length > 0 && (
-                  <CopyButton text={shoppingString} label="Copy top 20 for Auctionator" size="sm" />
-                )}
-                <button
-                  type="button"
-                  disabled={!filtered.length}
-                  onClick={() =>
-                    downloadCsv(
-                      "vendor-ledger-sniper.csv",
-                      [
-                        "item_id",
-                        "item",
-                        "type",
-                        "quality",
-                        "ilvl",
-                        "buyout_copper",
-                        "fair_value_copper",
-                        "est_profit_copper",
-                        "discount_pct",
-                        "roi_pct",
-                        "change24_pct",
-                        "sales_day",
-                        "sale_rate_pct",
-                        "reason"
-                      ],
-                      filtered.map(d => [
-                        d.id,
-                        d.name,
-                        d.category,
-                        d.quality,
-                        d.itemLevel,
-                        d.floor,
-                        d.targetResale,
-                        d.profit,
-                        d.discountPct,
-                        Math.round(d.roi * 100),
-                        Math.round(d.change24),
-                        d.demand,
-                        Math.round(d.saleRate * 100),
-                        d.reason
-                      ])
-                    )
-                  }
-                  className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export CSV
-                </button>
-              </>
-            ) : (
-              <>
-                {rareStats.waypointMacro && (
-                  <CopyButton
-                    text={rareStats.waypointMacro}
-                    label={`Copy /way route (${rareStats.uniqueVendorCount} vendors)`}
-                    size="sm"
-                  />
-                )}
-                <button
-                  type="button"
-                  disabled={!filteredRare.length}
-                  onClick={() =>
-                    downloadCsv(
-                      "vendor-ledger-rare-vendors.csv",
-                      [
-                        "item_id",
-                        "item",
-                        "profession",
-                        "vendor",
-                        "zone",
-                        "waypoint",
-                        "stock",
-                        "vendor_cost_copper",
-                        "horde_ah_copper",
-                        "net_profit_copper",
-                        "sales_day"
-                      ],
-                      filteredRare.map(r => [
-                        r.id,
-                        r.name,
-                        r.profession,
-                        r.vendorName,
-                        r.zone,
-                        r.waypoint,
-                        r.stockNote,
-                        r.vendorCost,
-                        r.floor ?? "",
-                        r.profit ?? "",
-                        r.demand
-                      ])
-                    )
-                  }
-                  className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-                >
-                  <Download className="w-3.5 h-3.5" />
-                  Export CSV
-                </button>
-              </>
-            )}
-          </div>
-        </div>
 
         {/* Desk Mode Switcher */}
         <div className="mt-4 flex flex-wrap items-center gap-2">
@@ -437,7 +419,7 @@ export function SniperView({
             </div>
           </div>
         )}
-      </section>
+      </DeskHero>
 
       {mode === "vendors" ? (
         <>
@@ -547,7 +529,7 @@ export function SniperView({
                 <tbody>
                   {!filteredRare.length ? (
                     <tr>
-                      <td colSpan={8} className="py-14 text-center text-sm text-[#909aa8]">
+                      <td colSpan={8} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                         No rare vendor spawns match your current filters. Lower Min profit or switch to All hubs.
                       </td>
                     </tr>

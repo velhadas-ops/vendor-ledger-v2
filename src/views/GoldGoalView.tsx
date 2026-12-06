@@ -24,6 +24,7 @@ import type {
 import type { GoldGoalState } from "../hooks/useTraderPrefs.ts";
 import { CooldownTracker } from "../components/CooldownTracker.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
@@ -370,30 +371,15 @@ export function GoldGoalView({
   return (
     <div className="space-y-4">
       {/* Campaign Hero & Live Progress Tracker */}
-      <section
-        className="fv-panel relative overflow-hidden p-5 sm:p-6"
-        style={{
-          backgroundImage:
-            "radial-gradient(520px 220px at 96% 0%, rgba(243,201,95,0.13), transparent 72%), linear-gradient(180deg, #171c24 0%, #12161d 160px)"
-        }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div className="flex items-start gap-3.5">
-            <WowIcon icon={DESK_ICONS.goal} size={46} ring="gold" className="mt-0.5 rounded-[9px]!" />
-            <div>
-              <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-                MULTI-STRATEGY GOLD CAMPAIGN <span className="fv-sep" /> EU PVP HORDE
-              </div>
-              <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-0.5">
-                {goalState.objective || "Gold Campaign"}
-              </h1>
-              <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-                Combines your best live Horde Crafting, AH Sniper flips, Cross-House spreads, Vendor Flips, and Instant Snipes into grouped daily action lists — Fast &amp; Steady movers only (Slow &amp; Rare excluded).
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2">
+      <DeskHero
+        icon={DESK_ICONS.goal}
+        eyebrow="MULTI-STRATEGY GOLD CAMPAIGN"
+        eyebrowRight="EU PVP HORDE"
+        title={goalState.objective || "Gold Campaign"}
+        description="Combines your best live Horde Crafting, AH Sniper flips, Cross-House spreads, Vendor Flips, and Instant Snipes into grouped daily action lists — Fast & Steady movers only (Slow & Rare excluded)."
+        accentRgba="rgba(243,201,95,0.13)"
+        actions={
+          <>
             {hordeAuctionatorList && (
               <CopyButton
                 text={hordeAuctionatorList}
@@ -409,8 +395,9 @@ export function GoldGoalView({
               />
             )}
             {allWaypoints && <CopyButton text={allWaypoints} label="Copy all /way" size="sm" />}
-          </div>
-        </div>
+          </>
+        }
+      >
 
         {/* Presets */}
         <div className="flex flex-wrap items-center gap-1.5 mt-4">
@@ -585,7 +572,7 @@ export function GoldGoalView({
             </div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       {/* Tailored Character Profile & Highest-Speed Route Advisor */}
       <section
@@ -690,7 +677,7 @@ export function GoldGoalView({
                   key={prof}
                   type="button"
                   onClick={() => toggleCharacterProfession(prof)}
-                  className={`h-[32px] pl-1.5 pr-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                  className={`h-[34px] pl-1.5 pr-2.5 rounded-[8px] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
                     active ? "fv-pill-active" : "fv-pill"
                   }`}
                 >
@@ -1062,7 +1049,7 @@ export function GoldGoalView({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse min-w-[860px]">
                       <thead>
-                        <tr className="fv-table-head text-[10px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
+                        <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                           <th className="py-2.5 pl-4 pr-2 w-10 text-center">DONE</th>
                           <th className="py-2.5 px-3 text-left">PLAY &amp; ACTION</th>
                           <th className="py-2.5 px-3 text-right w-[230px]">BUY / SELL PRICES</th>

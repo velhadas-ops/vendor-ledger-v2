@@ -5,12 +5,13 @@ import { filterAndSort } from "../domain/opportunities.ts";
 import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
-import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 import { OpportunityExpandedDetail } from "./TradeNowView.tsx";
 
 interface OpportunitiesViewProps {
@@ -112,19 +113,14 @@ export function OpportunitiesView({
 
   return (
     <div className="space-y-4">
-      <section className="fv-panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              THE WATCHLIST <span className="fv-sep" /> EU PVP HORDE
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              Vendor opportunities
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Compare every WoW Forever vendor item against Horde buyouts (5% cut removed), with Alliance & Blackwater floors shown alongside for reference.
-            </p>
-          </div>
+      <DeskHero
+        icon={DESK_ICONS.opportunities}
+        eyebrow="THE WATCHLIST"
+        eyebrowRight="EU PVP HORDE"
+        title="Vendor opportunities"
+        description="Compare every WoW Forever vendor item against Horde buyouts (5% cut removed), with Alliance & Blackwater floors shown alongside for reference."
+        accentRgba="rgba(243,201,95,0.11)"
+        actions={
           <button
             type="button"
             disabled={!filtered.length}
@@ -145,13 +141,13 @@ export function OpportunitiesView({
                 ])
               )
             }
-            className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
-        </div>
-
+        }
+      >
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">PROFITABLE MATCHES</div>
@@ -176,7 +172,7 @@ export function OpportunitiesView({
             <div className="text-[11px] text-[#667080]">Already removed from profit</div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       {/* Category Chips */}
       <div className="flex flex-wrap items-center gap-1.5">
@@ -199,7 +195,7 @@ export function OpportunitiesView({
               else if (wasBookTab && !isBookTab && minDemand === "0") setMinDemand("1");
               setLimit(50);
             }}
-            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
+            className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
@@ -211,7 +207,7 @@ export function OpportunitiesView({
           type="button"
           onClick={() => setHideLimitedStock(v => !v)}
           title="Hide vendor recipes with limited supply / respawn timers that aren't always in stock"
-          className={`h-[36px] px-3 rounded-[8px] inline-flex items-center gap-1.5 font-ui text-[12px] font-semibold cursor-pointer ml-auto ${
+          className={`h-[34px] px-3 rounded-[8px] inline-flex items-center gap-1.5 font-ui text-[12px] font-semibold cursor-pointer ml-auto ${
             hideLimitedStock ? "fv-pill-active" : "fv-pill"
           }`}
         >

@@ -142,7 +142,7 @@ export function TransmuteArbRadar({
           <button
             type="button"
             onClick={onOpenCrossHouse}
-            className="fv-btn-ghost px-2.5 py-1.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+            className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
           >
             Full Cross-House
             <ArrowRight className="w-3.5 h-3.5" />

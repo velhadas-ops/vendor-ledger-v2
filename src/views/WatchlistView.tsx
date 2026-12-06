@@ -9,9 +9,11 @@ import {
 } from "../domain/priceAlerts.ts";
 import type { HouseKey, LookupItem, VendorCatalog } from "../domain/types.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
+import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface WatchlistViewProps {
   lookupItems: LookupItem[];
@@ -166,25 +168,20 @@ export function WatchlistView({
   }, [watchlistIds, byId]);
 
   return (
-    <div className="space-y-5">
-      <section className="fv-panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              PERSONAL DESK <span className="fv-sep" /> LIVE 5M PRICE ALERTS
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              Watchlist &amp; Price Alerts
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Compare all three EU PvP houses, live Horde ↔ Blackwater arbitrage, and set target-price alerts checked automatically every 5 minutes.
-            </p>
-          </div>
-          {shoppingList && (
+    <div className="space-y-4">
+      <DeskHero
+        icon={DESK_ICONS.watchlist}
+        eyebrow="PERSONAL DESK"
+        eyebrowRight="LIVE 5M PRICE ALERTS"
+        title="Watchlist & Price Alerts"
+        description="Compare all three EU PvP houses, live Horde ↔ Blackwater arbitrage, and set target-price alerts checked automatically every 5 minutes."
+        accentRgba="rgba(243,201,95,0.12)"
+        actions={
+          shoppingList ? (
             <CopyButton text={shoppingList} label="Copy Watchlist for Auctionator" size="sm" />
-          )}
-        </div>
-
+          ) : undefined
+        }
+      >
         {triggeredAlerts.length > 0 && (
           <div className="mt-4 p-3.5 rounded-[9px] bg-[#8fd494]/10 border border-[#8fd494]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
             <div className="flex items-center gap-2 text-[#9ee0ad] font-semibold">
@@ -201,7 +198,7 @@ export function WatchlistView({
             </div>
           </div>
         )}
-      </section>
+      </DeskHero>
 
       {/* Watchlist */}
       <section className="fv-panel overflow-hidden">
@@ -214,8 +211,8 @@ export function WatchlistView({
           </span>
         </div>
         {!sortedWatchlistIds.length ? (
-          <div className="py-10 px-4 text-center text-sm text-[#909aa8]">
-            No starred items yet. Expand any row in Trade Now, Crafting, Opportunities, Cross-house, or Lookup and click{" "}
+          <div className="py-12 px-4 text-center text-sm text-[#909aa8]">
+            No starred items yet. Expand any row in Trade Now, Crafting, Opportunities, Cross-house, Sniper, Gold Goal, or Lookup and click{" "}
             <strong className="text-[#ffdf8e]">Watch</strong>.
           </div>
         ) : (

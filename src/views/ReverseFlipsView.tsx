@@ -6,9 +6,10 @@ import { filterReverseOpportunities } from "../domain/opportunities.ts";
 import type { ReverseOpportunityItem } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
-import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
@@ -86,20 +87,15 @@ export function ReverseFlipsView({
 
   return (
     <div className="space-y-4">
-      <section className="fv-panel p-5 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              INSTANT VENDOR SELLBACK <span className="fv-sep" /> EU PVP HORDE
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              AH to vendor
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
+      <DeskHero
+        icon={DESK_ICONS.reverse}
+        eyebrow="INSTANT VENDOR SELLBACK"
+        eyebrowRight="EU PVP HORDE"
+        title="AH to vendor"
+        description="Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game."
+        accentRgba="rgba(240,154,98,0.12)"
+        actions={
+          <>
             {filtered.length > 0 && (
               <CopyButton text={snipeShoppingList} label="Copy top 25 for Auctionator" size="sm" />
             )}
@@ -113,14 +109,14 @@ export function ReverseFlipsView({
                   filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
                 )
               }
-              className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
             </button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REVERSE FLIPS</div>
@@ -147,7 +143,7 @@ export function ReverseFlipsView({
             <div className="text-[11px] text-[#667080]">Instant vendor sale</div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       <div className="flex flex-wrap items-center gap-1.5">
         {[
@@ -162,7 +158,7 @@ export function ReverseFlipsView({
             key={key}
             type="button"
             onClick={() => setCategory(key)}
-            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
+            className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >

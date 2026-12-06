@@ -23,14 +23,17 @@ export function CopyButton({ text, label, title, size = "xs", className = "" }: 
     }
   };
 
-  const pad = size === "sm" ? "px-2.5 py-1.5 text-xs gap-1.5" : "px-2 py-0.5 text-[11px] gap-1";
+  const pad =
+    size === "sm"
+      ? "h-8 px-3 rounded-[8px] text-xs font-semibold gap-1.5"
+      : "h-[24px] px-2 rounded-[6px] text-[11px] font-medium gap-1";
 
   return (
     <button
       type="button"
       onClick={handleCopy}
       title={title || text}
-      className={`inline-flex items-center whitespace-nowrap rounded-[6px] font-medium transition-colors cursor-pointer ${pad} ${
+      className={`inline-flex items-center whitespace-nowrap transition-colors cursor-pointer ${pad} ${
         copied
           ? "bg-[#8fd494]/18 text-[#8fd494] border border-[#8fd494]/40"
           : "bg-[#171c24] text-[#c5cbd6] border border-[rgba(168,186,206,0.22)] hover:border-[#f3c95f]/50 hover:text-[#ffdf8e]"

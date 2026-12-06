@@ -1,6 +1,6 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { ChevronDown, Download, ExternalLink, EyeOff, Minus, Plus, RotateCcw, Search, Star } from "lucide-react";
-import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import { downloadCsv } from "../domain/csv.ts";
 import { roiPercent, speedLabel, stockDaysText } from "../domain/money.ts";
 import {
   FAST_SALE_MAX_STOCK_DAYS,
@@ -8,16 +8,18 @@ import {
   FAST_SALE_MIN_PROFIT,
   tradePicks
 } from "../domain/opportunities.ts";
+import { buildMultiWayMacro, vendorWaypoint } from "../domain/vendorWaypoints.ts";
 import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
+import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
-import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface TradeNowViewProps {
   items: OpportunityItem[];
@@ -189,7 +191,7 @@ function OpportunityExpandedDetail({
               rel="noopener noreferrer"
               className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1"
             >
-              Umbral Item <ExternalLink className="w-3 h-3" />
+              Umbral <ExternalLink className="w-3 h-3" />
             </a>
             <a
               href={`https://www.wowhead.com/forever/item=${item.id}`}
@@ -293,35 +295,30 @@ export function TradeNowView({
   };
 
   const visible = picks.slice(0, limit);
-  const shoppingString = buildAuctionatorSearchList(
-    "Trade Now Flips",
-    visible.slice(0, 20).map(i => i.name)
-  );
+  const visibleWaypoints = useMemo(() => {
+    const waypoints = visible.map(i => vendorWaypoint(i, vendors));
+    const macro = buildMultiWayMacro(waypoints);
+    const count = macro ? macro.split("\n").length : 0;
+    return { macro, count };
+  }, [visible, vendors]);
 
   return (
     <div className="space-y-4">
-      <section
-        className="fv-panel relative overflow-hidden p-5 sm:p-6"
-        style={{
-          backgroundImage:
-            "radial-gradient(440px 200px at 96% 0%, rgba(143,212,148,0.11), transparent 70%), linear-gradient(180deg, #171c24 0%, #12161d 140px)"
-        }}
-      >
-        <div className="flex flex-wrap items-start justify-between gap-4">
-          <div>
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
-              FAST-GOLD SHORTLIST <span className="fv-sep" /> EU PVP HORDE
-            </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
-              Trade now
-            </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              Active Horde-accessible vendor flips: defaults to ≥5 TSM daily sales, ≥5s net profit after the 5% cut, and ≤7d listed stock. Adjust any filter freely below.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center gap-2">
-            {visible.length > 0 && (
-              <CopyButton text={shoppingString} label="Copy top 20 for Auctionator" size="sm" />
+      <DeskHero
+        icon={DESK_ICONS.trade}
+        eyebrow="FAST-GOLD SHORTLIST"
+        eyebrowRight="EU PVP HORDE"
+        title="Trade now"
+        description="Active Horde-accessible vendor flips: defaults to ≥5 TSM daily sales, ≥5s net profit after the 5% cut, and ≤7d listed stock. Adjust any filter freely below."
+        accentRgba="rgba(143,212,148,0.12)"
+        actions={
+          <>
+            {visibleWaypoints.macro && (
+              <CopyButton
+                text={visibleWaypoints.macro}
+                label={`Copy /way route (${visibleWaypoints.count} ${visibleWaypoints.count === 1 ? "vendor" : "vendors"})`}
+                size="sm"
+              />
             )}
             <button
               type="button"
@@ -333,19 +330,19 @@ export function TradeNowView({
                   picks.map(i => [i.id, i.name, i.category, i.cost, i.floor, i.profit ?? "", i.roi !== null ? Math.round(i.roi * 100) : "", i.demand, i.stockDays?.toFixed(2) ?? ""])
                 )
               }
-              className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
             </button>
-          </div>
-        </div>
-
+          </>
+        }
+      >
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">FAST FLIPS</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{picks.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#667080]">Pass speed & margin gate</div>
+            <div className="text-[11px] text-[#667080]">Pass speed &amp; margin gate</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AVG RETURN</div>
@@ -369,7 +366,7 @@ export function TradeNowView({
             <div className="text-[11px] text-[#667080]">Listed units ÷ daily sales</div>
           </div>
         </div>
-      </section>
+      </DeskHero>
 
       {/* Category & Quick Speed Chips */}
       <div className="flex flex-wrap items-center justify-between gap-2">
@@ -385,7 +382,7 @@ export function TradeNowView({
               key={key}
               type="button"
               onClick={() => setCategory(key)}
-              className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
+              className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
                 category === key ? "fv-pill-active" : "fv-pill"
               }`}
             >
