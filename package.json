@@ -6,6 +6,7 @@
     "build": "npm test",
     "test": "node --test tests/*.test.js",
     "update:sellbacks": "node scripts/update-sellbacks.mjs",
+    "update:vendor-npcs": "node scripts/update-vendor-npcs.mjs",
     "start": "node scripts/companion-server.mjs",
     "serve": "node scripts/companion-server.mjs"
   }

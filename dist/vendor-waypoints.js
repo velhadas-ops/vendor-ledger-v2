@@ -1,4 +1,5 @@
 import { GOLD_GOAL_VENDOR_ROUTES } from "./core.js";
+import { VENDOR_NPCS } from "./vendor-npcs.js";
 
 // WoW Forever map coordinates, checked against Azeroth Wiki NPC pages.
 const LOCATIONS = Object.freeze({
@@ -19,5 +20,5 @@ export function vendorWaypoint(item, catalog = null, route = null) {
   return location ? {
     npc, ...location,
     command: `/way ${location.zone} ${location.x.toFixed(1)} ${location.y.toFixed(1)} ${location.name}`
-  } : { npc, name: null, zone: null, command: null };
+  } : { npc, name: VENDOR_NPCS[npc]?.name || null, zone: VENDOR_NPCS[npc]?.zone || null, command: null };
 }

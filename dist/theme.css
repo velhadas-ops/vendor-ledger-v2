@@ -265,17 +265,24 @@ tbody tr:hover, tbody tr:nth-child(even):hover { background: #243237; }
 .cross-price b { color: #a5b9b8; font-size: 10px; }
 .cross-price.buy { border-color: #b08a55; background: #382d20; }
 .cross-price.sell { border-color: #639979; background: #20352d; }
-.table-wrap > table { min-width: 1330px; }
-.table-wrap > table th:nth-child(3), .table-wrap > table td:nth-child(3) { width: 25%; }
-.opportunity-house-prices { display: grid; grid-template-columns: repeat(3, max-content); align-items: center; gap: 5px; text-align: left; }
-.opportunity-house-prices > .item-meta { grid-column: 1 / -1; }
-.opportunity-house-price { display: inline-flex; align-items: center; gap: 4px; min-height: 26px; padding: 3px 6px; border: 1px solid #3c4e51; border-radius: 6px; background: #1a282c; white-space: nowrap; }
+.table-wrap > table { min-width: 950px; }
+.table-wrap > table th:nth-child(1) { width: 25%; }
+.table-wrap > table th:nth-child(2) { width: 12%; }
+.table-wrap > table th:nth-child(3) { width: 23%; }
+.table-wrap > table th:nth-child(4) { width: 15%; }
+.table-wrap > table th:nth-child(5) { width: 14%; }
+.table-wrap > table th:nth-child(6) { width: 11%; }
+.table-wrap > table th, .table-wrap > table td { padding-inline: 8px; }
+.table-wrap > table th:last-child, .table-wrap > table td:last-child { padding-right: 12px; }
+.opportunity-house-prices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; text-align: left; }
+.opportunity-house-prices > .item-meta { margin-top: 4px; white-space: nowrap; }
+.opportunity-house-price { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; min-height: 25px; padding: 3px 7px; border: 1px solid #3c4e51; border-radius: 5px; background: #1a282c; white-space: nowrap; }
 .opportunity-house-price b { color: #9eb4b8; font: 700 10px 'IBM Plex Mono', monospace; }
 .opportunity-house-price.primary-house { border-color: #ae8a56; background: #382d20; }
 .opportunity-house-price.primary-house b { color: var(--gold-bright); }
 .opportunity-house-price .money { gap: 2px; }
 .opportunity-house-price .money-part { gap: 1px; }
-.house-legend { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin: -4px 2px 9px; color: var(--muted); font-size: 10px; }
+.house-legend { margin: -4px 2px 9px; color: var(--muted); font-size: 10px; }
 .house-legend strong { color: var(--gold-bright); font-family: 'IBM Plex Mono', monospace; }
 .house-legend span { margin-left: 5px; }
 .crafting-intro .trade-kicker, .crafting-view .trade-list-heading .eyebrow { display: inline-flex; align-items: center; gap: 7px; }

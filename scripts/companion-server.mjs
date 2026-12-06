@@ -19,6 +19,7 @@ const assets = new Map([
   ["/crafting.js", ["crafting.js", "text/javascript; charset=utf-8"]],
   ["/lookup.js", ["lookup.js", "text/javascript; charset=utf-8"]],
   ["/vendor-waypoints.js", ["vendor-waypoints.js", "text/javascript; charset=utf-8"]],
+  ["/vendor-npcs.js", ["vendor-npcs.js", "text/javascript; charset=utf-8"]],
   ["/vendor-items.json", ["vendor-items.json", "application/json; charset=utf-8"]],
   ["/item-catalog.json", ["item-catalog.json", "application/json; charset=utf-8"]],
   ["/vendor-sell-values.json", ["vendor-sell-values.json", "application/json; charset=utf-8"]]

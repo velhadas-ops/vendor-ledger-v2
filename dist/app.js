@@ -500,7 +500,7 @@ function vendorInfo(item, route = null) {
   link.href = `https://www.wowhead.com/forever/npc=${place.npc}`;
   link.target = "_blank";
   link.rel = "noopener noreferrer";
-  link.textContent = place.command ? `${place.name} · ${place.zone} ↗` : "Example vendor ↗";
+  link.textContent = place.name ? `${place.name}${place.zone ? ` · ${place.zone}` : ""} ↗` : `Vendor #${place.npc} ↗`;
   info.append(link);
   if (place.command) {
     const copy = document.createElement("button");
@@ -578,7 +578,7 @@ function opportunityHousePrices(item, floorIndex) {
   const values = floorIndex.get(item.id) || {};
   const wrap = document.createElement("div");
   wrap.className = "opportunity-house-prices";
-  for (const [house, label] of [["horde", "H"], ["alliance", "A"], ["neutral", "B"]]) {
+  for (const [house, label] of [["horde", "Horde"], ["alliance", "Alliance"], ["neutral", "Blackwater"]]) {
     const chip = document.createElement("span");
     chip.className = `opportunity-house-price${house === "horde" ? " primary-house" : ""}`;
     const snapshot = houseScans?.[house] || (house === "horde" ? onlineScan : null);
@@ -591,7 +591,8 @@ function opportunityHousePrices(item, floorIndex) {
   if (item.source === "local") {
     const note = document.createElement("span");
     note.className = "item-meta";
-    note.textContent = "Profit uses saved Horde scan: ";
+    note.textContent = "Local Horde · ";
+    note.title = "Net profit uses this saved Auctionator floor, not the online Horde floor above.";
     note.append(item.listed === false ? document.createTextNode("no price") : money(item.floor));
     wrap.append(note);
   }
@@ -620,7 +621,7 @@ function render() {
   if (!subset.length) {
     const row = document.createElement("tr");
     const empty = cell(row, "No vendor flips match these filters. ", "loading-cell");
-    empty.colSpan = 7;
+    empty.colSpan = 6;
     const searchAll = document.createElement("button");
     searchAll.className = "text-button";
     searchAll.type = "button";
@@ -648,13 +649,6 @@ function render() {
     demandCell.append(stockSpeedBar(item, true));
     demandCell.append(stockSpeed(item));
     cell(row, item.profit > 0 && item.demand ? money(item.potential) : "—", "num potential");
-    const details = document.createElement("button");
-    details.type = "button";
-    details.className = "details-button";
-    details.textContent = "Details";
-    details.setAttribute("aria-label", `Details for ${item.name}`);
-    details.addEventListener("click", () => openItem(item));
-    cell(row, details);
     body.append(row);
   }
   $("showing").textContent = `Showing ${subset.length.toLocaleString()} of ${visibleItems.length.toLocaleString()} items`;
@@ -823,7 +817,7 @@ function openLookupItem(item) {
   });
   const vendorCost = Number(vendors?.[item.id]?.price);
   if (!item.bkey && !item.sfx && Number.isSafeInteger(vendorCost) && vendorCost > 0) {
-    facts.push({ label: "VENDOR CATALOG COST", value: money(vendorCost), note: "Example vendor and waypoint are shown beside the item name when verified." });
+    facts.push({ label: "VENDOR CATALOG COST", value: money(vendorCost), note: "Vendor name and zone are shown when known. Copy /way appears only for verified coordinates." });
   }
   const demand = item.prices.horde?.demand ?? item.prices.alliance?.demand ?? item.prices.neutral?.demand;
   facts.push({ label: "TSM EST. SALES / DAY", value: demand ? demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable", note: "Regional average, not measured sales on this realm." });
@@ -1335,6 +1329,7 @@ function showDetail(...sections) {
 }
 
 function openItem(item, tradeAction = false) {
+  const vendor = vendorWaypoint(item, vendors);
   const hasListing = item.listed !== false && item.profit !== null;
   const hasProfit = hasListing && item.profit > 0;
   const result = !hasListing ? "No listing" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+");
@@ -1363,7 +1358,7 @@ function openItem(item, tradeAction = false) {
     detailLinks([
       ["Check AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
       ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
-      ...(item.vendorNpc ? [["Example vendor", `https://www.wowhead.com/forever/npc=${item.vendorNpc}`]] : [])
+      ...(vendor ? [[`Vendor: ${vendor.name || `NPC #${vendor.npc}`}`, `https://www.wowhead.com/forever/npc=${vendor.npc}`]] : [])
     ])
   );
 }
