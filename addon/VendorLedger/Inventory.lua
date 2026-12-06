@@ -502,6 +502,68 @@ function ns:SellSafeVendorItems()
   end
 end
 
+-- Find items currently in BAGS that are active AH -> Vendor sellback flips
+-- (Trade Goods where NPC vendor pays strictly MORE than live AH floor — never touches quest items,
+--  buff food/consumables, gear, or ProfPlanner leveling mats!).
+function ns:GetBagSellbackFlips()
+  local slots = {}
+  local byId = {}
+  local summary = {}
+  local totalCopper = 0
+
+  for _, bag in ipairs(getBagIds()) do
+    for slot = 1, getBagNumSlots(bag) do
+      local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
+      if id and count and count > 0 and not hasNoValue and not bound and not isBagSlotQuestItem(bag, slot) then
+        local eco = getCachedItemEconomics(id, quality)
+        -- Trade Goods (classID == 7) only, quality 1-2, where NPC sellback strictly beats AH floor
+        if eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
+           and eco.sellback and eco.sellback > 0
+           and eco.ahPrice and eco.ahPrice > 0 and eco.sellback > eco.ahPrice then
+          local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil
+          if not ppNeed then
+            local payout = eco.sellback * count
+            totalCopper = totalCopper + payout
+            table.insert(slots, { bag = bag, slot = slot, id = id, count = count, payout = payout })
+            local agg = byId[id]
+            if agg then
+              agg.count = agg.count + count
+              agg.payout = agg.payout + payout
+            else
+              agg = { id = id, name = eco.name, count = count, payout = payout, sellback = eco.sellback, ah = eco.ahPrice }
+              byId[id] = agg
+              table.insert(summary, agg)
+            end
+          end
+        end
+      end
+    end
+  end
+
+  table.sort(summary, function(a, b) return a.payout > b.payout end)
+  return slots, summary, totalCopper
+end
+
+function ns:SellBagSellbackFlips()
+  if not (MerchantFrame and MerchantFrame:IsShown()) then
+    ns:Print("Open any NPC vendor first to sell AH -> Vendor flips.")
+    return
+  end
+  local slots, summary, totalCopper = ns:GetBagSellbackFlips()
+  if #slots == 0 then
+    ns:Print("No AH -> Vendor Trade Goods flips found in your bags.")
+    return
+  end
+  for _, s in ipairs(slots) do
+    if C and C.UseContainerItem then
+      C.UseContainerItem(s.bag, s.slot)
+    elseif UseContainerItem then
+      UseContainerItem(s.bag, s.slot)
+    end
+  end
+  ns:Print(string.format("Sold |cff7fd693%d AH -> Vendor flip stack(s)|r (%d item types) for %s!", #slots, #summary, ns:FormatMoney(totalCopper)))
+end
+
 function ns:InitInventory()
   local bagRefreshPending = false
   local f = CreateFrame("Frame")

@@ -3,15 +3,17 @@ local _, ns = ...
 local overlays = {}
 local lastAlertNpcGuid = nil
 local sellSafeBtn = nil
+local sellFlipsBtn = nil
 
 local function updateMerchantSellButton()
   if not MerchantFrame or not MerchantFrame:IsShown() then
     if sellSafeBtn then sellSafeBtn:Hide() end
+    if sellFlipsBtn then sellFlipsBtn:Hide() end
     return
   end
   if not sellSafeBtn then
     sellSafeBtn = CreateFrame("Button", "VendorLedgerMerchantSellBtn", MerchantFrame, "BackdropTemplate")
-    sellSafeBtn:SetSize(142, 22)
+    sellSafeBtn:SetSize(124, 22)
     sellSafeBtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -34, -30)
     sellSafeBtn:SetBackdrop({
       bgFile = "Interface\\Buttons\\WHITE8X8",
@@ -44,6 +46,56 @@ local function updateMerchantSellButton()
     end)
   end
 
+  if not sellFlipsBtn then
+    sellFlipsBtn = CreateFrame("Button", "VendorLedgerMerchantFlipsBtn", MerchantFrame, "BackdropTemplate")
+    sellFlipsBtn:SetSize(134, 22)
+    sellFlipsBtn:SetPoint("RIGHT", sellSafeBtn, "LEFT", -4, 0)
+    sellFlipsBtn:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = 1,
+      insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    sellFlipsBtn:SetBackdropColor(0.08, 0.16, 0.12, 0.96)
+    sellFlipsBtn:SetBackdropBorderColor(0.45, 0.85, 0.55, 0.8)
+    local lbl = sellFlipsBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("CENTER")
+    sellFlipsBtn.label = lbl
+    sellFlipsBtn:SetScript("OnEnter", function(self)
+      self:SetBackdropBorderColor(0.65, 0.95, 0.72, 1)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine("|cff7fd693Vendor Ledger — Cash Out AH -> Vendor Flips|r")
+      GameTooltip:AddLine("Trade Goods in your bags where NPC pays MORE than AH:", 0.8, 0.85, 0.9, true)
+      if ns.GetBagSellbackFlips then
+        local _, summary = ns:GetBagSellbackFlips()
+        for i, agg in ipairs(summary) do
+          if i <= 10 then
+            GameTooltip:AddDoubleLine(
+              string.format("  %s x%d", agg.name, agg.count),
+              ns:FormatMoney(agg.payout)
+            )
+          end
+        end
+        if #summary > 10 then
+          GameTooltip:AddLine("  +" .. (#summary - 10) .. " more...", 0.6, 0.65, 0.72)
+        end
+      end
+      GameTooltip:AddLine(" ")
+      GameTooltip:AddLine("|cff909aa8Never sells quest items, food/consumables, gear, or ProfPlanner mats.|r", 0.6, 0.65, 0.72, true)
+      GameTooltip:Show()
+    end)
+    sellFlipsBtn:SetScript("OnLeave", function(self)
+      self:SetBackdropBorderColor(0.45, 0.85, 0.55, 0.8)
+      GameTooltip:Hide()
+    end)
+    sellFlipsBtn:SetScript("OnClick", function()
+      if ns.SellBagSellbackFlips then
+        ns:SellBagSellbackFlips()
+        C_Timer.After(0.25, updateMerchantSellButton)
+      end
+    end)
+  end
+
   if ns.ScanInventory then
     local inv = ns:ScanInventory(false)
     local safeVal, safeStacks = 0, 0
@@ -55,10 +107,19 @@ local function updateMerchantSellButton()
     end
     if safeStacks > 0 then
       sellSafeBtn.label:SetText("|cfff3c95fSell Junk|r (" .. ns:FormatMoney(safeVal) .. ")")
-      sellSafeBtn:Show()
     else
-      sellSafeBtn.label:SetText("|cff909aa8No Grey Junk|r")
-      sellSafeBtn:Show()
+      sellSafeBtn.label:SetText("|cff909aa8No Junk|r")
+    end
+    sellSafeBtn:Show()
+  end
+
+  if ns.GetBagSellbackFlips then
+    local slots, _, flipTotal = ns:GetBagSellbackFlips()
+    if #slots > 0 then
+      sellFlipsBtn.label:SetText("|cff7fd693Sell Flips|r (" .. ns:FormatMoney(flipTotal) .. ")")
+      sellFlipsBtn:Show()
+    else
+      sellFlipsBtn:Hide()
     end
   end
 end
@@ -235,6 +296,7 @@ function ns:InitMerchant()
       lastAlertNpcGuid = nil
       clearOverlays()
       if sellSafeBtn then sellSafeBtn:Hide() end
+      if sellFlipsBtn then sellFlipsBtn:Hide() end
       return
     end
     C_Timer.After(0.05, function()
