@@ -334,11 +334,11 @@ export function useMarketData(honoredDiscount: boolean) {
   const opportunities = useMemo(() => {
     if (!activeScan || !vendors) return [];
     try {
-      return buildOpportunities(activeScan, vendors, { honoredDiscount });
+      return buildOpportunities(activeScan, vendors, { honoredDiscount, sellbacks });
     } catch {
       return [];
     }
-  }, [activeScan, vendors, honoredDiscount]);
+  }, [activeScan, vendors, honoredDiscount, sellbacks]);
 
   const firstAidBooks = useMemo(() => {
     if (!activeScan || !vendors) return [];

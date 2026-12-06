@@ -71,7 +71,8 @@ const PROF_ORDER: (CraftingProfession | "all")[] = [
   "leatherworking",
   "tailoring",
   "cooking",
-  "first-aid"
+  "first-aid",
+  "mining"
 ];
 
 function cooldownText(hours: number): string {
@@ -490,18 +491,23 @@ export function CraftingView({
   const stats = useMemo(() => {
     let profitable = 0;
     let sellsWell = 0;
+    let vendorShuffles = 0;
     let bestBet: CraftingDeal | null = null;
     for (const d of allDeals) {
+      if (ignoredSet.has(d.id)) continue;
+      if (hideSpikes && d.anomaly.level === "spike") continue;
       if (d.profit !== null && d.profit > 0) {
         profitable++;
-        if ((d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3) {
-          sellsWell++;
+        const isFastAh = !d.vendorBeatsAh && (d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3;
+        if (d.vendorBeatsAh) vendorShuffles++;
+        if (isFastAh) sellsWell++;
+        if (isFastAh || d.vendorBeatsAh) {
           if (!bestBet || (d.dailyPotential ?? 0) > (bestBet.dailyPotential ?? 0)) bestBet = d;
         }
       }
     }
-    return { profitable, sellsWell, bestBet };
-  }, [allDeals]);
+    return { profitable, sellsWell, vendorShuffles, bestBet };
+  }, [allDeals, ignoredSet, hideSpikes]);
 
   const toggleSort = (col: SortKey) => {
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
@@ -556,58 +562,96 @@ export function CraftingView({
     );
   };
 
-  const visible = filtered.slice(0, limit);
-
-  // Group rows semantically like Umbral Market when sorted by profit/dailyPotential
-  const grouped = useMemo(() => {
+  // Partition into semantic tiers FIRST (before pagination) so all fast-selling & instant-vendor crafts appear at the top!
+  const { grouped, visibleCount } = useMemo(() => {
     const useGroups = (sort === "profit" || sort === "dailyPotential") && direction === "desc";
     if (!useGroups) {
-      return [{ id: "all", title: "", subtitle: "", tone: "default" as const, items: visible }];
+      const sliced = filtered.slice(0, limit);
+      return {
+        grouped: [{ id: "all", title: "", subtitle: "", tone: "default" as const, totalCount: filtered.length, items: sliced }],
+        visibleCount: sliced.length
+      };
     }
-    const groups: {
+
+    const buckets: {
       id: string;
       title: string;
       subtitle: string;
       tone: "up" | "gold" | "down" | "muted";
-      items: CraftingDeal[];
+      all: CraftingDeal[];
     }[] = [
       {
         id: "hot",
         title: "Sells well",
         subtitle: "Profitable · ≥10 est. sales/day · ≤3d listed stock",
         tone: "up",
-        items: []
+        all: []
+      },
+      {
+        id: "vendor",
+        title: "Instant vendor profit",
+        subtitle: "Vendor pays more than AH after cut — guaranteed 0% cut sale",
+        tone: "up",
+        all: []
       },
       {
         id: "profitable",
         title: "Profitable · slower or unproven stock",
         subtitle: "Positive margin after house cut — verify sell-through",
         tone: "gold",
-        items: []
+        all: []
       },
       {
         id: "loss",
         title: "Loses money right now",
-        subtitle: "Reagents cost more than net AH payout",
+        subtitle: "Reagents cost more than net payout",
         tone: "down",
-        items: []
+        all: []
       },
       {
         id: "unpriced",
         title: "Missing listing or reagent price",
         subtitle: "Output or material unavailable in selected scan",
         tone: "muted",
-        items: []
+        all: []
       }
     ];
-    for (const d of visible) {
-      if (d.profit === null) groups[3].items.push(d);
-      else if (d.profit <= 0) groups[2].items.push(d);
-      else if ((d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3) groups[0].items.push(d);
-      else groups[1].items.push(d);
+
+    for (const d of filtered) {
+      if (d.profit === null) buckets[4].all.push(d);
+      else if (d.profit <= 0) buckets[3].all.push(d);
+      else if (d.vendorBeatsAh) buckets[1].all.push(d);
+      else if ((d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3) buckets[0].all.push(d);
+      else buckets[2].all.push(d);
     }
-    return groups.filter(g => g.items.length > 0);
-  }, [visible, sort, direction]);
+
+    let remaining = limit;
+    const out: {
+      id: string;
+      title: string;
+      subtitle: string;
+      tone: "up" | "gold" | "down" | "muted";
+      totalCount: number;
+      items: CraftingDeal[];
+    }[] = [];
+    for (const b of buckets) {
+      if (!b.all.length || remaining <= 0) continue;
+      const take = b.all.slice(0, remaining);
+      remaining -= take.length;
+      out.push({
+        id: b.id,
+        title: b.title,
+        subtitle: b.subtitle,
+        tone: b.tone,
+        totalCount: b.all.length,
+        items: take
+      });
+    }
+    return {
+      grouped: out,
+      visibleCount: out.reduce((sum, g) => sum + g.items.length, 0)
+    };
+  }, [filtered, sort, direction, limit]);
 
   return (
     <div className="space-y-4">
@@ -658,14 +702,16 @@ export function CraftingView({
             <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">
               {allDeals.length ? allDeals.length.toLocaleString() : "—"}
             </div>
-            <div className="text-[11px] text-[#667080]">Eight crafting professions</div>
+            <div className="text-[11px] text-[#667080]">Eight professions + Smelting</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WORTH CRAFTING</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">
               {allDeals.length ? stats.profitable.toLocaleString() : "—"}
             </div>
-            <div className="text-[11px] text-[#667080]">{stats.sellsWell} fast-selling right now</div>
+            <div className="text-[11px] text-[#667080]">
+              {stats.sellsWell} fast AH · {stats.vendorShuffles} instant vendor
+            </div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST BET</div>
@@ -953,7 +999,7 @@ export function CraftingView({
                     Loading WoW Forever recipes from Umbral Market…
                   </td>
                 </tr>
-              ) : !visible.length ? (
+              ) : !visibleCount ? (
                 <tr>
                   <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     No recipes match your current filters.{" "}
@@ -983,7 +1029,7 @@ export function CraftingView({
                               >
                                 {group.title}
                               </span>
-                              <span className="text-xs text-[#667080] tabular">{group.items.length}</span>
+                              <span className="text-xs text-[#667080] tabular">{group.totalCount}</span>
                             </div>
                             <span className="text-[11px] text-[#667080] hidden sm:inline">{group.subtitle}</span>
                           </div>
@@ -1134,7 +1180,7 @@ export function CraftingView({
 
         <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
           <span>
-            Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()} matching recipes
+            Showing {visibleCount.toLocaleString()} of {filtered.length.toLocaleString()} matching recipes
           </span>
           {filtered.length > limit && (
             <button

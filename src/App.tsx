@@ -67,6 +67,7 @@ export function App() {
     toggleHonored,
     toggleVendorReagents,
     toggleHideSpikes,
+    toggleHideAllianceVendors,
     toggleWatchlist,
     toggleIgnored,
     clearIgnored,
@@ -121,8 +122,24 @@ export function App() {
   }, [paletteOpen]);
 
   const fastFlipsCount = useMemo(
-    () => tradePicks(market.opportunities, { hideSpikes: prefs.hideSpikes, ignoredIds: ignoredSet }).length,
-    [market.opportunities, prefs.hideSpikes, ignoredSet]
+    () =>
+      tradePicks(market.opportunities, {
+        hideSpikes: prefs.hideSpikes,
+        hideAllianceVendors: prefs.hideAllianceVendors,
+        ignoredIds: ignoredSet
+      }).length,
+    [market.opportunities, prefs.hideSpikes, prefs.hideAllianceVendors, ignoredSet]
+  );
+
+  const visibleOpportunitiesCount = useMemo(
+    () =>
+      market.opportunities.filter(
+        i =>
+          !ignoredSet.has(i.id) &&
+          (!prefs.hideSpikes || i.anomaly.level !== "spike") &&
+          (!prefs.hideAllianceVendors || !i.allianceOnlyVendor)
+      ).length,
+    [market.opportunities, ignoredSet, prefs.hideSpikes, prefs.hideAllianceVendors]
   );
 
   const scanFreshness = useMemo(() => {
@@ -149,13 +166,13 @@ export function App() {
       id: "opportunities",
       label: "Vendor opportunities",
       sub: "All vendor → AH flips",
-      count: market.opportunities.length,
+      count: visibleOpportunitiesCount,
       icon: Store
     },
     {
       id: "crafting",
       label: "Crafting profits",
-      sub: "8 professions · vendor mats",
+      sub: "9 professions · vendor mats",
       count: market.recipeData?.recipes.filter(r => r.profession in CRAFTING_PROFESSIONS).length,
       icon: Hammer,
       highlight: true
@@ -408,7 +425,7 @@ export function App() {
             <div className="h-6 w-px bg-[rgba(168,186,206,0.14)]" />
             <div>
               <span className="text-[10px] uppercase tracking-wider block text-[#667080]">HORDE FLIPS</span>
-              <span className="font-bold text-[#8fd494] tabular">{market.opportunities.length.toLocaleString()}</span>
+              <span className="font-bold text-[#8fd494] tabular">{visibleOpportunitiesCount.toLocaleString()}</span>
             </div>
           </div>
         </div>
@@ -493,6 +510,15 @@ export function App() {
               />
             </label>
             <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
+              <span>Hide Alliance vendors</span>
+              <input
+                type="checkbox"
+                checked={prefs.hideAllianceVendors}
+                onChange={toggleHideAllianceVendors}
+                className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
               <span>Hide ≥2.2× spike traps</span>
               <input
                 type="checkbox"
@@ -525,6 +551,7 @@ export function App() {
               vendors={market.vendors}
               houseFloors={market.houseFloors}
               hideSpikes={prefs.hideSpikes}
+              hideAllianceVendors={prefs.hideAllianceVendors}
               watchlistSet={watchlistSet}
               ignoredSet={ignoredSet}
               onToggleWatchlist={toggleWatchlist}
@@ -539,6 +566,7 @@ export function App() {
               vendors={market.vendors}
               houseFloors={market.houseFloors}
               hideSpikes={prefs.hideSpikes}
+              hideAllianceVendors={prefs.hideAllianceVendors}
               watchlistSet={watchlistSet}
               ignoredSet={ignoredSet}
               onToggleWatchlist={toggleWatchlist}

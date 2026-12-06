@@ -22,6 +22,7 @@ interface TradeNowViewProps {
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
+  hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
@@ -228,6 +229,7 @@ export function TradeNowView({
   vendors,
   houseFloors,
   hideSpikes,
+  hideAllianceVendors,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
@@ -257,9 +259,10 @@ export function TradeNowView({
         sort,
         direction,
         hideSpikes,
+        hideAllianceVendors,
         ignoredIds: ignoredSet
       }),
-    [items, deferredQuery, category, minSales, minProfit, maxCost, maxStockDays, sort, direction, hideSpikes, ignoredSet]
+    [items, deferredQuery, category, minSales, minProfit, maxCost, maxStockDays, sort, direction, hideSpikes, hideAllianceVendors, ignoredSet]
   );
 
   const topPick = picks[0] ?? null;
@@ -527,6 +530,14 @@ export function TradeNowView({
                                 <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(item.quality)}`}>
                                   {item.name}
                                 </span>
+                                {item.allianceOnlyVendor && (
+                                  <span
+                                    title="Representative vendor is in an Alliance-controlled zone — Horde cannot buy directly"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#4f93ea]/15 text-[#7ab3f8] border border-[#4f93ea]/35"
+                                  >
+                                    Alliance vendor
+                                  </span>
+                                )}
                                 <AnomalyBadge anomaly={item.anomaly} />
                               </div>
                               <div className="mt-0.5">

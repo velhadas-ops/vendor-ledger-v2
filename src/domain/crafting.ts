@@ -1,4 +1,5 @@
 import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
+import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
   CraftingDeal,
@@ -27,8 +28,16 @@ export const CRAFTING_PROFESSIONS: Readonly<Record<CraftingProfession, string>> 
   leatherworking: "Leatherworking",
   tailoring: "Tailoring",
   cooking: "Cooking",
-  "first-aid": "First Aid"
+  "first-aid": "First Aid",
+  mining: "Smelting"
 });
+
+// Seasonal / holiday-only vendor items that are unavailable most of the year.
+const SEASONAL_VENDOR_REAGENTS: ReadonlySet<number> = new Set([
+  17194, // Holiday Spices
+  17196, // Holiday Spirits
+  17202  // Snowball
+]);
 
 const KNOWN_COOLDOWN_HOURS: Readonly<Record<number, number>> = Object.freeze({
   18560: 96, // Mooncloth
@@ -117,9 +126,13 @@ export function buildCraftingDeals(
   if (!(house in CRAFTING_HOUSES)) throw new Error("Unknown crafting price source.");
 
   const prices = plainPrices(scan);
-  const names = new Map<number, string>(
-    (options.itemCatalog?.items || []).map(([id, name]) => [Number(id), String(name)])
-  );
+  const names = new Map<number, string>();
+  const classes = new Map<number, string>();
+  for (const [id, name, cls] of options.itemCatalog?.items || []) {
+    const numId = Number(id);
+    names.set(numId, String(name));
+    if (cls) classes.set(numId, String(cls));
+  }
   const vendors = options.useVendorReagents ? options.vendors || null : null;
   const sellbackValues = options.sellbacks?.values || null;
   const honored = Boolean(options.honoredDiscount);
@@ -155,8 +168,18 @@ export function buildCraftingDeals(
       }
       const listed = prices.get(reagentId);
       const vendorEntry = vendors?.[reagentId];
+      // Only auto-price reagents from vendors when they are widely stocked, non-seasonal, Horde-accessible staples
+      const reagentClass = classes.get(reagentId);
+      const isReliableVendorMat =
+        Boolean(vendorEntry) &&
+        !SEASONAL_VENDOR_REAGENTS.has(reagentId) &&
+        !isLikelyAllianceOnlyVendor(vendorEntry?.npc, vendorEntry?.npccount) &&
+        (reagentClass === "Trade Goods" || (Number(vendorEntry?.npccount) || 0) >= 10);
       const vendorPrice =
-        vendorEntry && Number.isSafeInteger(vendorEntry.price) && vendorEntry.price > 0
+        isReliableVendorMat &&
+        vendorEntry &&
+        Number.isSafeInteger(vendorEntry.price) &&
+        vendorEntry.price > 0
           ? effectiveVendorCost(vendorEntry.price, honored)
           : null;
 
@@ -279,7 +302,9 @@ export function buildCraftingDeals(
       dailyPotential,
       cutPercent,
       house,
-      anomaly: detectPriceAnomaly(product?.floor, product?.market, product?.median, product?.change24)
+      anomaly: vendorBeatsAh
+        ? { level: "ok", ratio: null, reason: "" }
+        : detectPriceAnomaly(product?.floor, product?.market, product?.median, product?.change24)
     });
   }
   return deals;
@@ -347,9 +372,11 @@ export function filterCraftingDeals(
             .toLowerCase()
             .includes(query)) &&
         (minProfit === null || (item.profit !== null && item.profit >= minProfit)) &&
-        (minDaily === null || (item.demand !== null && item.demand >= minDaily)) &&
-        (minSaleRate === 0 || (item.saleRate !== null && item.saleRate >= minSaleRate)) &&
-        (maxStockDays === Infinity || (item.stockDays !== null && item.stockDays <= maxStockDays)) &&
+        // Profitable vendor-sellback crafts don't rely on AH demand, sale rate, or AH stock days
+        ((item.vendorBeatsAh && item.profit !== null && item.profit > 0) ||
+          ((minDaily === null || (item.demand !== null && item.demand >= minDaily)) &&
+            (minSaleRate === 0 || (item.saleRate !== null && item.saleRate >= minSaleRate)) &&
+            (maxStockDays === Infinity || (item.stockDays !== null && item.stockDays <= maxStockDays)))) &&
         (maxSkill === Infinity || (item.skill !== null && item.skill <= maxSkill))
     )
     .sort((a, b) => {

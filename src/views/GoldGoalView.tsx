@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { Check, MapPin, RotateCcw } from "lucide-react";
 import { planGoldGoal } from "../domain/opportunities.ts";
 import { buildMultiWayMacro, vendorWaypoint } from "../domain/vendorWaypoints.ts";
@@ -29,11 +29,13 @@ export function GoldGoalView({
   const [objective, setObjective] = useState("Mount training");
   const [targetGold, setTargetGold] = useState("30");
   const [budgetGold, setBudgetGold] = useState("");
+  const deferredTarget = useDeferredValue(targetGold);
+  const deferredBudget = useDeferredValue(budgetGold);
   const [groupByZone, setGroupByZone] = useState(false);
 
   const plan = useMemo(
-    () => planGoldGoal(items, { targetGold, budgetGold, ignoredIds: ignoredSet }),
-    [items, targetGold, budgetGold, ignoredSet]
+    () => planGoldGoal(items, { targetGold: deferredTarget, budgetGold: deferredBudget, ignoredIds: ignoredSet }),
+    [items, deferredTarget, deferredBudget, ignoredSet]
   );
 
   const firstWave = plan.waves[0];

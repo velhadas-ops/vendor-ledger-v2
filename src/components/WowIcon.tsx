@@ -10,7 +10,8 @@ export const PROFESSION_ICONS: Record<CraftingProfession | "all", string> = {
   leatherworking: "trade_leatherworking",
   tailoring: "trade_tailoring",
   cooking: "inv_misc_food_15",
-  "first-aid": "spell_holy_sealofsacrifice"
+  "first-aid": "spell_holy_sealofsacrifice",
+  mining: "trade_mining"
 };
 
 export const HOUSE_ICONS: Record<HouseKey | "local", string> = {

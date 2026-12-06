@@ -28,6 +28,48 @@ export const GOLD_GOAL_VENDOR_ROUTES: Readonly<Record<number, VendorRoute>> = Ob
   215369: { name: "Borya", zone: "Orgrimmar", npc: 3364 }
 });
 
+// Zones strictly controlled by Alliance (no Horde vendor access).
+export const ALLIANCE_ONLY_ZONES: ReadonlySet<string> = new Set([
+  "Stormwind City",
+  "Ironforge",
+  "Darnassus",
+  "Elwynn Forest",
+  "Dun Morogh",
+  "Teldrassil",
+  "Loch Modan",
+  "Westfall",
+  "Redridge Mountains",
+  "Darkshore",
+  "Wetlands",
+  "Duskwood",
+  "Azuremyst Isle",
+  "Bloodmyst Isle",
+  "Deeprun Tram"
+]);
+
+// Known Alliance-only NPCs located in contested zones (e.g., Aerie Peak in The Hinterlands).
+export const KNOWN_ALLIANCE_ONLY_NPCS: ReadonlySet<number> = new Set([
+  7744, // Innkeeper Thulfram (Aerie Peak, The Hinterlands - Rhapsody Malt)
+  2381, // Micha Yance (Southshore, Hillsbrad Foothills)
+  2380, // Nandar Branson (Southshore, Hillsbrad Foothills)
+  3178, // Stuart Fleming (Wetlands)
+  1465  // Drac Roughcut (Loch Modan)
+]);
+
+export function isLikelyAllianceOnlyVendor(
+  npcId: number | null | undefined,
+  vendorCount: number | null | undefined
+): boolean {
+  const npc = Number(npcId);
+  if (!Number.isSafeInteger(npc) || npc <= 0) return false;
+  const count = Number(vendorCount) || 1;
+  // Widely stocked multi-faction staples (10+ vendors across Azeroth) are accessible to Horde too.
+  if (count >= 10) return false;
+  if (KNOWN_ALLIANCE_ONLY_NPCS.has(npc)) return true;
+  const zone = VENDOR_NPCS[npc]?.zone;
+  return Boolean(zone && ALLIANCE_ONLY_ZONES.has(zone) && count <= 5);
+}
+
 export function vendorWaypoint(
   item: { id?: number; bkey?: string; sfx?: string; vendorNpc?: number | null } | null | undefined,
   catalog: VendorCatalog | null = null,

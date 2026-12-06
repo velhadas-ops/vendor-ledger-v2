@@ -18,6 +18,7 @@ interface OpportunitiesViewProps {
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
+  hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
@@ -33,6 +34,7 @@ export function OpportunitiesView({
   vendors,
   houseFloors,
   hideSpikes,
+  hideAllianceVendors,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
@@ -76,9 +78,10 @@ export function OpportunitiesView({
         direction,
         includeLosses: category === "firstaid" || category === "manuals",
         hideSpikes,
+        hideAllianceVendors: hideAllianceVendors && category !== "firstaid",
         ignoredIds: ignoredSet
       }),
-    [candidates, deferredQuery, category, minProfit, minDemand, minRoi, maxCost, maxStockDays, sort, direction, hideSpikes, ignoredSet]
+    [candidates, deferredQuery, category, minProfit, minDemand, minRoi, maxCost, maxStockDays, sort, direction, hideSpikes, hideAllianceVendors, ignoredSet]
   );
 
   const toggleSort = (col: SortKey) => {
@@ -186,8 +189,11 @@ export function OpportunitiesView({
             key={key}
             type="button"
             onClick={() => {
+              const wasBookTab = category === "firstaid" || category === "manuals";
+              const isBookTab = key === "firstaid" || key === "manuals";
               setCategory(key);
-              if ((key === "firstaid" || key === "manuals") && minDemand === "1") setMinDemand("0");
+              if (isBookTab && minDemand === "1") setMinDemand("0");
+              else if (wasBookTab && !isBookTab && minDemand === "0") setMinDemand("1");
               setLimit(50);
             }}
             className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
@@ -352,6 +358,14 @@ export function OpportunitiesView({
                                 <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(item.quality)}`}>
                                   {item.name}
                                 </span>
+                                {item.allianceOnlyVendor && (
+                                  <span
+                                    title="Representative vendor is in an Alliance-controlled zone — Horde cannot buy directly"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#4f93ea]/15 text-[#7ab3f8] border border-[#4f93ea]/35"
+                                  >
+                                    Alliance vendor
+                                  </span>
+                                )}
                                 <AnomalyBadge anomaly={item.anomaly} />
                               </div>
                               <div className="mt-0.5">

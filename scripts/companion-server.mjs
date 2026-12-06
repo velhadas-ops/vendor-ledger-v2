@@ -119,7 +119,7 @@ export function createCompanionServer(scanCache = new LocalScanCache(), allowedO
 
       const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
       const candidate = path.resolve(distDir, rel);
-      if (!candidate.startsWith(distDir)) {
+      if (candidate !== distDir && !candidate.startsWith(distDir + path.sep)) {
         response.writeHead(403).end();
         return;
       }

@@ -7,6 +7,7 @@ export interface TraderPrefs {
   honoredDiscount: boolean;
   useVendorReagents: boolean;
   hideSpikes: boolean;
+  hideAllianceVendors: boolean;
   watchlistIds: number[];
   ignoredIds: number[];
   goalCheckedKeys: string[];
@@ -17,6 +18,7 @@ const DEFAULT_PREFS: TraderPrefs = {
   honoredDiscount: false,
   useVendorReagents: true,
   hideSpikes: false,
+  hideAllianceVendors: true,
   watchlistIds: [],
   ignoredIds: [],
   goalCheckedKeys: [],
@@ -32,6 +34,7 @@ function loadPrefs(): TraderPrefs {
       honoredDiscount: Boolean(parsed.honoredDiscount),
       useVendorReagents: parsed.useVendorReagents ?? true,
       hideSpikes: Boolean(parsed.hideSpikes),
+      hideAllianceVendors: parsed.hideAllianceVendors ?? true,
       watchlistIds: Array.isArray(parsed.watchlistIds) ? parsed.watchlistIds.filter(Number.isInteger) : [],
       ignoredIds: Array.isArray(parsed.ignoredIds) ? parsed.ignoredIds.filter(Number.isInteger) : [],
       goalCheckedKeys: Array.isArray(parsed.goalCheckedKeys) ? parsed.goalCheckedKeys.map(String) : [],
@@ -63,6 +66,10 @@ export function useTraderPrefs() {
 
   const toggleHideSpikes = useCallback(() => {
     setPrefs(p => ({ ...p, hideSpikes: !p.hideSpikes }));
+  }, []);
+
+  const toggleHideAllianceVendors = useCallback(() => {
+    setPrefs(p => ({ ...p, hideAllianceVendors: !p.hideAllianceVendors }));
   }, []);
 
   const toggleWatchlist = useCallback((id: number) => {
@@ -120,6 +127,7 @@ export function useTraderPrefs() {
     toggleHonored,
     toggleVendorReagents,
     toggleHideSpikes,
+    toggleHideAllianceVendors,
     toggleWatchlist,
     toggleIgnored,
     clearIgnored,

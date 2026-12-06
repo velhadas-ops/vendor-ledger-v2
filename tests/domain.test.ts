@@ -27,7 +27,11 @@ import {
 } from "../src/domain/crossHouse.ts";
 import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
-import { buildMultiWayMacro, vendorWaypoint } from "../src/domain/vendorWaypoints.ts";
+import {
+  buildMultiWayMacro,
+  isLikelyAllianceOnlyVendor,
+  vendorWaypoint
+} from "../src/domain/vendorWaypoints.ts";
 import { buildAuctionatorSearchList, buildCsv } from "../src/domain/csv.ts";
 import type { AuctionScan, CraftingRecipeFeed, VendorCatalog } from "../src/domain/types.ts";
 
@@ -281,6 +285,89 @@ describe("crafting deals with vendor reagent support", () => {
     expect(deals[0].vendorSellValue).toBe(400);
     expect(deals[0].net).toBe(400);
     expect(deals[0].profit).toBe(400 - 300);
+    expect(deals[0].anomaly.level).toBe("ok");
+    // Profitable vendor-payout crafts pass AH-only demand/sale-rate/stock-day presets
+    expect(
+      filterCraftingDeals(deals, { minDaily: 20, minSaleRate: 80, maxStockDays: 1 })
+    ).toHaveLength(1);
+  });
+
+  it("ignores Alliance-only and seasonal Winter Veil reagents when Vendor mats is ON, and supports Smelting", () => {
+    const recipes: CraftingRecipeFeed = {
+      recipes: [
+        {
+          profession: "cooking",
+          product: 90001,
+          qty: 1,
+          name: "Seasonal Dish",
+          spell: 99001,
+          skill: 100,
+          reagents: [
+            [2894, 1],  // Rhapsody Malt (Alliance-only, npcs: 3)
+            [17194, 1]  // Holiday Spices (Winter Veil seasonal)
+          ]
+        },
+        {
+          profession: "mining",
+          product: 2840,
+          qty: 1,
+          name: "Smelt Copper",
+          spell: 2657,
+          skill: 1,
+          reagents: [[2770, 1]]
+        }
+      ]
+    };
+    const scan = makeScan([
+      [90001, "", "", "Seasonal Dish", 1, "", 0, 5000, 5000, 5000, 5, 2, 0, 15, 0.5],
+      [2894, "", "", "Rhapsody Malt", 1, "", 0, 1000, 1000, 1000, 20, 5, 0, 50, 0.7],
+      [17194, "", "", "Holiday Spices", 1, "", 15, 800, 800, 800, 20, 5, 0, 10, 0.3],
+      [2840, "", "", "Copper Bar", 1, "", 7, 500, 500, 500, 50, 10, 0, 100, 0.8],
+      [2770, "", "", "Copper Ore", 1, "", 7, 300, 300, 300, 100, 20, 0, 120, 0.8]
+    ]);
+    const vendors: VendorCatalog = {
+      2894: { price: 50, npc: 7744, npccount: 3 },
+      17194: { price: 10, npc: 13420, npccount: 6 }
+    };
+    const deals = buildCraftingDeals(recipes, scan, "horde", {
+      vendors,
+      useVendorReagents: true
+    });
+    expect(deals).toHaveLength(2);
+    const seasonal = deals.find(d => d.name === "Seasonal Dish")!;
+    expect(seasonal.usesVendorReagent).toBe(false);
+    expect(seasonal.cost).toBe(1800);
+    const smelt = deals.find(d => d.profession === "mining")!;
+    expect(smelt.profit).toBe(Math.floor(500 * 0.95) - 300);
+  });
+});
+
+describe("audit guards: Alliance-only vendors & corrupted throwing-weapon bundle prices", () => {
+  it("flags Alliance-only vendors and filters corrupted buy<=sellback entries", () => {
+    expect(isLikelyAllianceOnlyVendor(340, 1)).toBe(true);   // Kendor Kabonka (Stormwind)
+    expect(isLikelyAllianceOnlyVendor(7744, 3)).toBe(true);  // Innkeeper Thulfram (Aerie Peak)
+    expect(isLikelyAllianceOnlyVendor(272646, 89)).toBe(false); // Multi-faction staple
+
+    const vendors: VendorCatalog = {
+      15326: { price: 800, npc: 272646, npccount: 40 }, // Corrupted throwing axe (sellback 4962)
+      3678: { price: 400, npc: 340, npccount: 1 },      // Alliance-only recipe
+      4471: { price: 135, npc: 272646, npccount: 89 }   // Valid multi-faction item
+    };
+    const sellbacks = {
+      values: {
+        15326: [4962, "Gleaming Throwing Axe", "Weapon"] as [number, string, string]
+      }
+    };
+    const scan = makeScan([
+      [15326, "", "", "Gleaming Throwing Axe", 1, "", 2, 10000, 10000, 10000, 5, 2, 0, 20, 0.5],
+      [3678, "", "", "Recipe: Crocolisk Steak", 1, "", 9, 7000, 7000, 7000, 10, 4, 0, 15, 0.5],
+      [4471, "", "", "Flint and Tinder", 1, "", 7, 1000, 1000, 1000, 15, 5, 0, 25, 0.6]
+    ]);
+
+    const opps = buildOpportunities(scan, vendors, { sellbacks });
+    expect(opps.map(o => o.id)).toEqual([3678, 4471]); // 15326 excluded by buy <= sellback guard
+    expect(opps.find(o => o.id === 3678)?.allianceOnlyVendor).toBe(true);
+    expect(tradePicks(opps, { hideAllianceVendors: true }).map(o => o.id)).toEqual([4471]);
   });
 });
 

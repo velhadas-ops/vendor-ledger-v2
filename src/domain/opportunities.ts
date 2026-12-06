@@ -1,5 +1,5 @@
 import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
-import { GOLD_GOAL_VENDOR_ROUTES } from "./vendorWaypoints.ts";
+import { GOLD_GOAL_VENDOR_ROUTES, isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
   GoldGoalPlan,
@@ -98,6 +98,7 @@ export function buildFirstAidBooks(
         icon: String(get("icon") || book.icon),
         vendorNpc: Number(vendor.npc) || null,
         vendorCount: Number(vendor.npccount) || null,
+        allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount),
         anomaly: detectPriceAnomaly(floor, market, median, change24)
       }
     ];
@@ -107,10 +108,15 @@ export function buildFirstAidBooks(
 export function buildOpportunities(
   scan: AuctionScan,
   vendors: VendorCatalog,
-  options: { priceBasis?: string; honoredDiscount?: boolean } = {}
+  options: {
+    priceBasis?: string;
+    honoredDiscount?: boolean;
+    sellbacks?: SellbackCatalog | null;
+  } = {}
 ): OpportunityItem[] {
   const priceBasis = options.priceBasis || "minp";
   const honored = Boolean(options.honoredDiscount);
+  const sellbackValues = options.sellbacks?.values || null;
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) {
     throw new Error("Auction feed returned an unexpected format.");
   }
@@ -126,6 +132,9 @@ export function buildOpportunities(
     const baseCost = Number(vendor.price);
     const ah = Number(row[indexes[priceBasis]]);
     if (!Number.isFinite(baseCost) || baseCost <= 0 || !Number.isFinite(ah) || ah <= 0) continue;
+    // Guard against corrupted stack-unit vendor prices (e.g., throwing weapons where Shatari buy <= Forever single-item sellback)
+    const verifiedSellback = sellbackValues?.[id]?.[0];
+    if (Number.isSafeInteger(verifiedSellback) && verifiedSellback > 0 && baseCost <= verifiedSellback) continue;
     const cost = effectiveVendorCost(baseCost, honored);
     const net = Math.floor((ah * 95) / 100);
     const profit = net - cost;
@@ -169,6 +178,7 @@ export function buildOpportunities(
       icon: indexes.icon === undefined ? "" : String(row[indexes.icon] || ""),
       vendorNpc: Number(vendor.npc) || null,
       vendorCount: Number(vendor.npccount) || null,
+      allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount),
       anomaly: detectPriceAnomaly(floor, market, median, change24)
     });
   }
@@ -188,6 +198,7 @@ export interface OpportunityFilterState {
   direction?: "asc" | "desc";
   includeLosses?: boolean;
   hideSpikes?: boolean;
+  hideAllianceVendors?: boolean;
   ignoredIds?: ReadonlySet<number>;
 }
 
@@ -204,6 +215,7 @@ export function filterAndSort(items: OpportunityItem[], state: OpportunityFilter
     item =>
       (!state.ignoredIds || !state.ignoredIds.has(item.id)) &&
       (!state.hideSpikes || item.anomaly.level !== "spike") &&
+      (!state.hideAllianceVendors || !item.allianceOnlyVendor) &&
       (state.category === "all" || item.category === state.category) &&
       (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
       ((state.includeLosses && minProfit === 0) || (item.profit !== null && item.profit >= minProfit)) &&
@@ -251,6 +263,7 @@ export interface TradeFilterState {
   sort?: string;
   direction?: "asc" | "desc";
   hideSpikes?: boolean;
+  hideAllianceVendors?: boolean;
   ignoredIds?: ReadonlySet<number>;
 }
 
@@ -276,6 +289,7 @@ export function tradePicks(items: OpportunityItem[], filters: TradeFilterState =
       item =>
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
         (!filters.hideSpikes || item.anomaly.level !== "spike") &&
+        (!filters.hideAllianceVendors || !item.allianceOnlyVendor) &&
         item.profit !== null &&
         item.profit > 0 &&
         item.demand > 0 &&
@@ -536,17 +550,20 @@ function planSingleGoal(
         if (compare(attempt, best) < 0) best = attempt;
         return;
       }
+      if (best?.reached && effort > best.effort) return;
       for (let index = start; index <= candidates.length - (size - rows.length); index++) {
         const item = candidates[index];
         const unitProfit = item.profit ?? 0;
         for (let quantity = 1; quantity <= limit && spent + item.cost * quantity <= budget; quantity++) {
+          const nextEffort = effort + quantity / item.demand;
+          if (best?.reached && nextEffort > best.effort) break;
           visit(
             index + 1,
             size,
             [...rows, { item, quantity }],
             spent + item.cost * quantity,
             profit + unitProfit * quantity,
-            effort + quantity / item.demand,
+            nextEffort,
             units + quantity
           );
         }
@@ -592,7 +609,11 @@ export function planGoldGoal(
   let spent = 0;
   let profit = 0;
   for (let index = 0; index < GOLD_GOAL_MAX_WAVES && remaining > 0; index++) {
-    const wave = index === 0 ? first : planSingleGoal(items, { ...options, targetGold: remaining / 10000 });
+    // When remaining exceeds a full wave's maxProfit, the optimal full wave is identical to Wave 1.
+    const wave =
+      index === 0 || remaining >= first.maxProfit
+        ? first
+        : planSingleGoal(items, { ...options, targetGold: remaining / 10000 });
     if (!wave.profit) break;
     waves.push({ rows: wave.rows, profit: wave.profit, spent: wave.spent });
     spent += wave.spent;

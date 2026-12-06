@@ -11,7 +11,8 @@ export type CraftingProfession =
   | "leatherworking"
   | "tailoring"
   | "cooking"
-  | "first-aid";
+  | "first-aid"
+  | "mining";
 
 export type SpeedBand = "fast" | "steady" | "slow" | "rare" | "unknown";
 export type AnomalyLevel = "ok" | "elevated" | "spike";
@@ -116,6 +117,7 @@ export interface OpportunityItem {
   icon: string;
   vendorNpc: number | null;
   vendorCount: number | null;
+  allianceOnlyVendor: boolean;
   anomaly: PriceAnomaly;
 }
 
