@@ -69,22 +69,27 @@ export function TransmuteTickerBar({
   if (collapsed) {
     return (
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-3">
-        <div className="fv-bar px-3.5 py-2 flex items-center justify-between gap-3 text-xs">
+        <div
+          className="px-4 py-2 rounded-[10px] border border-[#2f6e6e]/60 flex items-center justify-between gap-3 text-xs shadow-[0_8px_24px_rgba(0,0,0,0.4)]"
+          style={{
+            background: "linear-gradient(90deg, #0d2226 0%, #101f29 60%, #1a1b16 100%)"
+          }}
+        >
           <button
             type="button"
             onClick={() => setCollapsed(false)}
-            className="inline-flex items-center gap-2 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
+            className="inline-flex items-center gap-2 text-[#e6f2ef] hover:text-[#ffdf8e] cursor-pointer"
           >
             <span
               className={`w-2 h-2 rounded-full ${
                 bigArbs.length > 0 ? "bg-[#7fd693] shadow-[0_0_8px_#7fd693]" : "bg-[#636c7b]"
               }`}
             />
-            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#d2ad68]">
+            <span className="text-[11px] font-bold uppercase tracking-[0.14em] text-[#ffe294]">
               Top ≥2g Horde ↔ Blackwater Arbs
             </span>
             {bigArbs.length > 0 && (
-              <span className="text-[#9ee0ad] font-semibold tabular">
+              <span className="px-1.5 py-0.5 rounded-full text-[10.5px] font-bold bg-[#7fd693]/18 text-[#9ee0ad] border border-[#7fd693]/40 tabular">
                 {bigArbs.length} live
               </span>
             )}
@@ -92,7 +97,7 @@ export function TransmuteTickerBar({
           <button
             type="button"
             onClick={() => setCollapsed(false)}
-            className="text-xs font-semibold text-[#8c95a4] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
+            className="text-xs font-semibold text-[#a7c8c7] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
           >
             <span>Expand</span>
             <ChevronDown className="w-3.5 h-3.5" />
@@ -106,10 +111,10 @@ export function TransmuteTickerBar({
     <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-3">
       <section
         aria-label="Top 2g+ Horde and Blackwater arbitrage opportunities"
-        className="fv-panel px-4 py-3.5 space-y-3"
+        className="rounded-[12px] border border-[#2e6b6b]/60 border-t-2 border-t-[#f3c95f]/75 px-4 py-3.5 space-y-3 shadow-[0_14px_34px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(127,214,147,0.14)]"
         style={{
-          backgroundImage:
-            "radial-gradient(520px 160px at 96% 0%, rgba(127,214,147,0.08), transparent 72%)"
+          background:
+            "radial-gradient(560px 220px at 0% 0%, rgba(46,160,140,0.22), transparent 68%), radial-gradient(480px 200px at 100% 0%, rgba(243,201,95,0.14), transparent 70%), linear-gradient(135deg, #0d2126 0%, #101e29 52%, #181a17 100%)"
         }}
       >
         {/* Clean Header Row */}
@@ -118,15 +123,15 @@ export function TransmuteTickerBar({
             <span
               className={`w-2 h-2 rounded-full shrink-0 ${
                 bigArbs.length > 0
-                  ? "bg-[#7fd693] shadow-[0_0_8px_#7fd693]"
+                  ? "bg-[#7fd693] shadow-[0_0_10px_#7fd693]"
                   : "bg-[#636c7b]"
               }`}
             />
-            <span className="text-[11px] font-bold uppercase tracking-[0.15em] text-[#d2ad68]">
+            <span className="text-[11.5px] font-bold uppercase tracking-[0.15em] text-[#ffe294]">
               Top Horde ↔ Blackwater Arbitrage (≥ 2g profit)
             </span>
             {bigArbs.length > 0 && (
-              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#7fd693]/14 text-[#9ee0ad] border border-[#7fd693]/35 tabular">
+              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-[#7fd693]/18 text-[#a8ebb6] border border-[#7fd693]/45 tabular">
                 {bigArbs.length} live {bigArbs.length === 1 ? "deal" : "deals"}
               </span>
             )}
@@ -136,7 +141,7 @@ export function TransmuteTickerBar({
             <button
               type="button"
               onClick={onOpenCrossHouse}
-              className="text-xs font-semibold text-[#c5cbd6] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
+              className="px-2.5 py-1 rounded-[7px] text-xs font-semibold text-[#e2f1ef] bg-[#132b34]/90 border border-[#3a757e]/50 hover:border-[#f3c95f]/65 hover:text-[#ffe294] inline-flex items-center gap-1 cursor-pointer transition-colors"
             >
               <span>{extraCount > 0 ? `View all ${bigArbs.length} deals` : "Cross-house desk"}</span>
               <ArrowRight className="w-3.5 h-3.5" />
@@ -145,7 +150,7 @@ export function TransmuteTickerBar({
               type="button"
               onClick={() => setCollapsed(true)}
               aria-label="Collapse top arbitrage strip"
-              className="p-1 rounded text-[#636c7b] hover:text-[#ffdf8e] hover:bg-white/[0.06] cursor-pointer"
+              className="p-1 rounded text-[#8eb3b5] hover:text-[#ffdf8e] hover:bg-white/[0.07] cursor-pointer"
             >
               <ChevronUp className="w-4 h-4" />
             </button>
@@ -154,18 +159,18 @@ export function TransmuteTickerBar({
 
         {/* Fixed 4-Column Non-Scrolling Grid (No Scrollbar, Big Readable Cards) */}
         {loading && !deals.length ? (
-          <div className="py-3 text-xs text-[#8c95a4]">
+          <div className="py-3 text-xs text-[#a5c2c4]">
             Checking live Horde, Blackwater, and Alliance snapshots for ≥ 2g arbitrage…
           </div>
         ) : topFour.length === 0 ? (
-          <div className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#8c95a4]">
+          <div className="py-2 flex flex-wrap items-center justify-between gap-2 text-xs text-[#a5c2c4]">
             <span>
-              No verified Horde ↔ Blackwater spreads above <strong className="text-[#ffdf8e]">2g</strong> right now — auto-checking every 5 minutes.
+              No verified Horde ↔ Blackwater spreads above <strong className="text-[#ffe294]">2g</strong> right now — auto-checking every 5 minutes.
             </span>
             {bestSub2g && (
-              <span className="inline-flex items-center gap-1.5 text-[#c5cbd6]">
+              <span className="inline-flex items-center gap-1.5 text-[#dceae9]">
                 <span>Closest right now:</span>
-                <strong className="text-[#f1efe9]">{bestSub2g.name}</strong>
+                <strong className="text-[#f3f1eb]">{bestSub2g.name}</strong>
                 <Money value={bestSub2g.profit} sign="+" tone="positive" size="sm" />
               </span>
             )}
@@ -184,9 +189,11 @@ export function TransmuteTickerBar({
                   data-item-quality={deal.quality}
                   data-item-icon={deal.icon}
                   onClick={() => onOpenLookup(deal.name)}
-                  className="group p-3 rounded-[9px] bg-[#0c1017] border border-[rgba(168,186,206,0.14)] hover:border-[rgba(243,201,95,0.45)] hover:bg-[#111722] transition-all text-left cursor-pointer flex flex-col justify-between gap-2.5"
+                  className={`group p-3 rounded-[9px] bg-[#0b1821]/90 border border-[#346974]/45 border-l-2 ${
+                    isHordeToBh ? "border-l-[#f3c95f]" : "border-l-[#7fd693]"
+                  } hover:border-[#f3c95f]/80 hover:bg-[#10222f] transition-all text-left cursor-pointer flex flex-col justify-between gap-2.5 shadow-[inset_0_1px_0_rgba(255,255,255,0.04)]`}
                 >
-                  {/* Top: Icon + Name + Big Profit */}
+                  {/* Top: Icon + Name + Highlighted Profit Callout */}
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ItemIcon icon={deal.icon} quality={deal.quality} category={deal.category} size="sm" />
@@ -196,40 +203,40 @@ export function TransmuteTickerBar({
                         >
                           {deal.name}
                         </div>
-                        <div className="flex items-center gap-1.5 text-[11px] mt-0.5">
-                          <span className={deal.buyHouse === "horde" ? "text-[#e55947] font-semibold" : "text-[#e8b551] font-semibold"}>
-                            {CROSS_HOUSES[deal.buyHouse]}
+                        <div className="flex items-center gap-1.5 text-[11px] mt-0.5 whitespace-nowrap">
+                          <span className={deal.buyHouse === "horde" ? "text-[#f27160] font-semibold" : "text-[#f3c95f] font-semibold"}>
+                            {deal.buyHouse === "neutral" ? "BH" : CROSS_HOUSES[deal.buyHouse]}
                           </span>
-                          <ArrowRight className="w-3 h-3 text-[#636c7b]" />
-                          <span className={deal.sellHouse === "horde" ? "text-[#e55947] font-semibold" : "text-[#e8b551] font-semibold"}>
-                            {CROSS_HOUSES[deal.sellHouse]}
+                          <ArrowRight className="w-3 h-3 text-[#6c9298] shrink-0" />
+                          <span className={deal.sellHouse === "horde" ? "text-[#f27160] font-semibold" : "text-[#f3c95f] font-semibold"}>
+                            {deal.sellHouse === "neutral" ? "BH" : CROSS_HOUSES[deal.sellHouse]}
                           </span>
                           {verified && (
-                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#7fd693]">
-                              <ShieldCheck className="w-3 h-3" />
-                              Real buyer
+                            <span className="inline-flex items-center gap-0.5 text-[10px] font-semibold text-[#8ce29f] ml-0.5">
+                              <ShieldCheck className="w-3 h-3 shrink-0" />
+                              <span>Verified</span>
                             </span>
                           )}
                         </div>
                       </div>
                     </div>
 
-                    <div className="text-right shrink-0">
+                    <div className="text-right shrink-0 px-2 py-1 rounded-[7px] bg-[#7fd693]/12 border border-[#7fd693]/30">
                       <Money value={deal.profit} sign="+" tone="positive" size="md" />
-                      <div className="text-[10.5px] font-mono-num text-[#8c95a4] mt-0.5">
+                      <div className="text-[10px] font-mono-num text-[#a6d9b1] mt-0.5">
                         +{Math.round(deal.roi * 100)}% ROI
                       </div>
                     </div>
                   </div>
 
                   {/* Bottom: Clean Buy -> Sell Price Row */}
-                  <div className="pt-2 border-t border-[rgba(168,186,206,0.09)] flex items-center justify-between gap-2 text-[11.5px]">
-                    <div className="inline-flex items-center gap-1.5 text-[#9aa3b2]">
-                      <span className="text-[10px] uppercase tracking-wider text-[#636c7b]">Buy</span>
+                  <div className="pt-2 border-t border-[#346974]/30 flex items-center justify-between gap-2 text-[11.5px]">
+                    <div className="inline-flex items-center gap-1.5 text-[#bfd5d7]">
+                      <span className="text-[10px] uppercase tracking-wider text-[#7ea4a9]">Buy</span>
                       <Money value={deal.buy} size="sm" />
                     </div>
-                    <div className="inline-flex items-center gap-1.5 text-[#9aa3b2]">
-                      <span className="text-[10px] uppercase tracking-wider text-[#636c7b]">
+                    <div className="inline-flex items-center gap-1.5 text-[#bfd5d7]">
+                      <span className="text-[10px] uppercase tracking-wider text-[#7ea4a9]">
                         Sell ({isHordeToBh ? "−15%" : "−5%"})
                       </span>
                       <Money value={deal.resale} size="sm" />
