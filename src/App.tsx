@@ -185,6 +185,17 @@ export function App() {
     }
   ];
 
+  const topNavOrder: ViewId[] = [
+    "opportunities",
+    "lookup",
+    "trade",
+    "reverse",
+    "cross",
+    "crafting",
+    "goal"
+  ];
+  const topNavItems = topNavOrder.map(id => navItems.find(n => n.id === id)!);
+
   const handleGlobalSearch = (q: string) => {
     setLookupQuery(q);
     selectView("lookup");
@@ -192,102 +203,117 @@ export function App() {
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Top Global Bar matching Umbral Market .unav */}
-      <header
-        className="sticky top-0 z-40 h-[56px] border-b border-[rgba(214,177,120,0.16)] px-4 sm:px-6 flex items-center justify-between gap-3"
-        style={{
-          background: "linear-gradient(180deg, rgba(23,19,16,0.96) 0%, rgba(15,12,10,0.98) 100%)",
-          backdropFilter: "blur(12px)"
-        }}
-      >
-        <div className="flex items-center gap-3 min-w-0">
-          <button
-            type="button"
-            onClick={() => setMobileNavOpen(o => !o)}
-            className="lg:hidden p-1.5 rounded-[7px] fv-btn-ghost cursor-pointer"
-            aria-label="Toggle navigation menu"
-          >
-            {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
-          </button>
+      {/* Top Global Rail with v1's obsidian-navy & petrol-blue/gold pill dock */}
+      <header className="vl-rail sticky top-0 z-40 px-4 sm:px-6">
+        <div className="max-w-[1680px] mx-auto min-h-[58px] py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
+          {/* Brand Lockup + Edition Pill */}
+          <div className="flex items-center gap-3.5 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileNavOpen(o => !o)}
+              className="lg:hidden p-1.5 rounded-[7px] fv-btn-ghost cursor-pointer"
+              aria-label="Toggle navigation menu"
+            >
+              {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+            </button>
 
-          <button
-            type="button"
-            onClick={() => selectView("trade")}
-            className="inline-flex items-center gap-2.5 text-left cursor-pointer group"
-          >
-            <span className="w-8 h-8 rounded-[7px] grid place-items-center bg-[#1b1612] border border-[#c9a36b]/55 shadow-[0_0_16px_-6px_rgba(243,201,95,0.65)]">
-              <svg className="w-5 h-5 stroke-[#f3c95f] fill-[#231c16]" viewBox="0 0 40 40" strokeWidth="2.1">
-                <path d="M20 3 35 11v18L20 37 5 29V11Z" />
-                <path d="M12 16h16M14 22h12M20 9v22" />
+            <button
+              type="button"
+              onClick={() => selectView("opportunities")}
+              className="inline-flex items-center gap-2.5 text-left cursor-pointer"
+            >
+              <svg
+                className="w-[30px] h-[30px] shrink-0"
+                viewBox="0 0 40 40"
+                fill="#101923"
+                stroke="#e5d7c6"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 2 36 11v18L20 38 4 29V11Z" />
+                <path d="M10 15h20M12 21h16M15 27h10M20 7v26" />
               </svg>
-            </span>
-            <span className="leading-none">
-              <span className="font-display text-[14px] font-bold tracking-[0.16em] text-[#f3e9d7] block">
-                VENDOR <span className="text-[#f3c95f]">LEDGER</span>
+              <span className="flex flex-col leading-none">
+                <span className="font-serif text-[15px] font-bold tracking-[0.12em] text-[#f4ede3]">
+                  VENDOR
+                </span>
+                <span className="text-[9px] font-semibold tracking-[0.54em] text-[#b8ac9b] mt-0.5 pl-[1px]">
+                  LEDGER
+                </span>
               </span>
-              <span className="text-[9.5px] font-bold tracking-[0.18em] uppercase text-[#978a73] block mt-0.5">
-                WOW FOREVER · V2
-              </span>
+            </button>
+
+            <span className="hidden 2xl:inline-flex items-center gap-1.5 pl-3.5 border-l border-[#392f26] text-[10px] font-bold tracking-[0.13em] uppercase text-[#dbc79f] whitespace-nowrap">
+              WOW FOREVER <span className="text-[#bd8640]">/</span> MARKET DESK
             </span>
-          </button>
-
-          <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-bold fv-horde-pill">
-            <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" className="rounded-full!" />
-            EU · PvP · Horde
-          </span>
-        </div>
-
-        <div className="flex items-center gap-2">
-          {/* Live freshness pill */}
-          <div className="hidden md:inline-flex items-center gap-2 px-2.5 py-1 rounded-[7px] bg-[#0d0b09] border border-[rgba(214,177,120,0.12)] text-[11px] text-[#cdbfa7]">
-            <span
-              className={`w-2 h-2 rounded-full ${
-                market.marketError
-                  ? "bg-[#f07a62]"
-                  : market.loading
-                    ? "bg-[#f3c95f] animate-pulse"
-                    : "bg-[#8fd494] shadow-[0_0_8px_#8fd494]"
-              }`}
-            />
-            <span>{market.marketError ? "Feed offline" : scanFreshness}</span>
           </div>
 
-          {/* Honored -10% toggle */}
-          <button
-            type="button"
-            onClick={toggleHonored}
-            title="Apply 10% Honored faction reputation discount to vendor buy prices"
-            className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
-              prefs.honoredDiscount ? "fv-pill-active" : "fv-btn-ghost"
-            }`}
+          {/* Center Floating Petrol-Blue / Gold Pill Dock */}
+          <nav
+            aria-label="Primary trading tools"
+            className="vl-rail-dock order-3 xl:order-2 w-full xl:w-auto flex items-center gap-0.5 p-[3px] overflow-x-auto"
           >
-            <BadgePercent className="w-3.5 h-3.5" />
-            <span>Honored −10%</span>
-          </button>
+            {topNavItems.map(item => {
+              const Icon = item.icon;
+              const active = view === item.id;
+              const shortLabel =
+                item.id === "opportunities"
+                  ? "Opportunities"
+                  : item.id === "crafting"
+                    ? "Crafting"
+                    : item.label;
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => selectView(item.id)}
+                  aria-current={active ? "page" : undefined}
+                  className={`vl-rail-tab h-[32px] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                    active ? "vl-rail-tab-active" : ""
+                  }`}
+                >
+                  <Icon className="vl-tab-icon w-[14px] h-[14px] shrink-0" />
+                  <span>{shortLabel}</span>
+                </button>
+              );
+            })}
+          </nav>
 
-          {/* Hide Spike Traps toggle */}
-          <button
-            type="button"
-            onClick={toggleHideSpikes}
-            title="Hide items where AH floor is ≥2.2× market value (reset / bait traps)"
-            className={`hidden xl:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
-              prefs.hideSpikes ? "fv-pill-active" : "fv-btn-ghost"
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Hide traps</span>
-          </button>
+          {/* Right Status + Realm + Refresh */}
+          <div className="order-2 xl:order-3 flex items-center gap-2 shrink-0">
+            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#1c1510] border border-[#5b452d] text-[#f0d496]">
+              <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" />
+              <span>EU · PvP · Horde</span>
+            </span>
 
-          {/* Refresh button */}
-          <button
-            type="button"
-            onClick={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
-            disabled={market.loading}
-            className="fv-btn-primary h-8 px-3 rounded-[7px] text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw className={`w-3.5 h-3.5 ${market.loading ? "animate-spin" : ""}`} />
-            <span className="hidden sm:inline">Refresh</span>
-          </button>
+            <div
+              className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-[7px] bg-[#0e151d] border border-[#2c3d4a] text-[11px] text-[#c9bea6]"
+              title={scanFreshness}
+            >
+              <span
+                className={`w-2 h-2 rounded-full ${
+                  market.marketError
+                    ? "bg-[#f07a62]"
+                    : market.loading
+                      ? "bg-[#f3c95f] animate-pulse"
+                      : "bg-[#84c98e] shadow-[0_0_8px_#84c98e]"
+                }`}
+              />
+              <span className="max-w-[140px] truncate">{market.marketError ? "Offline" : scanFreshness}</span>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
+              disabled={market.loading}
+              className="vl-btn-cerulean h-8 px-3 rounded-[7px] text-[11.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${market.loading ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">Refresh</span>
+            </button>
+          </div>
         </div>
       </header>
 
@@ -330,6 +356,30 @@ export function App() {
           >
             <Radio className="w-3.5 h-3.5 text-[#c9a36b]" />
             <span className="hidden md:inline">Companion</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleHonored}
+            title="Apply 10% Honored faction reputation discount to vendor buy prices"
+            className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+              prefs.honoredDiscount ? "fv-pill-active" : "fv-btn-ghost"
+            }`}
+          >
+            <BadgePercent className="w-3.5 h-3.5" />
+            <span>Honored −10%</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={toggleHideSpikes}
+            title="Hide items where AH floor is ≥2.2× market value (reset / bait traps)"
+            className={`hidden 2xl:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+              prefs.hideSpikes ? "fv-pill-active" : "fv-btn-ghost"
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Hide traps</span>
           </button>
 
           {/* Command Palette / Quick Search Bar */}
