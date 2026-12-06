@@ -1,4 +1,4 @@
-import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterAndSort, filterReverseOpportunities, tradePicks, planGoldGoal, moneyParts, speedLabel, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT, FAST_SALE_MAX_STOCK_DAYS } from "./core.js";
+import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterAndSort, filterReverseOpportunities, tradePicks, planGoldGoal, moneyParts, speedLabel, stockSpeedFill, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT, FAST_SALE_MAX_STOCK_DAYS } from "./core.js";
 import { auctionatorToScan } from "./auctionator.js";
 import { buildCrossHouseDeals, filterCrossHouseDeals, CROSS_HOUSES } from "./cross-house.js";
 
@@ -7,10 +7,9 @@ const LOCAL_COMPANION_URL = "http://127.0.0.1:4173/api/local-scan";
 const runningLocally = location.hostname === "127.0.0.1" || location.hostname === "localhost";
 const $ = id => document.getElementById(id);
 const state = { query: "", category: "all", minProfit: 0, minDemand: 1, minRoi: 0, maxCost: "", maxListings: "", maxStockDays: "", sort: "potential", direction: "desc" };
-const SALES_BAR_FULL = 500;
 const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", maxStockDays: FAST_SALE_MAX_STOCK_DAYS, sort: "demand" };
 const reverseState = { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" };
-const crossState = { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit" };
+const crossState = { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit", direction: "desc" };
 let tradeLimit = 25;
 let reverseLimit = 50;
 let crossLimit = 50;
@@ -304,8 +303,22 @@ function stockSpeed(item) {
   return badge;
 }
 
+function stockSpeedBar(item, compact = false) {
+  const bar = document.createElement("span");
+  const band = item.stockDays === null ? "unknown" : item.stockDays <= 1 ? "fast" : item.stockDays <= 3 ? "steady" : "slow";
+  bar.className = `${compact ? "demand-bar" : "trade-sales-bar"} speed-bar ${band}`;
+  bar.setAttribute("aria-hidden", "true");
+  bar.title = item.stockDays === null
+    ? "Stock speed unavailable without listed quantity and estimated daily sales."
+    : `Stock-speed bar: ${stockDaysText(item.stockDays)} days of listed stock. Green is fast (up to 1 day), gold is steady (up to 3 days), and red is slow (more than 3 days).`;
+  const fill = document.createElement("i");
+  fill.style.width = `${stockSpeedFill(item.stockDays)}%`;
+  bar.append(fill);
+  return bar;
+}
+
 function updateSortHeadings() {
-  for (const button of document.querySelectorAll(".sort-heading")) {
+  for (const button of document.querySelectorAll(".table-wrap thead button[data-sort]")) {
     const active = button.dataset.sort === state.sort;
     button.classList.toggle("active", active);
     button.parentElement.setAttribute("aria-sort", active ? state.direction === "asc" ? "ascending" : "descending" : "none");
@@ -392,12 +405,7 @@ function render() {
     profitCell.append(profitValue, roiValue);
     const demandCell = cell(row, "", "num");
     demandCell.append(document.createTextNode(item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—"));
-    const bar = document.createElement("span");
-    bar.className = "demand-bar";
-    const fill = document.createElement("i");
-    fill.style.width = `${Math.max(3, Math.min(100, Math.log10(item.demand + 1) * 27))}%`;
-    bar.append(fill);
-    demandCell.append(bar);
+    demandCell.append(stockSpeedBar(item, true));
     demandCell.append(stockSpeed(item));
     cell(row, item.profit > 0 && item.demand ? money(item.potential) : "—", "num potential");
     const details = document.createElement("button");
@@ -459,14 +467,8 @@ function renderTrade() {
     const salesNumber = document.createElement("span");
     salesNumber.className = "trade-sales-number";
     salesNumber.textContent = item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 });
-    const salesBar = document.createElement("span");
-    salesBar.className = "trade-sales-bar";
-    salesBar.setAttribute("aria-hidden", "true");
-    const salesFill = document.createElement("i");
-    salesFill.style.width = `${Math.max(5, Math.min(100, item.demand / SALES_BAR_FULL * 100))}%`;
-    salesBar.append(salesFill);
-    sales.title = "Sales bar reaches full width at 500 TSM estimated daily sales for an average auction house";
-    sales.append(salesNumber, salesBar, stockSpeed(item));
+    sales.title = "The number is estimated daily sales. The bar shows stock speed from listed units ÷ daily sales.";
+    sales.append(salesNumber, stockSpeedBar(item), stockSpeed(item));
     const profitCell = cell(row, money(item.profit), "num trade-profit");
     const returnValue = document.createElement("span");
     returnValue.className = "item-meta";
@@ -581,6 +583,13 @@ function renderCross() {
     button.classList.toggle("active", active);
     button.setAttribute("aria-pressed", String(active));
   }
+  for (const heading of document.querySelectorAll(".cross-table thead th[aria-sort]")) heading.setAttribute("aria-sort", "none");
+  for (const button of document.querySelectorAll(".cross-table thead button[data-cross-heading]")) {
+    const active = button.dataset.crossHeading === crossState.sort;
+    button.classList.toggle("active", active);
+    if (active) button.closest("th").setAttribute("aria-sort", crossState.direction === "asc" ? "ascending" : "descending");
+    button.querySelector(".sort-arrow").textContent = active ? crossState.direction === "asc" ? "↑" : "↓" : "↕";
+  }
   const results = $("cross-results");
   results.replaceChildren();
   if (!picks.length) {
@@ -627,7 +636,7 @@ function renderCross() {
     const salesNumber = document.createElement("span");
     salesNumber.className = "trade-sales-number";
     salesNumber.textContent = item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—";
-    sales.append(salesNumber, stockSpeed(item));
+    sales.append(salesNumber, stockSpeedBar(item), stockSpeed(item));
     const button = document.createElement("button");
     button.className = "trade-action";
     button.type = "button";
@@ -719,13 +728,7 @@ function renderGoal() {
     const salesNumber = document.createElement("span");
     salesNumber.className = "trade-sales-number";
     salesNumber.textContent = item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 });
-    const bar = document.createElement("span");
-    bar.className = "trade-sales-bar";
-    bar.setAttribute("aria-hidden", "true");
-    const fill = document.createElement("i");
-    fill.style.width = `${Math.max(5, Math.min(100, item.demand / SALES_BAR_FULL * 100))}%`;
-    bar.append(fill);
-    sales.append(salesNumber, bar, stockSpeed(item));
+    sales.append(salesNumber, stockSpeedBar(item), stockSpeed(item));
     const button = document.createElement("button");
     button.className = "trade-action";
     button.type = "button";
@@ -1046,11 +1049,23 @@ $("cross-ranks").addEventListener("click", event => {
   const button = event.target.closest("button[data-cross-sort]");
   if (!button) return;
   crossState.sort = button.dataset.crossSort;
+  crossState.direction = crossState.sort === "stockDays" ? "asc" : "desc";
+  crossLimit = 50;
+  renderCross();
+});
+document.querySelector(".cross-table thead").addEventListener("click", event => {
+  const button = event.target.closest("button[data-cross-heading]");
+  if (!button) return;
+  const key = button.dataset.crossHeading;
+  crossState.direction = crossState.sort === key
+    ? crossState.direction === "asc" ? "desc" : "asc"
+    : ["name", "route", "alliance", "horde", "neutral"].includes(key) ? "asc" : "desc";
+  crossState.sort = key;
   crossLimit = 50;
   renderCross();
 });
 $("cross-reset").addEventListener("click", () => {
-  Object.assign(crossState, { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit" });
+  Object.assign(crossState, { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit", direction: "desc" });
   for (const [id, value] of [["cross-search", ""], ["cross-min-profit", "1"], ["cross-min-roi", "5"], ["cross-min-daily", "10"], ["cross-max-stock-days", "3"]]) $(id).value = value;
   crossLimit = 50;
   renderCross();

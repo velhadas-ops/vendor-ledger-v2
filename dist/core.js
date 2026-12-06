@@ -69,6 +69,14 @@ export function speedLabel(days) {
   return "Rarely sells";
 }
 
+export function stockSpeedFill(days) {
+  if (days === null || !Number.isFinite(days) || days < 0) return 0;
+  if (days <= 1) return Math.round(75 + (1 - days) * 25);
+  if (days <= 3) return Math.round(45 + (3 - days) * 15);
+  if (days <= 14) return Math.round(5 + (14 - days) * 40 / 11);
+  return Math.max(3, Math.round(70 / days));
+}
+
 export function buildFirstAidBooks(scan, vendors) {
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return [];
   const indexes = Object.fromEntries(scan.fields.map((field, index) => [field, index]));

@@ -56,3 +56,19 @@ test("excludes variants and gear, then filters fast profitable routes", () => {
   assert.deepEqual(filterCrossHouseDeals(deals, { query: "slow", sort: "stockDays" }).map(item => item.id), [4]);
   assert.throws(() => buildCrossHouseDeals({ alliance: scan([]), horde: scan([]) }), /unexpected format/);
 });
+
+test("clickable house-price and profit sorting reverses order and keeps missing prices last", () => {
+  const row = (id, name, price) => [id, "", "", name, 9, price, 3, 20, "", 1];
+  const deals = buildCrossHouseDeals({
+    alliance: scan([row(1, "First", 10000), row(2, "Second", 30000)]),
+    horde: scan([row(1, "First", 9000), row(2, "Second", 20000), row(3, "Third", 4000)]),
+    neutral: scan([row(1, "First", 20000), row(2, "Second", 40000), row(3, "Third", 30000)])
+  });
+  const ids = filters => filterCrossHouseDeals(deals, { route: "horde-neutral", ...filters }).map(item => item.id);
+  assert.deepEqual(ids({ sort: "horde", direction: "asc" }), [3, 1, 2]);
+  assert.deepEqual(ids({ sort: "horde", direction: "desc" }), [2, 1, 3]);
+  assert.deepEqual(ids({ sort: "alliance", direction: "asc" }), [1, 2, 3]);
+  assert.deepEqual(ids({ sort: "alliance", direction: "desc" }), [2, 1, 3]);
+  assert.deepEqual(ids({ sort: "profit", direction: "asc" }), [1, 2, 3]);
+  assert.deepEqual(ids({ sort: "profit", direction: "desc" }), [3, 2, 1]);
+});

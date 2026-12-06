@@ -66,15 +66,22 @@ export function filterCrossHouseDeals(deals, filters = {}) {
   const minRoi = Math.max(0, Number(filters.minRoi) || 0);
   const minDaily = Math.max(0, Number(filters.minDaily) || 0);
   const maxStockDays = Number(filters.maxStockDays) > 0 ? Number(filters.maxStockDays) : Infinity;
-  const sort = ["profit", "roi", "demand", "stockDays", "name"].includes(filters.sort) ? filters.sort : "profit";
+  const sort = ["profit", "roi", "demand", "stockDays", "name", "route", "alliance", "horde", "neutral"].includes(filters.sort) ? filters.sort : "profit";
+  const direction = filters.direction === "asc" || filters.direction === "desc"
+    ? filters.direction : ["name", "route", "stockDays", "alliance", "horde", "neutral"].includes(sort) ? "asc" : "desc";
+  const sortValue = item => sort === "route" ? `${item.buyHouse}-${item.sellHouse}` :
+    ["alliance", "horde", "neutral"].includes(sort) ? item.prices[sort] : item[sort];
   return deals.filter(item =>
     (route === "all" || route === "horde" && (item.buyHouse === "horde" || item.sellHouse === "horde") || `${item.buyHouse}-${item.sellHouse}` === route) &&
     (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
     item.profit >= minProfit && item.roi * 100 >= minRoi && item.demand >= minDaily &&
     (maxStockDays === Infinity || item.stockDays !== null && item.stockDays <= maxStockDays)
   ).sort((a, b) => {
-    const compared = sort === "name" ? a.name.localeCompare(b.name) :
-      sort === "stockDays" ? (a.stockDays ?? Infinity) - (b.stockDays ?? Infinity) : b[sort] - a[sort];
-    return compared || b.profit - a.profit || a.name.localeCompare(b.name);
+    const left = sortValue(a);
+    const right = sortValue(b);
+    if (left === null || left === undefined) return right === null || right === undefined ? 0 : 1;
+    if (right === null || right === undefined) return -1;
+    const compared = typeof left === "string" ? left.localeCompare(right) : left - right;
+    return (direction === "asc" ? compared : -compared) || b.profit - a.profit || a.name.localeCompare(b.name) || a.buyHouse.localeCompare(b.buyHouse);
   });
 }

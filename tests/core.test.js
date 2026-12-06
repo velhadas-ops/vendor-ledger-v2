@@ -1,6 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterReverseOpportunities, categoryOf, filterAndSort, tradePicks, planGoldGoal, stockCoverage, speedLabel, copper, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "../dist/core.js";
+import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterReverseOpportunities, categoryOf, filterAndSort, tradePicks, planGoldGoal, stockCoverage, speedLabel, stockSpeedFill, copper, moneyParts, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT } from "../dist/core.js";
+
+test("stock-speed bars track the same bands as the selling-speed label", () => {
+  assert.equal(speedLabel(0.5), "Sells fast");
+  assert.equal(speedLabel(2.5), "Sells steadily");
+  assert.equal(speedLabel(8), "Sells slowly");
+  assert.ok(stockSpeedFill(0.5) > stockSpeedFill(2.5));
+  assert.ok(stockSpeedFill(2.5) > stockSpeedFill(8));
+  assert.ok(stockSpeedFill(2.5) >= 45 && stockSpeedFill(2.5) <= 75);
+  assert.equal(stockSpeedFill(null), 0);
+});
 
 const scan = {
   fields: ["id", "bkey", "sfx", "name", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate", "chg24", "q", "icon"],

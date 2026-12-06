@@ -294,6 +294,7 @@ th:first-child .sort-heading{justify-content:flex-start}
 .trade-sales-number{display:block;line-height:1}
 .trade-sales-bar{display:block;width:94px;max-width:100%;height:5px;margin:6px 0 0 auto;overflow:hidden;border-radius:4px;background:#3b3d40}
 .trade-sales-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#9aa875,#e7c56e)}
+.speed-bar.fast i{background:#80c995}.speed-bar.steady i{background:#d9bd70}.speed-bar.slow i{background:#d48d81}
 .stock-speed{display:block;margin-top:5px;color:#c6a575;font-size:9px;font-weight:700;line-height:1.3;white-space:normal}
 .stock-speed.fast{color:#99d9a8}.stock-speed.steady{color:#d9ca8f}.stock-speed.slow{color:#d99c8f}.stock-speed.unknown{color:#8f93a0}
 .trade-profit{color:#a7d69e;font-weight:800}
@@ -316,6 +317,8 @@ th:first-child .sort-heading{justify-content:flex-start}
 .cross-filters{grid-template-columns:minmax(170px,1.5fr) repeat(4,minmax(120px,1fr)) auto}
 .cross-table{min-width:1220px}
 .cross-table th:nth-child(1){width:20%}.cross-table th:nth-child(2){width:31%}.cross-table th:nth-child(3){width:12%}.cross-table th:nth-child(4){width:10%}.cross-table th:nth-child(5){width:7%}.cross-table th:nth-child(6){width:12%}.cross-table th:nth-child(7){width:8%}
+.cross-price-headings{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.cross-price-headings .sort-heading{font-size:9px}
 .cross-prices{display:flex;align-items:center;gap:4px;flex-wrap:wrap}
 .cross-price{display:flex;align-items:center;gap:5px;padding:4px 6px;border:1px solid #494550;border-radius:4px;background:#1a1e27;color:#c6c6c3;font-size:10px;white-space:nowrap}
 .cross-price b{color:#aab0bc;font-size:9px;font-weight:700}
