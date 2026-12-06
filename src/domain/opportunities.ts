@@ -134,7 +134,14 @@ export function buildOpportunities(
     if (!Number.isFinite(baseCost) || baseCost <= 0 || !Number.isFinite(ah) || ah <= 0) continue;
     // Guard against corrupted stack-unit vendor prices (e.g., throwing weapons where Shatari buy <= Forever single-item sellback)
     const verifiedSellback = sellbackValues?.[id]?.[0];
-    if (Number.isSafeInteger(verifiedSellback) && verifiedSellback > 0 && baseCost <= verifiedSellback) continue;
+    if (
+      verifiedSellback !== undefined &&
+      Number.isSafeInteger(verifiedSellback) &&
+      verifiedSellback > 0 &&
+      baseCost <= verifiedSellback
+    ) {
+      continue;
+    }
     const cost = effectiveVendorCost(baseCost, honored);
     const net = Math.floor((ah * 95) / 100);
     const profit = net - cost;
