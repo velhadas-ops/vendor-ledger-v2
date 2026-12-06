@@ -79,12 +79,23 @@ local function updateMerchantHighlights()
 
         if ov and unitPrice > 0 then
           local netProfit = ahPrice and (math.floor(ahPrice * 0.95) - unitPrice) or nil
+          local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
+          local isAvailable = (numAvailable == -1 or (numAvailable and numAvailable > 0))
           if rare and numAvailable and numAvailable > 0 then
             ov.border:SetVertexColor(0.95, 0.79, 0.37, 0.95)
             ov.border:Show()
-            ov.tag:SetText(netProfit and netProfit > 0 and ("|cfff3c95fRARE|r") or "|cfff3c95fRARE|r")
+            ov.tag:SetText("|cfff3c95fRARE|r")
             ov.tag:Show()
-          elseif netProfit and netProfit >= minProfit and (numAvailable == -1 or (numAvailable and numAvailable > 0)) then
+          elseif ppNeed and isAvailable then
+            ov.border:SetVertexColor(0.49, 0.78, 0.89, 0.95)
+            ov.border:Show()
+            if netProfit and netProfit >= minProfit then
+              ov.tag:SetText("|cff7ec8e3ROUTE+|r")
+            else
+              ov.tag:SetText("|cff7ec8e3ROUTE|r")
+            end
+            ov.tag:Show()
+          elseif netProfit and netProfit >= minProfit and isAvailable then
             ov.border:SetVertexColor(0.35, 0.9, 0.45, 0.85)
             ov.border:Show()
             if netProfit >= 10000 then

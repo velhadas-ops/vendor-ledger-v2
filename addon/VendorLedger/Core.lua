@@ -373,6 +373,7 @@ initFrame:SetScript("OnEvent", function(_, event, arg1)
 
     VendorLedgerCharDB = VendorLedgerCharDB or {}
     VendorLedgerCharDB.cooldowns = VendorLedgerCharDB.cooldowns or {}
+    if ns.InitIntegrations then ns:InitIntegrations() end
     ns:InitTooltips()
     ns:InitMerchant()
     ns:InitUI()
@@ -396,6 +397,12 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
   cmd = (cmd or ""):lower()
   if cmd == "" or cmd == "toggle" then
     ns:ToggleUI()
+  elseif cmd == "prof" or cmd == "ah" then
+    ns:OpenTab("prof")
+  elseif cmd == "snipe" or cmd == "sellback" then
+    ns:SendSellbacksToAuctionator()
+  elseif cmd == "mats" then
+    ns:SendProfPlannerMatsToAuctionator()
   elseif cmd == "rare" or cmd == "sniper" then
     ns:OpenTab("rare")
   elseif cmd == "flips" or cmd == "vendor" then
@@ -419,7 +426,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl (toggle) · /vl rare · /vl flips · /vl goal · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl prof · /vl snipe · /vl mats · /vl rare · /vl flips · /vl goal · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
   end
 end
 

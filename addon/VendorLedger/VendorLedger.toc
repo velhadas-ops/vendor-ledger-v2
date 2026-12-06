@@ -5,13 +5,14 @@
 ## Version: 2.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## Category: Auctions
-## OptionalDeps: Auctionator, TradeSkillMaster, TomTom
+## OptionalDeps: Auctionator, ProfPlanner, TradeSkillMaster, TomTom
 ## SavedVariables: VendorLedgerDB
 ## SavedVariablesPerCharacter: VendorLedgerCharDB
 ## AddonCompartmentFunc: VendorLedger_OnAddonCompartmentClick
 
 Data.lua
 Core.lua
+Integrations.lua
 Tooltips.lua
 Merchant.lua
 UI.lua

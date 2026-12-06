@@ -55,11 +55,13 @@ local function attachItemTooltip(frame, itemId)
   end)
 end
 
-local activeTab = "rare"
+local activeTab = "prof"
+local profSubView = "route"
 local selectedHub = "All"
 local flipSearch = ""
 local tabButtons = {}
 local tabPanels = {}
+local profRows = {}
 local rareRows = {}
 local flipRows = {}
 local cdRows = {}
@@ -121,6 +123,7 @@ function ns:InitUI()
   tabBar:SetHeight(28)
 
   local tabs = {
+    { key = "prof", label = "Prof & AH" },
     { key = "rare", label = "Rare Vendors (37)" },
     { key = "flips", label = "Vendor Flips" },
     { key = "goal", label = "Gold Goal" },
@@ -128,7 +131,7 @@ function ns:InitUI()
   }
   local prevTab = nil
   for _, t in ipairs(tabs) do
-    local b = makeButton(tabBar, t.label, 140, 26, function()
+    local b = makeButton(tabBar, t.label, 136, 26, function()
       ns:OpenTab(t.key)
     end)
     if prevTab then
@@ -144,9 +147,78 @@ function ns:InitUI()
   content:SetPoint("TOPLEFT", 12, -90)
   content:SetPoint("BOTTOMRIGHT", -12, 12)
 
+  -- ==================== TAB 0: PROFPLANNER & AUCTIONATOR ====================
+  local profPanel = CreateFrame("Frame", nil, content)
+  profPanel:SetAllPoints()
+  tabPanels.prof = profPanel
+
+  local profCard = CreateFrame("Frame", nil, profPanel, "BackdropTemplate")
+  profCard:SetPoint("TOPLEFT", 0, 0)
+  profCard:SetPoint("TOPRIGHT", 0, 0)
+  profCard:SetHeight(92)
+  stylePanel(profCard, BG_CARD, BORDER_SUB)
+
+  local profRoutesTxt = profCard:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  profRoutesTxt:SetPoint("TOPLEFT", 10, -8)
+  profRoutesTxt:SetPoint("TOPRIGHT", -10, -8)
+  profRoutesTxt:SetJustifyH("LEFT")
+  profPanel.routesTxt = profRoutesTxt
+
+  local profBudgetTxt = profCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  profBudgetTxt:SetPoint("TOPLEFT", profRoutesTxt, "BOTTOMLEFT", 0, -5)
+  profBudgetTxt:SetPoint("TOPRIGHT", profRoutesTxt, "BOTTOMRIGHT", 0, -5)
+  profBudgetTxt:SetJustifyH("LEFT")
+  profPanel.budgetTxt = profBudgetTxt
+
+  local btnSendMats = makeButton(profCard, "|cff7ec8e3ProfPlanner -> AH|r", 136, 24, function()
+    ns:SendProfPlannerMatsToAuctionator()
+  end, true)
+  btnSendMats:SetPoint("BOTTOMLEFT", 10, 8)
+
+  local btnSendSnipes = makeButton(profCard, "|cff7fd693Sellbacks -> AH|r", 122, 24, function()
+    ns:SendSellbacksToAuctionator()
+  end, true)
+  btnSendSnipes:SetPoint("LEFT", btnSendMats, "RIGHT", 6, 0)
+
+  local btnSendRare = makeButton(profCard, "Rare AH List", 90, 24, function()
+    ns:SendRareSpawnsToAuctionator()
+  end)
+  btnSendRare:SetPoint("LEFT", btnSendSnipes, "RIGHT", 6, 0)
+
+  local btnSubSnipe = makeButton(profCard, "Sellback Snipes", 118, 24, function()
+    profSubView = "sellbacks"
+    ns:RefreshProfTab()
+  end)
+  btnSubSnipe:SetPoint("BOTTOMRIGHT", -10, 8)
+  profPanel.btnSubSnipe = btnSubSnipe
+
+  local btnSubRoute = makeButton(profCard, "ProfPlanner Route", 124, 24, function()
+    profSubView = "route"
+    ns:RefreshProfTab()
+  end)
+  btnSubRoute:SetPoint("RIGHT", btnSubSnipe, "LEFT", -6, 0)
+  profPanel.btnSubRoute = btnSubRoute
+
+  local profScroll = CreateFrame("ScrollFrame", nil, profPanel, "UIPanelScrollFrameTemplate")
+  profScroll:SetPoint("TOPLEFT", 0, -100)
+  profScroll:SetPoint("BOTTOMRIGHT", -24, 0)
+  local profChild = CreateFrame("Frame", nil, profScroll)
+  profChild:SetSize(690, 1)
+  profScroll:SetScrollChild(profChild)
+
+  local profEmpty = profChild:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  profEmpty:SetPoint("TOPLEFT", 14, -20)
+  profEmpty:SetWidth(650)
+  profEmpty:SetJustifyH("LEFT")
+  profEmpty:SetTextColor(0.60, 0.65, 0.72)
+  profEmpty:Hide()
+  profPanel.empty = profEmpty
+  profPanel.child = profChild
+
   -- ==================== TAB 1: RARE VENDORS ====================
   local rarePanel = CreateFrame("Frame", nil, content)
   rarePanel:SetAllPoints()
+  rarePanel:Hide()
   tabPanels.rare = rarePanel
 
   -- Quick Hub /way Loop Strip
@@ -602,16 +674,19 @@ function ns:RefreshCooldownsTab()
       row.subText:SetTextColor(0.56, 0.60, 0.66)
 
       row.profitText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-      row.profitText:SetPoint("LEFT", 315, 0)
-      row.profitText:SetWidth(120)
+      row.profitText:SetPoint("LEFT", 265, 0)
+      row.profitText:SetWidth(100)
       row.profitText:SetJustifyH("RIGHT")
 
       row.cdText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-      row.cdText:SetPoint("LEFT", 445, 0)
-      row.cdText:SetWidth(90)
+      row.cdText:SetPoint("LEFT", 372, 0)
+      row.cdText:SetWidth(86)
       row.cdText:SetJustifyH("CENTER")
 
-      row.markBtn = makeButton(row, "Mark used", 74, 22, nil)
+      row.matsBtn = makeButton(row, "|cff7ec8e3Buy Mats|r", 68, 22, nil)
+      row.matsBtn:SetPoint("RIGHT", -132, 0)
+
+      row.markBtn = makeButton(row, "Mark used", 70, 22, nil)
       row.markBtn:SetPoint("RIGHT", -56, 0)
 
       row.resetBtn = makeButton(row, "Reset", 46, 22, nil)
@@ -640,6 +715,9 @@ function ns:RefreshCooldownsTab()
     row.cdText:SetText(ns:FormatDuration(rem))
     attachItemTooltip(row, cd.productId)
 
+    row.matsBtn:SetScript("OnClick", function()
+      ns:SendCooldownMatsToAuctionator(cd)
+    end)
     row.markBtn:SetScript("OnClick", function()
       VendorLedgerCharDB.cooldowns[cd.key] = time()
       ns:RefreshCooldownsTab()
@@ -653,10 +731,190 @@ function ns:RefreshCooldownsTab()
   child:SetHeight(math.max(1, #ns.Data.Cooldowns * rowH))
 end
 
+function ns:RefreshProfTab()
+  local p = tabPanels.prof
+  local child = p.child
+  for _, row in ipairs(profRows) do row:Hide() end
+
+  local summary = ns:GetProfPlannerSummary()
+  local snipes = ns:ScanSellbackSnipes(1, 50)
+  local totalSnipeProfit = 0
+  for _, s in ipairs(snipes) do totalSnipeProfit = totalSnipeProfit + s.profit end
+
+  -- Route headline
+  if not summary.installed then
+    p.routesTxt:SetText("|cff909aa8ProfPlanner not detected — enable ProfPlanner to sync leveling routes automatically.|r")
+  elseif #summary.routes == 0 then
+    p.routesTxt:SetText("|cfff3c95fProfPlanner connected|r  |cff909aa8Open a profession window once so ProfPlanner saves your active route.|r")
+  else
+    local parts = {}
+    for _, rt in ipairs(summary.routes) do
+      table.insert(parts, string.format("|cff7ec8e3%s|r %d->%d (%s)", rt.prof, rt.skill, rt.target, ns:FormatMoney(rt.cost)))
+    end
+    p.routesTxt:SetText("|cfff3c95fActive ProfPlanner:|r  " .. table.concat(parts, "  ·  "))
+  end
+
+  local curGold = GetMoney() or 0
+  local coverTxt = summary.totalCost == 0
+    and "|cff7fd693No pending mat spend|r"
+    or (curGold >= summary.totalCost
+      and ("|cff7fd693Funded!|r (" .. ns:FormatMoney(curGold - summary.totalCost) .. " spare)")
+      or ("|cfff3c95fNeed " .. ns:FormatMoney(summary.totalCost - curGold) .. " more|r"))
+
+  p.budgetTxt:SetText(
+    "Route Cost: " .. ns:FormatMoney(summary.totalCost) ..
+    "  ·  " .. coverTxt ..
+    (summary.vendorSavings > 0 and ("  ·  Vendor Savings: " .. ns:FormatMoney(summary.vendorSavings, true)) or "") ..
+    "  ·  Sellback Snipes: |cff7fd693" .. #snipes .. "|r" ..
+    (totalSnipeProfit > 0 and (" (" .. ns:FormatMoney(totalSnipeProfit, true) .. ")") or "")
+  )
+
+  p.btnSubRoute._active = (profSubView == "route")
+  stylePanel(p.btnSubRoute, p.btnSubRoute._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, p.btnSubRoute._active and BORDER_GOLD or BORDER_SUB)
+  p.btnSubSnipe._active = (profSubView == "sellbacks")
+  stylePanel(p.btnSubSnipe, p.btnSubSnipe._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, p.btnSubSnipe._active and BORDER_GOLD or BORDER_SUB)
+  p.btnSubSnipe.label:SetText(string.format("Sellbacks (%d)", #snipes))
+  p.btnSubRoute.label:SetText(string.format("Route Mats (%d)", #summary.mats))
+
+  local rowH = 42
+  local count = 0
+
+  local function getOrCreateProfRow(idx)
+    local row = profRows[idx]
+    if not row then
+      row = CreateFrame("Frame", nil, child, "BackdropTemplate")
+      row:SetSize(690, rowH - 2)
+      row.icon = row:CreateTexture(nil, "ARTWORK")
+      row.icon:SetSize(26, 26)
+      row.icon:SetPoint("LEFT", 8, 0)
+
+      row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.nameText:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, -1)
+      row.nameText:SetWidth(270)
+      row.nameText:SetJustifyH("LEFT")
+
+      row.subText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      row.subText:SetPoint("TOPLEFT", row.nameText, "BOTTOMLEFT", 0, -1)
+      row.subText:SetWidth(270)
+      row.subText:SetJustifyH("LEFT")
+
+      row.priceText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      row.priceText:SetPoint("LEFT", 320, 0)
+      row.priceText:SetWidth(160)
+      row.priceText:SetJustifyH("RIGHT")
+
+      row.tagText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.tagText:SetPoint("LEFT", 488, 0)
+      row.tagText:SetWidth(122)
+      row.tagText:SetJustifyH("RIGHT")
+
+      row.actionBtn = makeButton(row, "Snipe", 64, 22, nil)
+      row.actionBtn:SetPoint("RIGHT", -8, 0)
+
+      profRows[idx] = row
+    end
+    return row
+  end
+
+  if profSubView == "route" then
+    count = #summary.mats
+    if count == 0 then
+      p.empty:SetText(
+        "No ProfPlanner materials left to buy right now.\n\n" ..
+        "Open your profession window (e.g. Tailoring, Alchemy, Blacksmithing, Engineering) so |cfff3c95fProfPlanner|r calculates your next milestone, then reopen |cfff3c95f/vl|r.\n\n" ..
+        "Tip: Click |cff7fd693Sellbacks (" .. #snipes .. ")|r above to view instant 0%-cut AH -> Vendor snipes right now!"
+      )
+      p.empty:Show()
+    else
+      p.empty:Hide()
+      for idx, m in ipairs(summary.mats) do
+        local row = getOrCreateProfRow(idx)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
+        stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
+        row.icon:SetTexture(ns:GetItemIcon(m.id))
+        row.nameText:SetText("|cfff1efe9" .. m.name .. "|r |cff909aa8x" .. m.buy .. "|r")
+
+        if m.useVendor then
+          local loc = (m.vName or "Vendor") .. (m.vZone and m.vZone ~= "" and (" · " .. m.vZone) or "")
+          row.subText:SetText("|cffc9a36bBuy at NPC: " .. loc .. "|r")
+        else
+          row.subText:SetText("|cff7ec8e3Buy on AH|r |cff909aa8(" .. table.concat(m.profs, ", ") .. ")|r")
+        end
+
+        row.priceText:SetText(ns:FormatMoney(m.unitCost) .. " ea (" .. ns:FormatMoney(m.lineCost) .. ")")
+
+        if m.flipProfit then
+          row.tagText:SetText("|cff7fd693BUY EXTRA " .. ns:FormatMoney(m.flipProfit, true) .. "|r")
+        elseif m.vendorSaving > 0 then
+          row.tagText:SetText("|cff7fd693Save " .. ns:FormatMoney(m.vendorSaving) .. "|r")
+        else
+          row.tagText:SetText(m.useVendor and "|cffc9a36bVendor best|r" or "|cff909aa8AH best|r")
+        end
+
+        attachItemTooltip(row, m.id)
+
+        if m.useVendor and m.vx and m.vy then
+          row.actionBtn:Show()
+          row.actionBtn.label:SetText("Pin NPC")
+          row.actionBtn:SetScript("OnClick", function()
+            ns:SetWaypoint(m.vZone, m.vx, m.vy, (m.vName or "Vendor") .. " (" .. m.name .. ")", m.vMapId)
+          end)
+        elseif not m.useVendor then
+          row.actionBtn:Show()
+          row.actionBtn.label:SetText("Buy AH")
+          row.actionBtn:SetScript("OnClick", function()
+            ns:PushAuctionatorList("VL: " .. m.name, {
+              { id = m.id, name = m.name, quantity = m.buy, maxPrice = m.ah and math.floor(m.ah * 1.15) or nil }
+            })
+          end)
+        else
+          row.actionBtn:Hide()
+        end
+        row:Show()
+      end
+    end
+  else
+    count = #snipes
+    if count == 0 then
+      p.empty:SetText(
+        "No fresh AH -> Vendor sellback snipes detected in your Auctionator scan.\n\n" ..
+        "Open the Auction House and run an |cfff3c95fAuctionator Full Scan|r — Vendor Ledger automatically finds every item listed below its NPC vendor sellback price (0% AH cut instant profit!)."
+      )
+      p.empty:Show()
+    else
+      p.empty:Hide()
+      for idx, s in ipairs(snipes) do
+        local row = getOrCreateProfRow(idx)
+        row:ClearAllPoints()
+        row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
+        stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
+        row.icon:SetTexture(ns:GetItemIcon(s.id))
+        row.nameText:SetText("|cfff1efe9" .. s.name .. "|r")
+        row.subText:SetText("|cff7fd693Instant 0% cut:|r |cff909aa8Buy on AH -> Sell to any NPC vendor|r")
+        row.priceText:SetText(ns:FormatMoney(s.ah) .. " -> " .. ns:FormatMoney(s.sellback))
+        row.tagText:SetText(ns:FormatMoney(s.profit, true))
+        attachItemTooltip(row, s.id)
+        row.actionBtn:Show()
+        row.actionBtn.label:SetText("Snipe AH")
+        row.actionBtn:SetScript("OnClick", function()
+          ns:PushAuctionatorList("VL: Sellback Sniper", {
+            { id = s.id, name = s.name, maxPrice = math.max(1, s.sellback - 1) }
+          })
+        end)
+        row:Show()
+      end
+    end
+  end
+
+  child:SetHeight(math.max(1, count * rowH))
+end
+
 function ns:RefreshUI()
   if not ns.mainFrame then return end
+  local ppStatus = ns:HasProfPlanner() and " + ProfPlanner" or ""
   ns.mainFrame.subTitle:SetText(
-    "EU PvP Horde · Live prices via " .. ns:GetPriceSourceName() .. " · Standalone Addon v" .. ns.VERSION
+    "EU PvP Horde · " .. ns:GetPriceSourceName() .. ppStatus .. " · Standalone v" .. ns.VERSION
   )
   ns.mainFrame.honoredBtn.label:SetText(
     VendorLedgerDB.honored and "|cff7fd693Honored -10%: ON|r" or "Honored -10%: OFF"
@@ -670,7 +928,9 @@ function ns:RefreshUI()
     panel:SetShown(activeTab == key)
   end
 
-  if activeTab == "rare" then
+  if activeTab == "prof" then
+    ns:RefreshProfTab()
+  elseif activeTab == "rare" then
     ns:RefreshRareTab()
   elseif activeTab == "flips" then
     ns:RefreshFlipsTab()

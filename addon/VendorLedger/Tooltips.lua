@@ -16,7 +16,11 @@ local function appendVendorLedgerLines(tooltip, itemId)
   local ahPrice, ahSource = ns:GetAHPrice(itemId)
   local rare = ns.Data.RareSpawnsById[itemId]
   local vendor = ns.Data.Vendors[itemId]
-  local sellback = ns:GetItemSellPrice(itemId)
+  local sellback = ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId) or ns:GetItemSellPrice(itemId)
+  local deValue = ns.GetDisenchantPrice and ns:GetDisenchantPrice(itemId) or nil
+  local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
+  local ppVendorCost = (not rare and not vendor and type(ProfPlannerDB) == "table" and type(ProfPlannerDB.vendorPrices) == "table")
+    and ProfPlannerDB.vendorPrices[itemId] or nil
 
   local addedHeader = false
   local function ensureHeader()
@@ -56,8 +60,21 @@ local function appendVendorLedgerLines(tooltip, itemId)
         "  Buy " .. ns:FormatMoney(buyCost) .. " -> AH " .. ns:FormatMoney(ahPrice),
         ns:FormatMoney(netProfit, true)
       )
+      if ppNeed and netProfit >= 300 then
+        tooltip:AddDoubleLine(
+          "  |cff7ec8e3ProfPlanner Route:|r",
+          "|cff7fd693Buy extra & flip!|r"
+        )
+      end
     else
       tooltip:AddDoubleLine("  Vendor Buy:", ns:FormatMoney(buyCost))
+    end
+  elseif ppVendorCost and type(ppVendorCost) == "number" and ppVendorCost > 0 then
+    ensureHeader()
+    tooltip:AddDoubleLine("|cff7ec8e3Vendor (ProfPlanner):|r", ns:FormatMoney(ppVendorCost))
+    if ahPrice then
+      local netProfit = math.floor(ahPrice * 0.95) - ppVendorCost
+      tooltip:AddDoubleLine("  Vendor -> AH (-5%):", ns:FormatMoney(netProfit, true))
     end
   end
 
@@ -68,6 +85,19 @@ local function appendVendorLedgerLines(tooltip, itemId)
       "|cff7fd693Instant AH -> Vendor (0% cut):|r",
       ns:FormatMoney(instantProfit, true)
     )
+  end
+
+  -- For crafted/looted gear (e.g. ProfPlanner leveling crafts): show if Disenchanting beats vendoring/AH
+  if deValue and deValue > 0 and (not sellback or deValue > sellback) then
+    local ahNet = ahPrice and math.floor(ahPrice * 0.95) or 0
+    if deValue >= ahNet then
+      ensureHeader()
+      local bestExit = sellback and (deValue - sellback) or deValue
+      tooltip:AddDoubleLine(
+        "|cffb589f7Best Exit: Disenchant|r",
+        ns:FormatMoney(deValue) .. (sellback and (" (+" .. ns:FormatMoney(bestExit) .. " vs vendor)") or "")
+      )
+    end
   end
 end
 
