@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
+  AUTO_REFRESH_MS,
   evaluateMarketRefresh,
   formatSnapshotFreshness,
-  INGESTION_GRACE_MS,
-  MISALIGNED_RETRY_MS,
-  ONE_HOUR_MS,
-  STALE_RETRY_MS
+  MISALIGNED_RETRY_MS
 } from "../src/domain/refreshSchedule.ts";
 import { tradePicks } from "../src/domain/opportunities.ts";
 import type { OpportunityItem } from "../src/domain/types.ts";
@@ -13,76 +11,36 @@ import { createCompanionServer } from "../scripts/companion-server.mjs";
 
 const MIN = 60_000;
 
-describe("1-hour snapshot-anchored refresh scheduler", () => {
+describe("5-minute automatic refresh scheduler", () => {
   const baseTsSec = Math.floor(Date.UTC(2026, 11, 6, 16, 0, 0) / 1000); // 16:00:00 UTC
   const baseMs = baseTsSec * 1000;
 
-  it("refreshes right after the hourly Blizzard snapshot drops even if opened late in the hour", () => {
-    // User opened the app at 16:50 (50m into the hour)
-    const openedAt = baseMs + 50 * MIN;
-
-    // At 17:01 (61m after snapshot), still within 2m ingestion grace
-    const beforeGrace = evaluateMarketRefresh({
-      nowMs: baseMs + 61 * MIN,
-      lastAttemptMs: openedAt,
-      snapshotTsSec: baseTsSec,
-      hadError: false,
-      housesMisaligned: false
-    });
-    expect(beforeGrace.due).toBe(false);
-    expect(beforeGrace.reason).toBe("fresh");
-    expect(beforeGrace.nextCheckInMs).toBe(1 * MIN);
-
-    // At 17:02 (62m after snapshot, only 12m after tab opened!) -> DUE immediately!
-    const atRollover = evaluateMarketRefresh({
-      nowMs: baseMs + ONE_HOUR_MS + INGESTION_GRACE_MS,
-      lastAttemptMs: openedAt,
-      snapshotTsSec: baseTsSec,
-      hadError: false,
-      housesMisaligned: false
-    });
-    expect(atRollover.due).toBe(true);
-    expect(atRollover.reason).toBe("hourly-rollover");
-  });
-
-  it("backs off 5 minutes when Blizzard snapshot is overdue, then retries automatically", () => {
-    const rolloverMs = baseMs + ONE_HOUR_MS + INGESTION_GRACE_MS;
-
-    // Attempted at 17:02, Blizzard still serving 16:00 -> wait 5m
-    const twoMinLater = evaluateMarketRefresh({
-      nowMs: rolloverMs + 2 * MIN,
-      lastAttemptMs: rolloverMs,
-      snapshotTsSec: baseTsSec,
-      hadError: false,
-      housesMisaligned: false
-    });
-    expect(twoMinLater.due).toBe(false);
-    expect(twoMinLater.reason).toBe("overdue-retry");
-    expect(twoMinLater.nextCheckInMs).toBe(3 * MIN);
-
-    const fiveMinLater = evaluateMarketRefresh({
-      nowMs: rolloverMs + STALE_RETRY_MS,
-      lastAttemptMs: rolloverMs,
-      snapshotTsSec: baseTsSec,
-      hadError: false,
-      housesMisaligned: false
-    });
-    expect(fiveMinLater.due).toBe(true);
-    expect(fiveMinLater.reason).toBe("overdue-retry");
-  });
-
-  it("retries failed fetches after 5m and misaligned 3-house snapshots after 2m", () => {
-    const errWait = evaluateMarketRefresh({
+  it("auto-checks every 5 minutes regardless of snapshot age", () => {
+    const atFourMin = evaluateMarketRefresh({
       nowMs: baseMs + 4 * MIN,
       lastAttemptMs: baseMs,
       snapshotTsSec: baseTsSec,
-      hadError: true,
+      hadError: false,
       housesMisaligned: false
     });
-    expect(errWait.due).toBe(false);
+    expect(atFourMin.due).toBe(false);
+    expect(atFourMin.reason).toBe("fresh");
+    expect(atFourMin.nextCheckInMs).toBe(1 * MIN);
 
+    const atFiveMin = evaluateMarketRefresh({
+      nowMs: baseMs + AUTO_REFRESH_MS,
+      lastAttemptMs: baseMs,
+      snapshotTsSec: baseTsSec,
+      hadError: false,
+      housesMisaligned: false
+    });
+    expect(atFiveMin.due).toBe(true);
+    expect(atFiveMin.reason).toBe("periodic-5m");
+  });
+
+  it("retries failed fetches after 5m and misaligned 3-house snapshots after 2m", () => {
     const errDue = evaluateMarketRefresh({
-      nowMs: baseMs + STALE_RETRY_MS,
+      nowMs: baseMs + AUTO_REFRESH_MS,
       lastAttemptMs: baseMs,
       snapshotTsSec: baseTsSec,
       hadError: true,
@@ -90,6 +48,15 @@ describe("1-hour snapshot-anchored refresh scheduler", () => {
     });
     expect(errDue.due).toBe(true);
     expect(errDue.reason).toBe("error-retry");
+
+    const alignWait = evaluateMarketRefresh({
+      nowMs: baseMs + 1 * MIN,
+      lastAttemptMs: baseMs,
+      snapshotTsSec: baseTsSec,
+      hadError: false,
+      housesMisaligned: true
+    });
+    expect(alignWait.due).toBe(false);
 
     const alignDue = evaluateMarketRefresh({
       nowMs: baseMs + MISALIGNED_RETRY_MS,
@@ -102,10 +69,10 @@ describe("1-hour snapshot-anchored refresh scheduler", () => {
     expect(alignDue.reason).toBe("misaligned-retry");
   });
 
-  it("formats live freshness label, countdown, and >90m staleness warning", () => {
+  it("formats live freshness label, 5m auto-check tooltip, and >90m staleness warning", () => {
     const fresh = formatSnapshotFreshness(baseTsSec, baseMs + 15 * MIN);
     expect(fresh.label).toBe("Blizzard · 15m ago");
-    expect(fresh.detail).toContain("Next 1h check in ~47m");
+    expect(fresh.detail).toContain("Auto-checks every 5m");
     expect(fresh.stale).toBe(false);
 
     const stale = formatSnapshotFreshness(baseTsSec, baseMs + 95 * MIN);
