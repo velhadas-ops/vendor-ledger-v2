@@ -66,6 +66,7 @@ export interface CampaignPlay {
   actionLabel: string;
   subLabel: string;
   buySource: PlayBuySource;
+  sellSource: PlayBuySource;
   unitsPerDay: number;
   unitCost: number;
   unitSell: number;
@@ -276,6 +277,7 @@ export function buildGoldCampaign(
       actionLabel: `Buy ×${unitsPerDay} from vendor → List Horde AH`,
       subLabel: wp?.name ? `${wp.name}${wp.zone ? ` · ${wp.zone}` : ""}` : "Vendor route",
       buySource: "vendor",
+      sellSource: "ah-horde",
       unitsPerDay,
       unitCost: item.cost,
       unitSell: item.floor ?? 0,
@@ -359,6 +361,7 @@ export function buildGoldCampaign(
           : `Craft ×${unitsPerDay} → Sell Horde AH`,
       subLabel: `${CRAFTING_PROFESSIONS[deal.profession]}${deal.skill ? ` (${deal.skill})` : ""}${deal.usesVendorReagent ? " · uses vendor mat" : ""}`,
       buySource: ahReagents.length > 0 ? "ah-horde" : "vendor",
+      sellSource: deal.vendorBeatsAh ? "vendor" : "ah-horde",
       unitsPerDay,
       unitCost: deal.cost,
       unitSell: deal.vendorBeatsAh ? (deal.vendorSellValue ?? 0) : (deal.gross ?? deal.floor ?? 0),
@@ -393,6 +396,7 @@ export function buildGoldCampaign(
       actionLabel: `Snipe Horde AH (−${Math.round(deal.discountPct)}%) → Relist at fair value`,
       subLabel: deal.reason,
       buySource: "ah-horde",
+      sellSource: "ah-horde",
       unitsPerDay: 1,
       unitCost: deal.floor,
       unitSell: deal.targetResale,
@@ -440,6 +444,7 @@ export function buildGoldCampaign(
       actionLabel: `Buy ×${unitsPerDay} ${CROSS_HOUSES[deal.buyHouse]} → Sell ${CROSS_HOUSES[deal.sellHouse]}`,
       subLabel: `${deal.cutPercent}% cut · ${deal.sellabilityReason}`,
       buySource: deal.buyHouse === "neutral" ? "ah-neutral" : "ah-horde",
+      sellSource: deal.sellHouse === "neutral" ? "ah-neutral" : "ah-horde",
       unitsPerDay,
       unitCost: deal.buy,
       unitSell: deal.resale,
@@ -472,6 +477,7 @@ export function buildGoldCampaign(
       actionLabel: "Snipe Horde AH → Sell to vendor (0% cut)",
       subLabel: `${item.itemClass} · ${item.qty} listed`,
       buySource: "ah-horde",
+      sellSource: "vendor",
       unitsPerDay: 1,
       unitCost: item.ah,
       unitSell: item.sell,

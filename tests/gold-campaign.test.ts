@@ -338,21 +338,30 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     const crossPlay = planHour1.plays.find(p => p.strategy === "crossHouse");
     const craftPlay = planHour1.plays.find(p => p.strategy === "crafting");
 
-    expect(vendorPlay).toMatchObject({ buySource: "vendor", unitCost: 400, unitSell: 2400, shoppingTerms: [] });
+    expect(vendorPlay).toMatchObject({
+      buySource: "vendor",
+      sellSource: "ah-horde",
+      unitCost: 400,
+      unitSell: 2400,
+      shoppingTerms: []
+    });
     expect(sniperPlay).toMatchObject({
       buySource: "ah-horde",
+      sellSource: "ah-horde",
       unitCost: 600_000,
       unitSell: 800_000,
       shoppingTerms: ["Blade of Hanna"]
     });
     expect(crossPlay).toMatchObject({
       buySource: "ah-neutral",
+      sellSource: "ah-horde",
       unitCost: 50_000,
       unitSell: 90_000,
       shoppingTerms: ["Essence of Fire"]
     });
     expect(craftPlay).toMatchObject({
       buySource: "ah-horde",
+      sellSource: "ah-horde",
       unitCost: 20_000,
       unitSell: 700_000,
       shoppingTerms: ["Felcloth"]

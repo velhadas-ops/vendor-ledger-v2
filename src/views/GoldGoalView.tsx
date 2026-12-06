@@ -6,8 +6,8 @@ import {
   buildGoldCampaign,
   CAMPAIGN_STRATEGY_ORDER,
   maxProfessionSkillForLevel,
-  type CampaignPlay,
-  type CampaignStrategy
+  type CampaignStrategy,
+  type PlayBuySource
 } from "../domain/goldCampaign.ts";
 import { formatSnapshotFreshness } from "../domain/refreshSchedule.ts";
 import type { SniperDeal } from "../domain/sniper.ts";
@@ -124,14 +124,23 @@ const STRATEGY_META: Record<
   }
 };
 
-function buySourceTag(play: CampaignPlay): { label: string; cls: string } {
-  if (play.buySource === "vendor") {
-    return { label: "NPC", cls: "text-[#9ee0ad]" };
+function marketSourceTag(source: PlayBuySource): { label: string; cls: string } {
+  if (source === "vendor") {
+    return {
+      label: "Vendor",
+      cls: "bg-[#7fd693]/14 text-[#9ee0ad] border border-[#7fd693]/30"
+    };
   }
-  if (play.buySource === "ah-neutral") {
-    return { label: "BH AH", cls: "text-[#ffdf8e]" };
+  if (source === "ah-neutral") {
+    return {
+      label: "Blackwater",
+      cls: "bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/35"
+    };
   }
-  return { label: "Horde AH", cls: "text-[#f29584]" };
+  return {
+    label: "Horde AH",
+    cls: "bg-[#e0503f]/15 text-[#f49d90] border border-[#e0503f]/35"
+  };
 }
 
 const PRESETS = [
@@ -1042,7 +1051,7 @@ export function GoldGoalView({
                         <tr className="fv-table-head text-[10px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                           <th className="py-2.5 pl-4 pr-2 w-10 text-center">DONE</th>
                           <th className="py-2.5 px-3 text-left">PLAY &amp; ACTION</th>
-                          <th className="py-2.5 px-3 text-right w-[210px]">LIVE BUY → SELL</th>
+                          <th className="py-2.5 px-3 text-right w-[230px]">BUY / SELL PRICES</th>
                           <th className="py-2.5 px-3 text-right w-[120px]">CAPITAL</th>
                           <th className="py-2.5 px-3 text-right w-[140px]">DAILY PROFIT</th>
                           <th className="py-2.5 px-3 text-right w-[120px]">SPEED / CD</th>
@@ -1052,7 +1061,8 @@ export function GoldGoalView({
                       <tbody>
                         {group.plays.map(play => {
                           const checked = goalCheckedSet.has(play.key);
-                          const srcTag = buySourceTag(play);
+                          const buyTag = marketSourceTag(play.buySource);
+                          const sellTag = marketSourceTag(play.sellSource);
                           const rowAhList =
                             play.shoppingTerms.length > 0
                               ? buildAuctionatorSearchList(play.name, play.shoppingTerms)
@@ -1100,14 +1110,25 @@ export function GoldGoalView({
                               </td>
 
                               <td className="py-2.5 px-3 text-right align-middle">
-                                <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
-                                  <Money value={play.unitCost} size="sm" />
-                                  <span className="text-[#667080] text-[11px]">→</span>
-                                  <Money value={play.unitSell || null} size="sm" tone="gold" />
-                                </div>
-                                <div className="text-[10.5px] mt-0.5">
-                                  <span className={`font-semibold ${srcTag.cls}`}>{srcTag.label}</span>
-                                  <span className="text-[#667080]"> · per unit</span>
+                                <div className="flex flex-col items-end gap-1">
+                                  <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                      {play.strategy === "crafting" ? "Mats" : "Buy"}
+                                    </span>
+                                    <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${buyTag.cls}`}>
+                                      {buyTag.label}
+                                    </span>
+                                    <Money value={play.unitCost} size="sm" />
+                                  </div>
+                                  <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                      {play.strategy === "sniper" ? "Relist" : "Sell"}
+                                    </span>
+                                    <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${sellTag.cls}`}>
+                                      {sellTag.label}
+                                    </span>
+                                    <Money value={play.unitSell || null} size="sm" tone="gold" />
+                                  </div>
                                 </div>
                               </td>
 
