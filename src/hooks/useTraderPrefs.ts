@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CampaignStrategy } from "../domain/goldCampaign.ts";
+import type { PriceAlertRule } from "../domain/priceAlerts.ts";
 import type { CraftingProfession } from "../domain/types.ts";
 
 const STORAGE_KEY = "vendor-ledger-v2:prefs";
@@ -24,6 +25,8 @@ export interface TraderPrefs {
   ignoredIds: number[];
   goalCheckedKeys: string[];
   myProfessions: Partial<Record<CraftingProfession, number>>;
+  priceAlerts: Record<number, PriceAlertRule>;
+  cooldownUsedAt: Record<string, number>;
   goldGoal: GoldGoalState;
 }
 
@@ -52,6 +55,8 @@ const DEFAULT_PREFS: TraderPrefs = {
   ignoredIds: [],
   goalCheckedKeys: [],
   myProfessions: {},
+  priceAlerts: {},
+  cooldownUsedAt: {},
   goldGoal: DEFAULT_GOLD_GOAL
 };
 
@@ -70,6 +75,8 @@ function loadPrefs(): TraderPrefs {
       ignoredIds: Array.isArray(parsed.ignoredIds) ? parsed.ignoredIds.filter(Number.isInteger) : [],
       goalCheckedKeys: Array.isArray(parsed.goalCheckedKeys) ? parsed.goalCheckedKeys.map(String) : [],
       myProfessions: parsed.myProfessions && typeof parsed.myProfessions === "object" ? parsed.myProfessions : {},
+      priceAlerts: parsed.priceAlerts && typeof parsed.priceAlerts === "object" ? parsed.priceAlerts : {},
+      cooldownUsedAt: parsed.cooldownUsedAt && typeof parsed.cooldownUsedAt === "object" ? parsed.cooldownUsedAt : {},
       goldGoal: gg
         ? {
             objective: typeof gg.objective === "string" ? gg.objective : DEFAULT_GOLD_GOAL.objective,
@@ -175,6 +182,24 @@ export function useTraderPrefs() {
     setPrefs(p => ({ ...p, goldGoal: { ...p.goldGoal, ...patch } }));
   }, []);
 
+  const setPriceAlert = useCallback((itemId: number, rule: PriceAlertRule | null) => {
+    setPrefs(p => {
+      const next = { ...p.priceAlerts };
+      if (!rule) delete next[itemId];
+      else next[itemId] = rule;
+      return { ...p, priceAlerts: next };
+    });
+  }, []);
+
+  const setCooldownUsed = useCallback((key: string, usedAtMs: number | null) => {
+    setPrefs(p => {
+      const next = { ...p.cooldownUsedAt };
+      if (usedAtMs == null || usedAtMs <= 0) delete next[key];
+      else next[key] = usedAtMs;
+      return { ...p, cooldownUsedAt: next };
+    });
+  }, []);
+
   return {
     prefs,
     watchlistSet: new Set(prefs.watchlistIds),
@@ -190,6 +215,8 @@ export function useTraderPrefs() {
     toggleGoalChecked,
     clearGoalChecked,
     setProfessionSkill,
-    updateGoldGoal
+    updateGoldGoal,
+    setPriceAlert,
+    setCooldownUsed
   };
 }

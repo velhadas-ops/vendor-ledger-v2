@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
   AlertTriangle,
   ArrowLeftRight,
   BadgePercent,
+  BellRing,
   Flame,
   Hammer,
   Menu,
@@ -16,21 +17,38 @@ import {
   X
 } from "lucide-react";
 import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
+import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
 import { tradePicks } from "./domain/opportunities.ts";
+import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
-import { CraftingView } from "./views/CraftingView.tsx";
-import { CrossHouseView } from "./views/CrossHouseView.tsx";
-import { GoldGoalView } from "./views/GoldGoalView.tsx";
-import { ItemLookupView } from "./views/ItemLookupView.tsx";
-import { OpportunitiesView } from "./views/OpportunitiesView.tsx";
-import { ReverseFlipsView } from "./views/ReverseFlipsView.tsx";
 import { TradeNowView } from "./views/TradeNowView.tsx";
-import { WatchlistView } from "./views/WatchlistView.tsx";
+
+const CraftingView = lazy(() =>
+  import("./views/CraftingView.tsx").then(m => ({ default: m.CraftingView }))
+);
+const CrossHouseView = lazy(() =>
+  import("./views/CrossHouseView.tsx").then(m => ({ default: m.CrossHouseView }))
+);
+const GoldGoalView = lazy(() =>
+  import("./views/GoldGoalView.tsx").then(m => ({ default: m.GoldGoalView }))
+);
+const ItemLookupView = lazy(() =>
+  import("./views/ItemLookupView.tsx").then(m => ({ default: m.ItemLookupView }))
+);
+const OpportunitiesView = lazy(() =>
+  import("./views/OpportunitiesView.tsx").then(m => ({ default: m.OpportunitiesView }))
+);
+const ReverseFlipsView = lazy(() =>
+  import("./views/ReverseFlipsView.tsx").then(m => ({ default: m.ReverseFlipsView }))
+);
+const WatchlistView = lazy(() =>
+  import("./views/WatchlistView.tsx").then(m => ({ default: m.WatchlistView }))
+);
 
 const HASH_TO_VIEW: Record<string, ViewId> = {
   "#trade-now": "trade",
@@ -75,7 +93,9 @@ export function App() {
     toggleGoalChecked,
     clearGoalChecked,
     setProfessionSkill,
-    updateGoldGoal
+    updateGoldGoal,
+    setPriceAlert,
+    setCooldownUsed
   } = useTraderPrefs();
 
   const market = useMarketData(prefs.honoredDiscount);
@@ -175,6 +195,28 @@ export function App() {
     [market.opportunities, ignoredSet, prefs.hideSpikes, prefs.hideAllianceVendors]
   );
 
+  const realisticCrossHouseCount = useMemo(
+    () =>
+      filterCrossHouseDeals(market.crossHouseDeals, {
+        route: "horde",
+        minProfit: "0.25",
+        minRoi: "5",
+        minDaily: "5",
+        maxStockDays: "5",
+        hideGhostListings: true,
+        ignoredIds: ignoredSet
+      }).length,
+    [market.crossHouseDeals, ignoredSet]
+  );
+
+  const triggeredAlerts = useMemo(() => {
+    if (!Object.keys(prefs.priceAlerts).length || !market.lookupItems.length) return [];
+    const byId = new Map(
+      market.lookupItems.filter(i => !i.bkey && !i.sfx).map(i => [i.id, i])
+    );
+    return evaluatePriceAlerts(prefs.priceAlerts, byId).filter(a => a.triggered);
+  }, [prefs.priceAlerts, market.lookupItems]);
+
   const freshness = useMemo(() => {
     if (market.source === "local") {
       return {
@@ -223,7 +265,7 @@ export function App() {
       id: "cross",
       label: "Cross-house",
       sub: "Horde ↔ Blackwater ↔ Ally",
-      count: market.crossHouseDeals.length,
+      count: realisticCrossHouseCount,
       icon: ArrowLeftRight
     },
     {
@@ -342,6 +384,18 @@ export function App() {
 
           {/* Right Status + Realm + Refresh */}
           <div className="order-2 xl:order-3 flex items-center gap-2 shrink-0">
+            {triggeredAlerts.length > 0 && (
+              <button
+                type="button"
+                onClick={() => selectView("watchlist")}
+                title={triggeredAlerts.map(a => a.itemName).join(", ")}
+                className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-[7px] text-[11px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/45 hover:bg-[#8fd494]/24 cursor-pointer"
+              >
+                <BellRing className="w-3.5 h-3.5 animate-pulse" />
+                <span>{triggeredAlerts.length} {triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
+              </button>
+            )}
+
             <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#131b24] border border-[#354c5a] text-[#f0d496]">
               <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" />
               <span>EU · PvP · Horde</span>
@@ -608,114 +662,129 @@ export function App() {
             />
           )}
 
-          {view === "opportunities" && (
-            <OpportunitiesView
-              items={market.opportunities}
-              firstAidBooks={market.firstAidBooks}
-              vendors={market.vendors}
-              houseFloors={market.houseFloors}
-              hideSpikes={prefs.hideSpikes}
-              hideAllianceVendors={prefs.hideAllianceVendors}
-              watchlistSet={watchlistSet}
-              ignoredSet={ignoredSet}
-              onToggleWatchlist={toggleWatchlist}
-              onToggleIgnored={toggleIgnored}
-              onOpenLookup={handleGlobalSearch}
-            />
-          )}
+          <Suspense
+            fallback={
+              <div className="fv-panel py-16 text-center text-sm text-[#909aa8]">
+                Loading desk…
+              </div>
+            }
+          >
+            {view === "opportunities" && (
+              <OpportunitiesView
+                items={market.opportunities}
+                firstAidBooks={market.firstAidBooks}
+                vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                hideSpikes={prefs.hideSpikes}
+                hideAllianceVendors={prefs.hideAllianceVendors}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                onOpenLookup={handleGlobalSearch}
+              />
+            )}
 
-          {view === "crafting" && (
-            <CraftingView
-              recipeData={market.recipeData}
-              recipeLoading={market.recipeLoading}
-              recipeError={market.recipeError}
-              onlineScan={market.onlineScan}
-              houseScans={market.houseScans}
-              localScan={market.localScan}
-              itemCatalog={market.itemCatalog}
-              vendors={market.vendors}
-              sellbacks={market.sellbacks}
-              honoredDiscount={prefs.honoredDiscount}
-              useVendorReagents={prefs.useVendorReagents}
-              hideSpikes={prefs.hideSpikes}
-              onToggleVendorReagents={toggleVendorReagents}
-              watchlistSet={watchlistSet}
-              ignoredSet={ignoredSet}
-              onToggleWatchlist={toggleWatchlist}
-              onToggleIgnored={toggleIgnored}
-              myProfessions={prefs.myProfessions}
-              onSetProfessionSkill={setProfessionSkill}
-            />
-          )}
+            {view === "crafting" && (
+              <CraftingView
+                recipeData={market.recipeData}
+                recipeLoading={market.recipeLoading}
+                recipeError={market.recipeError}
+                onlineScan={market.onlineScan}
+                houseScans={market.houseScans}
+                houseFloors={market.houseFloors}
+                localScan={market.localScan}
+                itemCatalog={market.itemCatalog}
+                vendors={market.vendors}
+                sellbacks={market.sellbacks}
+                honoredDiscount={prefs.honoredDiscount}
+                useVendorReagents={prefs.useVendorReagents}
+                hideSpikes={prefs.hideSpikes}
+                onToggleVendorReagents={toggleVendorReagents}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                myProfessions={prefs.myProfessions}
+                onSetProfessionSkill={setProfessionSkill}
+              />
+            )}
 
-          {view === "cross" && (
-            <CrossHouseView
-              deals={market.crossHouseDeals}
-              houseScans={market.houseScans}
-              loading={market.crossLoading}
-              error={market.crossError}
-              watchlistSet={watchlistSet}
-              ignoredSet={ignoredSet}
-              onToggleWatchlist={toggleWatchlist}
-              onToggleIgnored={toggleIgnored}
-            />
-          )}
+            {view === "cross" && (
+              <CrossHouseView
+                deals={market.crossHouseDeals}
+                houseScans={market.houseScans}
+                loading={market.crossLoading}
+                error={market.crossError}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+              />
+            )}
 
-          {view === "reverse" && (
-            <ReverseFlipsView
-              items={market.reverseOpportunities}
-              watchlistSet={watchlistSet}
-              ignoredSet={ignoredSet}
-              onToggleWatchlist={toggleWatchlist}
-              onToggleIgnored={toggleIgnored}
-            />
-          )}
+            {view === "reverse" && (
+              <ReverseFlipsView
+                items={market.reverseOpportunities}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+              />
+            )}
 
-          {view === "goal" && (
-            <GoldGoalView
-              opportunities={market.opportunities}
-              craftingDeals={hordeCraftingDeals}
-              crossHouseDeals={market.crossHouseDeals}
-              reverseOpportunities={market.reverseOpportunities}
-              vendors={market.vendors}
-              hideSpikes={prefs.hideSpikes}
-              hideAllianceVendors={prefs.hideAllianceVendors}
-              ignoredSet={ignoredSet}
-              onToggleIgnored={toggleIgnored}
-              goalState={prefs.goldGoal}
-              onUpdateGoal={updateGoldGoal}
-              myProfessions={prefs.myProfessions}
-              onSetProfessionSkill={setProfessionSkill}
-              goalCheckedSet={goalCheckedSet}
-              onToggleGoalChecked={toggleGoalChecked}
-              onClearGoalChecked={clearGoalChecked}
-            />
-          )}
+            {view === "goal" && (
+              <GoldGoalView
+                opportunities={market.opportunities}
+                craftingDeals={hordeCraftingDeals}
+                crossHouseDeals={market.crossHouseDeals}
+                reverseOpportunities={market.reverseOpportunities}
+                vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                hideSpikes={prefs.hideSpikes}
+                hideAllianceVendors={prefs.hideAllianceVendors}
+                ignoredSet={ignoredSet}
+                onToggleIgnored={toggleIgnored}
+                goalState={prefs.goldGoal}
+                onUpdateGoal={updateGoldGoal}
+                myProfessions={prefs.myProfessions}
+                onSetProfessionSkill={setProfessionSkill}
+                cooldownUsedAt={prefs.cooldownUsedAt}
+                nowMs={nowMs}
+                onSetCooldownUsed={setCooldownUsed}
+                goalCheckedSet={goalCheckedSet}
+                onToggleGoalChecked={toggleGoalChecked}
+                onClearGoalChecked={clearGoalChecked}
+              />
+            )}
 
-          {view === "lookup" && (
-            <ItemLookupView
-              items={market.lookupItems}
-              vendors={market.vendors}
-              honoredDiscount={prefs.honoredDiscount}
-              query={lookupQuery}
-              onQueryChange={setLookupQuery}
-              watchlistSet={watchlistSet}
-              onToggleWatchlist={toggleWatchlist}
-            />
-          )}
+            {view === "lookup" && (
+              <ItemLookupView
+                items={market.lookupItems}
+                vendors={market.vendors}
+                honoredDiscount={prefs.honoredDiscount}
+                query={lookupQuery}
+                onQueryChange={setLookupQuery}
+                watchlistSet={watchlistSet}
+                onToggleWatchlist={toggleWatchlist}
+              />
+            )}
 
-          {view === "watchlist" && (
-            <WatchlistView
-              lookupItems={market.lookupItems}
-              vendors={market.vendors}
-              honoredDiscount={prefs.honoredDiscount}
-              watchlistIds={prefs.watchlistIds}
-              ignoredIds={prefs.ignoredIds}
-              onToggleWatchlist={toggleWatchlist}
-              onToggleIgnored={toggleIgnored}
-              onClearIgnored={clearIgnored}
-            />
-          )}
+            {view === "watchlist" && (
+              <WatchlistView
+                lookupItems={market.lookupItems}
+                vendors={market.vendors}
+                honoredDiscount={prefs.honoredDiscount}
+                watchlistIds={prefs.watchlistIds}
+                ignoredIds={prefs.ignoredIds}
+                priceAlerts={prefs.priceAlerts}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                onClearIgnored={clearIgnored}
+                onSetPriceAlert={setPriceAlert}
+              />
+            )}
+          </Suspense>
         </main>
       </div>
 

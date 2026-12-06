@@ -21,6 +21,7 @@ import type {
   HouseKey,
   HouseScans
 } from "../domain/types.ts";
+import { useSessionState } from "../hooks/useSessionState.ts";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
@@ -103,17 +104,17 @@ export function CrossHouseView({
   onToggleWatchlist,
   onToggleIgnored
 }: CrossHouseViewProps) {
-  const [route, setRoute] = useState("horde");
-  const [query, setQuery] = useState("");
+  const [route, setRoute] = useSessionState("cross:route", "horde");
+  const [query, setQuery] = useSessionState("cross:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [minProfit, setMinProfit] = useState("0.25");
-  const [minRoi, setMinRoi] = useState("5");
-  const [minDaily, setMinDaily] = useState("5");
-  const [maxStockDays, setMaxStockDays] = useState("5");
-  const [hideGhostListings, setHideGhostListings] = useState(true);
-  const [verifiedOnly, setVerifiedOnly] = useState(false);
-  const [sort, setSort] = useState<SortKey>("profit");
-  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [minProfit, setMinProfit] = useSessionState("cross:minProfit", "0.25");
+  const [minRoi, setMinRoi] = useSessionState("cross:minRoi", "5");
+  const [minDaily, setMinDaily] = useSessionState("cross:minDaily", "5");
+  const [maxStockDays, setMaxStockDays] = useSessionState("cross:maxStock", "5");
+  const [hideGhostListings, setHideGhostListings] = useSessionState("cross:hideGhost", true);
+  const [verifiedOnly, setVerifiedOnly] = useSessionState("cross:verifiedOnly", false);
+  const [sort, setSort] = useSessionState<SortKey>("cross:sort", "profit");
+  const [direction, setDirection] = useSessionState<"asc" | "desc">("cross:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 

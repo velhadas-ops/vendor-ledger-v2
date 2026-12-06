@@ -32,8 +32,8 @@ interface HouseIndexSet {
   houses: Record<HouseKey, number>;
 }
 
-async function fetchJson<T>(url: string): Promise<T> {
-  const response = await fetch(url, { cache: "no-store" });
+async function fetchJson<T>(url: string, cache: RequestCache = "no-store"): Promise<T> {
+  const response = await fetch(url, { cache });
   if (!response.ok) {
     throw new Error(`HTTP ${response.status} from ${new URL(url, location.href).hostname}`);
   }
@@ -172,7 +172,7 @@ export function useMarketData(honoredDiscount: boolean) {
     const tasks: Promise<void>[] = [];
     if (!vendorsRef.current) {
       tasks.push(
-        fetchJson<VendorCatalog>("/vendor-items.json")
+        fetchJson<VendorCatalog>("/vendor-items.json", "default")
           .then(data => {
             vendorsRef.current = data;
             setVendors(data);
@@ -182,7 +182,7 @@ export function useMarketData(honoredDiscount: boolean) {
     }
     if (!sellbacksRef.current) {
       tasks.push(
-        fetchJson<SellbackCatalog>("/vendor-sell-values.json")
+        fetchJson<SellbackCatalog>("/vendor-sell-values.json", "default")
           .then(data => {
             sellbacksRef.current = data;
             setSellbacks(data);
@@ -192,7 +192,7 @@ export function useMarketData(honoredDiscount: boolean) {
     }
     if (!itemCatalogRef.current) {
       tasks.push(
-        fetchJson<ItemCatalog>("/item-catalog.json")
+        fetchJson<ItemCatalog>("/item-catalog.json", "default")
           .then(data => {
             itemCatalogRef.current = data;
             setItemCatalog(data);

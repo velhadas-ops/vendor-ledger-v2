@@ -18,18 +18,20 @@ import {
   filterCraftingDeals
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
-import { speedLabel, stockDaysText } from "../domain/money.ts";
+import { copper, speedLabel, stockDaysText } from "../domain/money.ts";
 import type {
   AuctionScan,
   CraftingDeal,
   CraftingHouseKey,
   CraftingProfession,
   CraftingRecipeFeed,
+  HouseKey,
   HouseScans,
   ItemCatalog,
   SellbackCatalog,
   VendorCatalog
 } from "../domain/types.ts";
+import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -45,6 +47,7 @@ interface CraftingViewProps {
   recipeError: string;
   onlineScan: AuctionScan | null;
   houseScans: HouseScans | null;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   localScan: AuctionScan | null;
   itemCatalog: ItemCatalog | null;
   vendors: VendorCatalog | null;
@@ -83,6 +86,7 @@ function cooldownText(hours: number): string {
 function RecipeExpandedDetail({
   deal,
   vendors,
+  houseFloors,
   isWatched,
   isIgnored,
   onToggleWatchlist,
@@ -90,6 +94,7 @@ function RecipeExpandedDetail({
 }: {
   deal: CraftingDeal;
   vendors: VendorCatalog | null;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   isWatched: boolean;
   isIgnored: boolean;
   onToggleWatchlist: (id: number) => void;
@@ -196,6 +201,22 @@ function RecipeExpandedDetail({
                           Vendor
                         </span>
                       )}
+                      {mat.priceSource === "ah" &&
+                        deal.house !== "neutral" &&
+                        mat.unitPrice !== null &&
+                        (() => {
+                          const bhFloor = houseFloors.get(mat.id)?.neutral;
+                          const unitSave = bhFloor ? mat.unitPrice - bhFloor : 0;
+                          if (!bhFloor || unitSave < 500) return null;
+                          return (
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#e0ad4a]/14 text-[#ffdf8e] border border-[#e0ad4a]/35"
+                              title={`Blackwater floor is ${copper(bhFloor)} vs Horde ${copper(mat.unitPrice)} — save ${copper(unitSave * mat.quantity * crafts)} on this batch`}
+                            >
+                              BH saves {copper(unitSave * mat.quantity * crafts)}
+                            </span>
+                          );
+                        })()}
                     </div>
                     <div className="text-[11px] text-[#667080]">
                       {mat.priceSource === "vendor"
@@ -394,6 +415,7 @@ export function CraftingView({
   recipeError,
   onlineScan,
   houseScans,
+  houseFloors,
   localScan,
   itemCatalog,
   vendors,
@@ -409,18 +431,18 @@ export function CraftingView({
   myProfessions,
   onSetProfessionSkill
 }: CraftingViewProps) {
-  const [house, setHouse] = useState<CraftingHouseKey>("horde");
-  const [profession, setProfession] = useState<CraftingProfession | "all">("all");
-  const [query, setQuery] = useState("");
+  const [house, setHouse] = useSessionState<CraftingHouseKey>("crafting:house", "horde");
+  const [profession, setProfession] = useSessionState<CraftingProfession | "all">("crafting:prof", "all");
+  const [query, setQuery] = useSessionState("crafting:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [profitableOnly, setProfitableOnly] = useState(false);
-  const [minProfit, setMinProfit] = useState("");
-  const [minDaily, setMinDaily] = useState("");
-  const [minSaleRate, setMinSaleRate] = useState(0);
-  const [maxStockDays, setMaxStockDays] = useState("");
-  const [sourceFilter, setSourceFilter] = useState<"all" | "trainer" | "item">("all");
-  const [sort, setSort] = useState<SortKey>("profit");
-  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [profitableOnly, setProfitableOnly] = useSessionState("crafting:profOnly", false);
+  const [minProfit, setMinProfit] = useSessionState("crafting:minProfit", "");
+  const [minDaily, setMinDaily] = useSessionState("crafting:minDaily", "");
+  const [minSaleRate, setMinSaleRate] = useSessionState("crafting:minSaleRate", 0);
+  const [maxStockDays, setMaxStockDays] = useSessionState("crafting:maxStock", "");
+  const [sourceFilter, setSourceFilter] = useSessionState<"all" | "trainer" | "item">("crafting:source", "all");
+  const [sort, setSort] = useSessionState<SortKey>("crafting:sort", "profit");
+  const [direction, setDirection] = useSessionState<"asc" | "desc">("crafting:dir", "desc");
   const [limit, setLimit] = useState(60);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
@@ -1147,6 +1169,7 @@ export function CraftingView({
                                 <RecipeExpandedDetail
                                   deal={deal}
                                   vendors={vendors}
+                                  houseFloors={houseFloors}
                                   isWatched={watchlistSet.has(deal.id)}
                                   isIgnored={ignoredSet.has(deal.id)}
                                   onToggleWatchlist={onToggleWatchlist}

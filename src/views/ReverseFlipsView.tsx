@@ -1,9 +1,10 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { ChevronDown, Download, ExternalLink, EyeOff, RotateCcw, Search, Star } from "lucide-react";
-import { downloadCsv } from "../domain/csv.ts";
+import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import { roiPercent } from "../domain/money.ts";
 import { filterReverseOpportunities } from "../domain/opportunities.ts";
 import type { ReverseOpportunityItem } from "../domain/types.ts";
+import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
@@ -26,14 +27,14 @@ export function ReverseFlipsView({
   onToggleWatchlist,
   onToggleIgnored
 }: ReverseFlipsViewProps) {
-  const [category, setCategory] = useState("all");
-  const [query, setQuery] = useState("");
+  const [category, setCategory] = useSessionState("reverse:category", "all");
+  const [query, setQuery] = useSessionState("reverse:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [minProfit, setMinProfit] = useState("1");
-  const [minRoi, setMinRoi] = useState("0");
-  const [maxCost, setMaxCost] = useState("");
-  const [sort, setSort] = useState<SortKey>("profit");
-  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [minProfit, setMinProfit] = useSessionState("reverse:minProfit", "1");
+  const [minRoi, setMinRoi] = useSessionState("reverse:minRoi", "0");
+  const [maxCost, setMaxCost] = useSessionState("reverse:maxCost", "");
+  const [sort, setSort] = useSessionState<SortKey>("reverse:sort", "profit");
+  const [direction, setDirection] = useSessionState<"asc" | "desc">("reverse:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 
@@ -72,7 +73,16 @@ export function ReverseFlipsView({
   };
 
   const totalPool = filtered.reduce((acc, i) => acc + i.profit, 0);
+  const totalStackPool = filtered.reduce((acc, i) => acc + i.totalProfit, 0);
   const visible = filtered.slice(0, limit);
+  const snipeShoppingList = useMemo(
+    () =>
+      buildAuctionatorSearchList(
+        "AH to Vendor Snipes",
+        filtered.slice(0, 25).map(i => i.name)
+      ),
+    [filtered]
+  );
 
   return (
     <div className="space-y-4">
@@ -89,21 +99,26 @@ export function ReverseFlipsView({
               Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game.
             </p>
           </div>
-          <button
-            type="button"
-            disabled={!filtered.length}
-            onClick={() =>
-              downloadCsv(
-                "vendor-ledger-ah-to-vendor.csv",
-                ["item_id", "item", "class", "ah_buyout_copper", "vendor_sell_copper", "profit_unit_copper", "qty", "roi_pct"],
-                filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
-              )
-            }
-            className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-          >
-            <Download className="w-3.5 h-3.5" />
-            Export CSV
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            {filtered.length > 0 && (
+              <CopyButton text={snipeShoppingList} label="Copy top 25 for Auctionator" size="sm" />
+            )}
+            <button
+              type="button"
+              disabled={!filtered.length}
+              onClick={() =>
+                downloadCsv(
+                  "vendor-ledger-ah-to-vendor.csv",
+                  ["item_id", "item", "class", "ah_buyout_copper", "vendor_sell_copper", "profit_unit_copper", "qty", "roi_pct"],
+                  filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
+                )
+              }
+              className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          </div>
         </div>
 
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
@@ -120,9 +135,11 @@ export function ReverseFlipsView({
             <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "None found"}</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">1-UNIT SUM</div>
-            <div className="mt-1"><Money value={totalPool || null} tone="gold" /></div>
-            <div className="text-[11px] text-[#667080]">Across filtered matches</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL POOL</div>
+            <div className="mt-1"><Money value={totalStackPool || null} tone="gold" /></div>
+            <div className="text-[11px] text-[#667080]">
+              1-unit sum: <Money value={totalPool || null} size="sm" tone="muted" />
+            </div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">VENDOR CUT</div>

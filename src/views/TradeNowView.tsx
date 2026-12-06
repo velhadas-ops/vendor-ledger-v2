@@ -9,6 +9,7 @@ import {
   tradePicks
 } from "../domain/opportunities.ts";
 import type { HouseKey, HouseScans, OpportunityItem, VendorCatalog } from "../domain/types.ts";
+import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -247,15 +248,15 @@ export function TradeNowView({
   onOpenCrossHouse,
   onOpenLookup
 }: TradeNowViewProps) {
-  const [query, setQuery] = useState("");
+  const [query, setQuery] = useSessionState("trade:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [category, setCategory] = useState("all");
-  const [minSales, setMinSales] = useState(String(FAST_SALE_MIN_DAILY));
-  const [minProfit, setMinProfit] = useState(String(FAST_SALE_MIN_PROFIT / 10000));
-  const [maxCost, setMaxCost] = useState("");
-  const [maxStockDays, setMaxStockDays] = useState(String(FAST_SALE_MAX_STOCK_DAYS));
-  const [sort, setSort] = useState<SortKey>("demand");
-  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [category, setCategory] = useSessionState("trade:category", "all");
+  const [minSales, setMinSales] = useSessionState("trade:minSales", String(FAST_SALE_MIN_DAILY));
+  const [minProfit, setMinProfit] = useSessionState("trade:minProfit", String(FAST_SALE_MIN_PROFIT / 10000));
+  const [maxCost, setMaxCost] = useSessionState("trade:maxCost", "");
+  const [maxStockDays, setMaxStockDays] = useSessionState("trade:maxStock", String(FAST_SALE_MAX_STOCK_DAYS));
+  const [sort, setSort] = useSessionState<SortKey>("trade:sort", "demand");
+  const [direction, setDirection] = useSessionState<"asc" | "desc">("trade:dir", "desc");
   const [limit, setLimit] = useState(30);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 

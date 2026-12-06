@@ -26,6 +26,8 @@ import {
   filterCrossHouseDeals
 } from "../src/domain/crossHouse.ts";
 import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
+import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
+import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
 import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
 import {
@@ -578,5 +580,52 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(buildAuctionatorSearchList("Vendor Ledger", ["Mooncloth", "Mooncloth"])).toBe(
       `Vendor Ledger^"Mooncloth"`
     );
+  });
+
+  it("evaluates Watchlist price alerts and Classic cooldown timers with cheapest mat house", () => {
+    const itemsById = new Map([
+      [
+        13468,
+        {
+          key: "13468::",
+          id: 13468,
+          bkey: "",
+          sfx: "",
+          name: "Black Lotus",
+          category: "trade goods",
+          icon: "",
+          quality: 2,
+          prices: {
+            horde: { floor: 1350000, market: 1450000, qty: 40, demand: 200, ts: 1000, change24: -5 },
+            neutral: { floor: 1600000, market: 1600000, qty: 10, demand: 200, ts: 1000, change24: 0 }
+          },
+          local: null
+        }
+      ]
+    ]);
+
+    const alerts = evaluatePriceAlerts(
+      {
+        13468: { itemId: 13468, house: "horde", direction: "below", targetCopper: 1400000 }
+      },
+      itemsById
+    );
+    expect(alerts).toHaveLength(1);
+    expect(alerts[0].triggered).toBe(true);
+    expect(alerts[0].deltaCopper).toBe(-50000);
+
+    const floors = new Map<number, Partial<Record<"horde" | "alliance" | "neutral", number>>>([
+      [12360, { horde: 400000 }], // Arcanite Bar
+      [12359, { horde: 1600, neutral: 2000 }], // Thorium Bar
+      [12363, { horde: 135000, neutral: 120000 }] // Arcane Crystal (1.5g cheaper on Blackwater!)
+    ]);
+    const now = 1_700_000_000_000;
+    const cds = evaluateCooldowns(floors, { arcanite: now - 10 * 3_600_000 }, now);
+    const arcanite = cds.find(c => c.def.key === "arcanite")!;
+    expect(arcanite.isReady).toBe(false);
+    expect(formatCooldownRemaining(arcanite.remainingMs)).toBe("1d 14h left");
+    expect(arcanite.bhMatSavings).toBe(15000);
+    expect(arcanite.cheaperBhMats).toEqual(["Arcane Crystal"]);
+    expect(arcanite.profitBestMats).toBe(Math.floor(400000 * 0.95) - (1600 + 120000));
   });
 });

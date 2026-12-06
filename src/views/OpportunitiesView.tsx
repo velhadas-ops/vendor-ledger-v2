@@ -3,6 +3,7 @@ import { ChevronDown, Download, RotateCcw, Search } from "lucide-react";
 import { downloadCsv } from "../domain/csv.ts";
 import { filterAndSort } from "../domain/opportunities.ts";
 import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
+import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
@@ -41,16 +42,16 @@ export function OpportunitiesView({
   onToggleIgnored,
   onOpenLookup
 }: OpportunitiesViewProps) {
-  const [category, setCategory] = useState("all");
-  const [query, setQuery] = useState("");
+  const [category, setCategory] = useSessionState("opps:category", "all");
+  const [query, setQuery] = useSessionState("opps:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [minProfit, setMinProfit] = useState("0");
-  const [minRoi, setMinRoi] = useState("0");
-  const [maxCost, setMaxCost] = useState("");
-  const [minDemand, setMinDemand] = useState("1");
-  const [maxStockDays, setMaxStockDays] = useState("");
-  const [sort, setSort] = useState<SortKey>("potential");
-  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [minProfit, setMinProfit] = useSessionState("opps:minProfit", "0");
+  const [minRoi, setMinRoi] = useSessionState("opps:minRoi", "0");
+  const [maxCost, setMaxCost] = useSessionState("opps:maxCost", "");
+  const [minDemand, setMinDemand] = useSessionState("opps:minDemand", "1");
+  const [maxStockDays, setMaxStockDays] = useSessionState("opps:maxStock", "");
+  const [sort, setSort] = useSessionState<SortKey>("opps:sort", "potential");
+  const [direction, setDirection] = useSessionState<"asc" | "desc">("opps:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
 

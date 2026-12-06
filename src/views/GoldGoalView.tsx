@@ -11,11 +11,13 @@ import type {
   CraftingDeal,
   CraftingProfession,
   CrossHouseDeal,
+  HouseKey,
   OpportunityItem,
   ReverseOpportunityItem,
   VendorCatalog
 } from "../domain/types.ts";
 import type { GoldGoalState } from "../hooks/useTraderPrefs.ts";
+import { CooldownTracker } from "../components/CooldownTracker.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
@@ -29,6 +31,7 @@ interface GoldGoalViewProps {
   crossHouseDeals: CrossHouseDeal[];
   reverseOpportunities: ReverseOpportunityItem[];
   vendors: VendorCatalog | null;
+  houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
   ignoredSet: ReadonlySet<number>;
@@ -37,6 +40,9 @@ interface GoldGoalViewProps {
   onUpdateGoal: (patch: Partial<GoldGoalState>) => void;
   myProfessions: Partial<Record<CraftingProfession, number>>;
   onSetProfessionSkill: (prof: CraftingProfession, skill: number | null) => void;
+  cooldownUsedAt: Readonly<Record<string, number>>;
+  nowMs: number;
+  onSetCooldownUsed: (key: string, usedAtMs: number | null) => void;
   goalCheckedSet: ReadonlySet<string>;
   onToggleGoalChecked: (key: string) => void;
   onClearGoalChecked: () => void;
@@ -105,6 +111,7 @@ export function GoldGoalView({
   crossHouseDeals,
   reverseOpportunities,
   vendors,
+  houseFloors,
   hideSpikes,
   hideAllianceVendors,
   ignoredSet,
@@ -113,6 +120,9 @@ export function GoldGoalView({
   onUpdateGoal,
   myProfessions,
   onSetProfessionSkill,
+  cooldownUsedAt,
+  nowMs,
+  onSetCooldownUsed,
   goalCheckedSet,
   onToggleGoalChecked,
   onClearGoalChecked
@@ -682,6 +692,15 @@ export function GoldGoalView({
           )}
         </div>
       </section>
+
+      {/* Daily Cooldown Tracker */}
+      <CooldownTracker
+        houseFloors={houseFloors}
+        myProfessions={myProfessions}
+        cooldownUsedAt={cooldownUsedAt}
+        nowMs={nowMs}
+        onSetCooldownUsed={onSetCooldownUsed}
+      />
 
       {/* Strategy Mix Cards */}
       <section className="fv-panel p-4 sm:p-5 space-y-4">
