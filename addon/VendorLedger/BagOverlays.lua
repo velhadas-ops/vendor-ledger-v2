@@ -33,19 +33,17 @@ local function getOrCreateSlotOverlay(button)
   border:SetBlendMode("ADD")
   border:Hide()
 
-  local pill = holder:CreateTexture(nil, "OVERLAY", nil, 1)
-  pill:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
-  pill:SetPoint("TOPRIGHT", holder, "TOPRIGHT", -1, -1)
-  pill:SetHeight(12)
-  pill:SetColorTexture(0.03, 0.04, 0.06, 0.78)
-  pill:Hide()
-
-  local tag = holder:CreateFontString(nil, "OVERLAY", "NumberFontNormalSmall")
-  tag:SetPoint("TOP", holder, "TOP", 0, -1)
-  tag:SetJustifyH("CENTER")
+  -- Tiny outlined corner text (no opaque bar covering the item icon!)
+  local tag = holder:CreateFontString(nil, "OVERLAY")
+  local fontPath = STANDARD_TEXT_FONT or "Fonts\\FRIZQT__.TTF"
+  tag:SetFont(fontPath, 9, "OUTLINE")
+  tag:SetShadowOffset(1, -1)
+  tag:SetShadowColor(0, 0, 0, 0.9)
+  tag:SetPoint("TOPLEFT", holder, "TOPLEFT", 2, -1)
+  tag:SetJustifyH("LEFT")
   tag:Hide()
 
-  local ov = { holder = holder, border = border, pill = pill, tag = tag }
+  local ov = { holder = holder, border = border, tag = tag }
   button._vlOverlay = ov
   overlayRegistry[button] = ov
   return ov
@@ -57,7 +55,6 @@ local function hideOverlay(button)
   local ov = button._vlOverlay
   if not ov then return end
   ov.border:Hide()
-  ov.pill:Hide()
   ov.tag:Hide()
 end
 
@@ -101,28 +98,24 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   if not ov then return end
 
   if info.verdict == "AH" then
-    ov.border:SetVertexColor(0.32, 0.90, 0.48, 0.85)
+    ov.border:SetVertexColor(0.32, 0.90, 0.48, 0.45)
     ov.border:Show()
-    ov.pill:Show()
     ov.tag:SetText("|cff7fd693" .. formatCompactProfit(info.gainVsVendor) .. "|r")
     ov.tag:Show()
   elseif info.verdict == "DE" then
-    ov.border:SetVertexColor(0.71, 0.54, 0.97, 0.88)
+    ov.border:SetVertexColor(0.71, 0.54, 0.97, 0.50)
     ov.border:Show()
-    ov.pill:Show()
     ov.tag:SetText("|cffb589f7DE|r")
     ov.tag:Show()
   elseif info.verdict == "KEEP" then
-    ov.border:SetVertexColor(0.49, 0.78, 0.89, 0.85)
+    ov.border:SetVertexColor(0.49, 0.78, 0.89, 0.45)
     ov.border:Show()
-    ov.pill:Show()
-    ov.tag:SetText("|cff7ec8e3KEEP|r")
+    ov.tag:SetText("|cff7ec8e3RT|r")
     ov.tag:Show()
   elseif info.verdict == "VENDOR" then
-    -- Subtle pill only (no bright glow) so profitable AH/DE/KEEP slots pop visually
+    -- Minimal corner tag only, no border glow so profitable AH/DE slots stand out
     ov.border:Hide()
-    ov.pill:Show()
-    ov.tag:SetText("|cfff3c95fNPC|r")
+    ov.tag:SetText("|cfff3c95f$|r")
     ov.tag:Show()
   else
     hideOverlay(button)
