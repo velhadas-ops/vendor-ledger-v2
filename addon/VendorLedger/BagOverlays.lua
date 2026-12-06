@@ -98,24 +98,40 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   if not ov then return end
 
   if info.verdict == "AH" then
-    ov.border:SetVertexColor(0.32, 0.90, 0.48, 0.45)
-    ov.border:Show()
-    ov.tag:SetText("|cff7fd693" .. formatCompactProfit(info.gainVsVendor) .. "|r")
-    ov.tag:Show()
+    local goldTier = (info.gainVsVendor and info.gainVsVendor >= 10000) or (info.ahNetTotal and info.ahNetTotal >= 10000)
+    if goldTier then
+      ov.border:SetVertexColor(1.0, 0.82, 0.0, 0.65)
+      ov.border:Show()
+      local amt = (info.gainVsVendor and info.gainVsVendor >= 10000) and info.gainVsVendor or info.ahNetTotal
+      ov.tag:SetText("|cffffd100" .. formatCompactProfit(amt) .. "|r")
+      ov.tag:Show()
+    else
+      ov.border:SetVertexColor(0.32, 0.90, 0.48, 0.38)
+      ov.border:Show()
+      ov.tag:SetText("|cff7fd693" .. formatCompactProfit(info.gainVsVendor) .. "|r")
+      ov.tag:Show()
+    end
   elseif info.verdict == "DE" then
-    ov.border:SetVertexColor(0.71, 0.54, 0.97, 0.50)
-    ov.border:Show()
-    ov.tag:SetText("|cffb589f7DE|r")
-    ov.tag:Show()
+    if info.deTotal and info.deTotal >= 10000 then
+      ov.border:SetVertexColor(1.0, 0.82, 0.0, 0.55)
+      ov.border:Show()
+      ov.tag:SetText("|cffffd100DE|r")
+      ov.tag:Show()
+    else
+      ov.border:SetVertexColor(0.71, 0.54, 0.97, 0.48)
+      ov.border:Show()
+      ov.tag:SetText("|cffb589f7DE|r")
+      ov.tag:Show()
+    end
   elseif info.verdict == "KEEP" then
-    ov.border:SetVertexColor(0.49, 0.78, 0.89, 0.45)
+    ov.border:SetVertexColor(0.49, 0.78, 0.89, 0.42)
     ov.border:Show()
     ov.tag:SetText("|cff7ec8e3RT|r")
     ov.tag:Show()
   elseif info.verdict == "VENDOR" then
-    -- Minimal corner tag only, no border glow so profitable AH/DE slots stand out
+    -- Muted silver tag (no border glow) so bright Gold is reserved strictly for 1g+ items
     ov.border:Hide()
-    ov.tag:SetText("|cfff3c95f$|r")
+    ov.tag:SetText("|cff9fa6b2$|r")
     ov.tag:Show()
   else
     hideOverlay(button)
