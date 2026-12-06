@@ -315,7 +315,7 @@ export function TradeNowView({
               Trade now
             </h1>
             <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-              High-turnover Horde vendor flips only: ≥10 TSM daily sales, ≥5s net profit after the 5% cut, and ≤3 estimated days of listed stock.
+              Active Horde-accessible vendor flips: defaults to ≥5 TSM daily sales, ≥5s net profit after the 5% cut, and ≤7d listed stock. Adjust any filter freely below.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -362,7 +362,9 @@ export function TradeNowView({
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">STOCK CEILING</div>
-            <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">≤ {maxStockDays || 3}d</div>
+            <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">
+              {maxStockDays ? `≤ ${maxStockDays}d` : "Any"}
+            </div>
             <div className="text-[11px] text-[#667080]">Listed units ÷ daily sales</div>
           </div>
         </div>
@@ -393,15 +395,22 @@ export function TradeNowView({
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setMaxStockDays(maxStockDays === "1" ? "3" : "1")}
-            className={`h-[32px] px-3 rounded-[8px] text-xs font-semibold cursor-pointer ${
-              maxStockDays === "1" ? "fv-pill-active" : "fv-pill"
-            }`}
-          >
-            Ultra-fast (≤1d stock)
-          </button>
+          {[
+            ["1", "≤1d Ultra-fast"],
+            ["3", "≤3d Fast"],
+            ["7", "≤7d Steady"]
+          ].map(([days, lbl]) => (
+            <button
+              key={days}
+              type="button"
+              onClick={() => setMaxStockDays(days)}
+              className={`h-[32px] px-3 rounded-[8px] text-xs font-semibold cursor-pointer ${
+                maxStockDays === days ? "fv-pill-active" : "fv-pill"
+              }`}
+            >
+              {lbl}
+            </button>
+          ))}
           <button
             type="button"
             onClick={() => setMaxCost(maxCost === "1" ? "" : "1")}
@@ -409,7 +418,7 @@ export function TradeNowView({
               maxCost === "1" ? "fv-pill-active" : "fv-pill"
             }`}
           >
-            Low budget (≤1g)
+            Budget ≤1g
           </button>
         </div>
       </div>
@@ -431,7 +440,7 @@ export function TradeNowView({
             <span>Min sales/d</span>
             <input
               type="number"
-              min={10}
+              min={0}
               step="1"
               value={minSales}
               onChange={e => setMinSales(e.target.value)}
@@ -442,11 +451,23 @@ export function TradeNowView({
             <span>Min profit (g)</span>
             <input
               type="number"
-              min={0.05}
+              min={0}
               step="0.05"
               value={minProfit}
               onChange={e => setMinProfit(e.target.value)}
               className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Max stock (d)</span>
+            <input
+              type="number"
+              min={0.1}
+              step="0.5"
+              value={maxStockDays}
+              onChange={e => setMaxStockDays(e.target.value)}
+              placeholder="Any"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">

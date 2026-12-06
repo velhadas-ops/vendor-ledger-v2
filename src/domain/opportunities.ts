@@ -14,9 +14,9 @@ import type {
 } from "./types.ts";
 
 export const AH_CUT = 0.05;
-export const FAST_SALE_MIN_DAILY = 10;
+export const FAST_SALE_MIN_DAILY = 5;
 export const FAST_SALE_MIN_PROFIT = 500;
-export const FAST_SALE_MAX_STOCK_DAYS = 3;
+export const FAST_SALE_MAX_STOCK_DAYS = 7;
 export const GOLD_GOAL_BATCH_LIMIT = 3;
 export const GOLD_GOAL_MAX_ITEMS = 5;
 export const GOLD_GOAL_MAX_WAVES = 10;
@@ -277,13 +277,21 @@ export interface TradeFilterState {
 export function tradePicks(items: OpportunityItem[], filters: TradeFilterState = {}): OpportunityItem[] {
   const query = String(filters.query || "").trim().toLowerCase();
   const category = filters.category || "all";
-  const minSales = Math.max(FAST_SALE_MIN_DAILY, Number(filters.minSales) || 0);
-  const minProfit = Math.max(FAST_SALE_MIN_PROFIT, (Number(filters.minProfit) || 0) * 10000);
+  const minSales =
+    filters.minSales === undefined || filters.minSales === ""
+      ? FAST_SALE_MIN_DAILY
+      : Math.max(0, Number(filters.minSales) || 0);
+  const minProfit =
+    filters.minProfit === undefined || filters.minProfit === ""
+      ? FAST_SALE_MIN_PROFIT
+      : Math.max(0, (Number(filters.minProfit) || 0) * 10000);
   const maxCost = Number(filters.maxCost) > 0 ? Number(filters.maxCost) * 10000 : Infinity;
-  const maxStockDays = Math.min(
-    FAST_SALE_MAX_STOCK_DAYS,
-    Number(filters.maxStockDays) > 0 ? Number(filters.maxStockDays) : FAST_SALE_MAX_STOCK_DAYS
-  );
+  const maxStockDays =
+    filters.maxStockDays === undefined || filters.maxStockDays === ""
+      ? FAST_SALE_MAX_STOCK_DAYS
+      : Number(filters.maxStockDays) > 0
+        ? Number(filters.maxStockDays)
+        : Infinity;
   const validSorts = ["demand", "profit", "potential", "stockDays", "roi", "cost", "floor", "name"] as const;
   const sort = (validSorts as readonly string[]).includes(filters.sort || "")
     ? (filters.sort as (typeof validSorts)[number])
