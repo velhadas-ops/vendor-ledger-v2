@@ -395,4 +395,68 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     expect(planHour2.plays.find(p => p.strategy === "sniper")?.unitCost).toBe(500_000);
     expect(planHour2.plays.find(p => p.strategy === "crafting")?.unitSell).toBe(900_000);
   });
+
+  it("strictly excludes Slow (>3d), Rare (>14d), and Unknown stock movers across all Gold Goal strategies", () => {
+    const slowVendor: OpportunityItem = { ...opp, id: 9001, name: "Slow Vendor Flip", stockDays: 5.2 };
+    const rareCraft: CraftingDeal = { ...craft, id: 9002, name: "Rare CD Craft", stockDays: 18 };
+    const slowCross: CrossHouseDeal = { ...cross, id: 9003, name: "Slow Cross-House", stockDays: 4.5 };
+    const slowSniper: SniperDeal = {
+      id: 9004,
+      name: "Slow Gear Snipe",
+      icon: "inv_sword_10",
+      quality: 3,
+      itemLevel: 50,
+      reqLevel: 45,
+      category: "weapon",
+      floor: 100_000,
+      market: 200_000,
+      median: 200_000,
+      targetResale: 200_000,
+      netResale: 190_000,
+      profit: 90_000,
+      roi: 0.9,
+      discountPct: 50,
+      change24: -20,
+      demand: 1.5,
+      saleRate: 0.35,
+      auctions: 8,
+      qty: 10, // 10 / 1.5 = 6.67d -> Slow
+      allianceFloor: 195_000,
+      tier: "hot",
+      reason: "50% below fair value"
+    };
+    const fastSniper: SniperDeal = {
+      ...slowSniper,
+      id: 9005,
+      name: "Fast Gear Snipe",
+      demand: 6,
+      qty: 4 // 4 / 6 = 0.67d -> Fast
+    };
+
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [opp, slowVendor],
+        craftingDeals: [craft, rareCraft],
+        crossHouseDeals: [cross, slowCross],
+        reverseOpportunities: [rev],
+        sniperDeals: [slowSniper, fastSniper],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 200,
+        workingCapitalGold: "",
+        strategies: { crafting: true, sniper: true, crossHouse: true, vendor: true, reverse: true },
+        professions: []
+      }
+    );
+
+    const ids = new Set(plan.plays.map(p => p.itemId));
+    expect(ids.has(9001)).toBe(false);
+    expect(ids.has(9002)).toBe(false);
+    expect(ids.has(9003)).toBe(false);
+    expect(ids.has(9004)).toBe(false);
+    expect(ids.has(9005)).toBe(true);
+    expect(plan.plays.every(p => p.stockDays !== null && p.stockDays <= 3)).toBe(true);
+  });
 });

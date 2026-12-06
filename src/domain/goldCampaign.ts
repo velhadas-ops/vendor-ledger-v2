@@ -6,7 +6,7 @@ import type {
   ReverseOpportunityItem,
   VendorCatalog
 } from "./types.ts";
-import { copper } from "./money.ts";
+import { copper, speedBand } from "./money.ts";
 import { vendorWaypoint } from "./vendorWaypoints.ts";
 import { CROSS_HOUSES } from "./crossHouse.ts";
 import { CRAFTING_PROFESSIONS } from "./crafting.ts";
@@ -189,6 +189,12 @@ function toCopper(gold: number | string): number {
   return Number.isFinite(num) && num > 0 ? Math.round(num * 10000) : 0;
 }
 
+/** Gold Goal only keeps Fast (<=1d) and Steady (<=3d) movers — never Slow, Rare, or Unknown stock. */
+function isFastOrSteady(stockDays: number | null): boolean {
+  const band = speedBand(stockDays);
+  return band === "fast" || band === "steady";
+}
+
 export function buildGoldCampaign(
   sources: BuildCampaignSources,
   config: CampaignConfig
@@ -247,8 +253,7 @@ export function buildGoldCampaign(
       item.profit === null ||
       item.profit < 500 ||
       item.demand < 5 ||
-      item.stockDays === null ||
-      item.stockDays > 7 ||
+      !isFastOrSteady(item.stockDays) ||
       item.cost <= 0
     ) {
       continue;
@@ -296,13 +301,16 @@ export function buildGoldCampaign(
     if (deal.profit === null || deal.profit <= 0 || deal.cost === null || deal.cost <= 0) continue;
 
     const isInstantVendor = deal.vendorBeatsAh && deal.profit >= 50;
-    const isCooldownGold = deal.cooldownHours !== null && deal.profit >= 5000 && (deal.demand ?? 0) >= 3;
+    const isCooldownGold =
+      deal.cooldownHours !== null &&
+      deal.profit >= 5000 &&
+      (deal.demand ?? 0) >= 3 &&
+      (deal.vendorBeatsAh || isFastOrSteady(deal.stockDays));
     const isFastCraft =
       !deal.vendorBeatsAh &&
       deal.profit >= 1000 &&
       (deal.demand ?? 0) >= 8 &&
-      deal.stockDays !== null &&
-      deal.stockDays <= 3;
+      isFastOrSteady(deal.stockDays);
 
     if (!isInstantVendor && !isCooldownGold && !isFastCraft) continue;
 
@@ -368,10 +376,12 @@ export function buildGoldCampaign(
     });
   }
 
-  // 2b. AH Sniper Flips (underpriced BoE gear & epics on Horde AH, >= 2g profit, Alliance-capped fair value)
+  // 2b. AH Sniper Flips (underpriced BoE gear & epics on Horde AH, >= 2g profit, Fast/Steady turnover only)
   for (const deal of sources.sniperDeals || []) {
     if (ignored?.has(deal.id)) continue;
     if (deal.tier !== "hot" || deal.profit < 20000 || deal.floor <= 0) continue;
+    const sniperStockDays = deal.demand > 0 ? Number((deal.qty / deal.demand).toFixed(2)) : null;
+    if (!isFastOrSteady(sniperStockDays)) continue;
     pools.sniper.push({
       key: `sniper-${deal.id}`,
       strategy: "sniper",
@@ -391,7 +401,7 @@ export function buildGoldCampaign(
       dailyProfit: deal.profit,
       roi: deal.roi,
       demand: deal.demand,
-      stockDays: deal.demand > 0 ? Number((deal.qty / deal.demand).toFixed(2)) : null,
+      stockDays: sniperStockDays,
       cooldownHours: null,
       waypointCommand: null,
       vendorLabel: null,
@@ -400,7 +410,7 @@ export function buildGoldCampaign(
     });
   }
 
-  // 3. Cross-House Arbitrage (verified real-liquidity Horde ↔ Blackwater routes only — never ghost traps)
+  // 3. Cross-House Arbitrage (verified real-liquidity Horde ↔ Blackwater routes only — Fast/Steady movers)
   for (const deal of sources.crossHouseDeals) {
     if (ignored?.has(deal.id)) continue;
     if (deal.buyHouse !== "horde" && deal.sellHouse !== "horde") continue;
@@ -410,8 +420,7 @@ export function buildGoldCampaign(
       deal.profit < 3000 || // >= 30s profit per unit on verified liquid routes
       deal.roi < 0.08 ||
       deal.demand < minDemand ||
-      deal.stockDays === null ||
-      deal.stockDays > 5
+      !isFastOrSteady(deal.stockDays)
     ) {
       continue;
     }

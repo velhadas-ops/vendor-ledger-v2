@@ -365,7 +365,7 @@ export function GoldGoalView({
                 {goalState.objective || "Gold Campaign"}
               </h1>
               <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-                Combines your best live Horde Crafting, AH Sniper flips, Cross-House spreads, Vendor Flips, and Instant Snipes into grouped daily action lists sized to your bankroll.
+                Combines your best live Horde Crafting, AH Sniper flips, Cross-House spreads, Vendor Flips, and Instant Snipes into grouped daily action lists — Fast &amp; Steady movers only (Slow &amp; Rare excluded).
               </p>
             </div>
           </div>
