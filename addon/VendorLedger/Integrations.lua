@@ -260,46 +260,100 @@ end
 -- ProfPlanner (ProfPlannerDB) Live Route & Profit Bridge
 -- =========================================================================
 
-local function findMyProfPlannerNeeds()
+local function findAllProfPlannerRoutes()
+  local routes = {}
   if type(ProfPlannerDB) ~= "table" or type(ProfPlannerDB.needs) ~= "table" then
-    return nil, nil
+    return routes
   end
   local myName = (UnitName("player") or ""):lower()
-  local myRealm = (GetRealmName and GetRealmName() or ""):gsub("%s", ""):lower()
-  local bestKey, bestTable = nil, nil
-  for key, tbl in pairs(ProfPlannerDB.needs) do
-    if type(key) == "string" and type(tbl) == "table" then
-      local n, r = key:match("^(.-)%-(.*)$")
-      if n and n:lower() == myName then
-        local cleanR = (r or ""):gsub("%s", ""):lower()
-        if cleanR == myRealm or myRealm == "" then
-          return key, tbl
+
+  for charKey, tbl in pairs(ProfPlannerDB.needs) do
+    if type(charKey) == "string" and type(tbl) == "table" then
+      local charName = charKey:match("^(.-)%-") or charKey
+      local isMe = (charName:lower() == myName)
+      for prof, plan in pairs(tbl) do
+        if type(plan) == "table" and (type(plan.items) == "table" or type(plan.ahPatterns) == "table") then
+          local hasAny = false
+          if type(plan.items) == "table" then
+            for _, e in pairs(plan.items) do
+              if type(e) == "table" and ((e.buy or 0) > 0 or (e.stepNeed or 0) > 0) and not e.craft then
+                hasAny = true
+                break
+              end
+            end
+          end
+          if not hasAny and type(plan.ahPatterns) == "table" and #plan.ahPatterns > 0 then
+            hasAny = true
+          end
+          if hasAny then
+            table.insert(routes, {
+              id = charKey .. "::" .. prof,
+              charKey = charKey,
+              charName = charName,
+              isMe = isMe,
+              prof = prof,
+              skill = tonumber(plan.skill) or 0,
+              target = tonumber(plan.target) or 0,
+              step = plan.step,
+              plan = plan
+            })
+          end
         end
-        bestKey, bestTable = key, tbl
       end
     end
   end
-  return bestKey, bestTable
+
+  -- Sort: current character's routes first, primary crafting profs before First Aid/Cooking, then alpha
+  local secondary = { ["First Aid"] = true, ["Cooking"] = true }
+  table.sort(routes, function(a, b)
+    if a.isMe ~= b.isMe then return a.isMe end
+    local as = secondary[a.prof] and 1 or 0
+    local bs = secondary[b.prof] and 1 or 0
+    if as ~= bs then return as < bs end
+    if a.charName ~= b.charName then return a.charName < b.charName end
+    return a.prof < b.prof
+  end)
+  return routes
+end
+
+local function getLiveOwnedCount(itemId)
+  if C_Item and C_Item.GetItemCount then
+    return tonumber(C_Item.GetItemCount(itemId, true)) or 0
+  elseif GetItemCount then
+    return tonumber(GetItemCount(itemId, true)) or 0
+  end
+  return 0
+end
+
+-- Expose list of available ProfPlanner routes (this char first, or all chars if on a bank alt).
+function ns:GetProfPlannerRoutes()
+  local all = findAllProfPlannerRoutes()
+  local mine = {}
+  for _, r in ipairs(all) do
+    if r.isMe then table.insert(mine, r) end
+  end
+  -- If this character has routes, show theirs first PLUS alts after; if bank alt, show all alts!
+  return all, (#mine > 0)
 end
 
 -- Quick lookup: is itemId needed by ANY active ProfPlanner route on this character?
 function ns:GetProfPlannerNeedForItem(itemId)
   if not itemId then return nil end
-  local _, myNeeds = findMyProfPlannerNeeds()
-  if not myNeeds then return nil end
+  local all = findAllProfPlannerRoutes()
   local totalNeed, totalBuy = 0, 0
   local profs = {}
-  for prof, plan in pairs(myNeeds) do
-    if type(plan) == "table" then
+  for _, rt in ipairs(all) do
+    if rt.isMe then
+      local plan = rt.plan
       local e = type(plan.items) == "table" and plan.items[itemId] or nil
       if type(e) == "table" and (e.need or 0) > 0 then
         totalNeed = totalNeed + (e.need or 0)
         totalBuy = totalBuy + (e.buy or 0)
-        table.insert(profs, prof)
+        table.insert(profs, rt.prof)
       elseif type(plan.recipes) == "table" and plan.recipes[itemId] then
         totalNeed = totalNeed + 1
         totalBuy = totalBuy + 1
-        table.insert(profs, prof .. " recipe")
+        table.insert(profs, rt.prof .. " recipe")
       end
     end
   end
@@ -309,87 +363,90 @@ function ns:GetProfPlannerNeedForItem(itemId)
   return nil
 end
 
--- Full structured summary of the current character's ProfPlanner routes + profit opportunities.
-function ns:GetProfPlannerSummary()
-  local summary = {
+-- Build shopping rows for ONE selected route (or all if selectedRouteId == nil),
+-- with scope = "step" (current recipe only) or "milestone" (full target skill).
+function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
+  scope = scope or "milestone"
+  local routes = findAllProfPlannerRoutes()
+  local detail = {
     installed = ns:HasProfPlanner(),
-    routes = {},
+    routes = routes,
+    selected = nil,
+    scope = scope,
+    hasStepItems = false,
     mats = {},
+    stepCost = 0,
+    milestoneCost = 0,
     totalCost = 0,
     vendorSavings = 0,
+    ahCount = 0,
+    vendorCount = 0,
     flipBonusCount = 0
   }
-  local _, myNeeds = findMyProfPlannerNeeds()
-  if not myNeeds then return summary end
+  if #routes == 0 then return detail end
 
-  local matIndex = {}
-  for prof, plan in pairs(myNeeds) do
-    if type(plan) == "table" and type(plan.items) == "table" then
-      local routeCost = 0
-      local itemsToBuy = 0
-      for itemId, e in pairs(plan.items) do
-        if type(e) == "table" and (e.buy or 0) > 0 and not e.craft then
-          itemsToBuy = itemsToBuy + 1
-          local ah = ns:GetAHPrice(itemId)
-          local vCost, vName, vZone, vx, vy, vMapId, vLimited = ns:GetBestVendorBuy(itemId)
-          local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
-          local unitCost = useVendor and vCost or (ah or 0)
-          local lineCost = unitCost * e.buy
-          routeCost = routeCost + lineCost
+  -- Resolve selected route (default to first route = current char's primary crafting prof)
+  for _, r in ipairs(routes) do
+    if r.id == selectedRouteId then
+      detail.selected = r
+      break
+    end
+  end
+  if not detail.selected then
+    detail.selected = routes[1]
+  end
 
-          local vendorSaving = (useVendor and ah and ah > vCost) and ((ah - vCost) * e.buy) or 0
+  local rt = detail.selected
+  local plan = rt.plan
+  local seenIds = {}
+
+  if type(plan.items) == "table" then
+    for itemId, e in pairs(plan.items) do
+      if type(e) == "table" and not e.craft then
+        local totalNeed = tonumber(e.need) or 0
+        local fullBuy = tonumber(e.buy) or 0
+        local stepNeed = tonumber(e.stepNeed) or 0
+        local liveHave = rt.isMe and getLiveOwnedCount(itemId) or math.max(0, totalNeed - fullBuy)
+
+        -- Calculate accurate live remaining to buy for both Milestone and Current Step
+        local milestoneBuy = rt.isMe and math.max(0, totalNeed - liveHave) or fullBuy
+        local stepBuy = stepNeed > 0 and math.max(0, stepNeed - liveHave) or 0
+        if stepNeed > 0 then detail.hasStepItems = true end
+
+        local ah = ns:GetAHPrice(itemId)
+        local vCost, vName, vZone, vx, vy, vMapId, vLimited = ns:GetBestVendorBuy(itemId)
+        local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
+        local unitCost = useVendor and vCost or (ah or 0)
+
+        detail.stepCost = detail.stepCost + (unitCost * stepBuy)
+        detail.milestoneCost = detail.milestoneCost + (unitCost * milestoneBuy)
+
+        local wantNeed = (scope == "step") and stepNeed or totalNeed
+        local wantBuy = (scope == "step") and stepBuy or milestoneBuy
+
+        if wantNeed > 0 and (scope ~= "step" or stepNeed > 0) then
+          local lineCost = unitCost * wantBuy
+          local vendorSaving = (useVendor and ah and ah > vCost and wantBuy > 0) and ((ah - vCost) * wantBuy) or 0
           local flipProfit = (vCost and not vLimited and ah) and (math.floor(ah * 0.95) - vCost) or nil
           if flipProfit and flipProfit < 300 then flipProfit = nil end
 
-          local existing = matIndex[itemId]
-          if existing then
-            existing.buy = existing.buy + e.buy
-            existing.need = existing.need + (e.need or e.buy)
-            existing.lineCost = existing.lineCost + lineCost
-            table.insert(existing.profs, prof)
-          else
-            local row = {
-              id = itemId,
-              name = ns:GetItemNameSafe(itemId) or ("Item #" .. tostring(itemId)),
-              buy = e.buy,
-              need = e.need or e.buy,
-              ah = ah,
-              vCost = vCost,
-              vName = vName,
-              vZone = vZone,
-              vx = vx,
-              vy = vy,
-              vMapId = vMapId,
-              useVendor = useVendor,
-              unitCost = unitCost,
-              lineCost = lineCost,
-              vendorSaving = vendorSaving,
-              flipProfit = flipProfit,
-              profs = { prof }
-            }
-            matIndex[itemId] = row
-            table.insert(summary.mats, row)
-            if flipProfit then
-              summary.flipBonusCount = summary.flipBonusCount + 1
-            end
+          seenIds[itemId] = true
+          if wantBuy > 0 then
+            if useVendor then detail.vendorCount = detail.vendorCount + 1
+            else detail.ahCount = detail.ahCount + 1 end
           end
-          summary.vendorSavings = summary.vendorSavings + vendorSaving
-        end
-      end
+          if flipProfit then detail.flipBonusCount = detail.flipBonusCount + 1 end
+          detail.vendorSavings = detail.vendorSavings + vendorSaving
 
-      -- Also include AH recipes/patterns that ProfPlanner wants to buy
-      for _, p in ipairs(type(plan.ahPatterns) == "table" and plan.ahPatterns or {}) do
-        if p.itemID and not matIndex[p.itemID] then
-          local ah = ns:GetAHPrice(p.itemID)
-          local vCost, vName, vZone, vx, vy, vMapId = ns:GetBestVendorBuy(p.itemID)
-          local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
-          local unitCost = useVendor and vCost or (ah or 0)
-          routeCost = routeCost + unitCost
-          local row = {
-            id = p.itemID,
-            name = ns:GetItemNameSafe(p.itemID) or (p.recipe and ("Recipe: " .. tostring(p.recipe)) or ("Recipe #" .. tostring(p.itemID))),
-            buy = 1,
-            need = 1,
+          table.insert(detail.mats, {
+            id = itemId,
+            name = ns:GetItemNameSafe(itemId) or ("Item #" .. tostring(itemId)),
+            have = liveHave,
+            need = wantNeed,
+            buy = wantBuy,
+            stepNeed = stepNeed,
+            stepBuy = stepBuy,
+            fullBuy = milestoneBuy,
             ah = ah,
             vCost = vCost,
             vName = vName,
@@ -399,74 +456,127 @@ function ns:GetProfPlannerSummary()
             vMapId = vMapId,
             useVendor = useVendor,
             unitCost = unitCost,
-            lineCost = unitCost,
-            vendorSaving = 0,
-            flipProfit = nil,
-            isRecipe = true,
-            profs = { prof }
-          }
-          matIndex[p.itemID] = row
-          table.insert(summary.mats, row)
+            lineCost = lineCost,
+            vendorSaving = vendorSaving,
+            flipProfit = flipProfit,
+            isStep = (stepNeed > 0)
+          })
         end
       end
-
-      summary.totalCost = summary.totalCost + routeCost
-      table.insert(summary.routes, {
-        prof = prof,
-        skill = tonumber(plan.skill) or 0,
-        target = tonumber(plan.target) or 0,
-        step = plan.step,
-        cost = routeCost,
-        itemsToBuy = itemsToBuy
-      })
     end
   end
 
-  table.sort(summary.routes, function(a, b) return a.prof < b.prof end)
-  table.sort(summary.mats, function(a, b)
-    -- Surface "Buy extra & flip!" bonus mats first, then highest spend
-    local af = a.flipProfit and 1 or 0
-    local bf = b.flipProfit and 1 or 0
-    if af ~= bf then return af > bf end
+  -- Include AH recipes/patterns for Milestone view
+  if scope ~= "step" and type(plan.ahPatterns) == "table" then
+    for _, p in ipairs(plan.ahPatterns) do
+      if p.itemID and not seenIds[p.itemID] then
+        local ah = ns:GetAHPrice(p.itemID)
+        local vCost, vName, vZone, vx, vy, vMapId = ns:GetBestVendorBuy(p.itemID)
+        local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
+        local unitCost = useVendor and vCost or (ah or 0)
+        local liveHave = rt.isMe and getLiveOwnedCount(p.itemID) or 0
+        local buyQty = liveHave > 0 and 0 or 1
+        detail.milestoneCost = detail.milestoneCost + (unitCost * buyQty)
+        if buyQty > 0 then
+          if useVendor then detail.vendorCount = detail.vendorCount + 1
+          else detail.ahCount = detail.ahCount + 1 end
+        end
+        table.insert(detail.mats, {
+          id = p.itemID,
+          name = ns:GetItemNameSafe(p.itemID) or (p.recipe and ("Recipe: " .. tostring(p.recipe)) or ("Recipe #" .. tostring(p.itemID))),
+          have = liveHave,
+          need = 1,
+          buy = buyQty,
+          stepNeed = 0,
+          stepBuy = 0,
+          fullBuy = buyQty,
+          ah = ah,
+          vCost = vCost,
+          vName = vName,
+          vZone = vZone,
+          vx = vx,
+          vy = vy,
+          vMapId = vMapId,
+          useVendor = useVendor,
+          unitCost = unitCost,
+          lineCost = unitCost * buyQty,
+          vendorSaving = 0,
+          flipProfit = nil,
+          isRecipe = true,
+          isStep = false
+        })
+      end
+    end
+  end
+
+  detail.totalCost = (scope == "step") and detail.stepCost or detail.milestoneCost
+
+  -- Sort: items you still need to BUY first, then Current Step items first, then Buy Extra Flips, then highest cost
+  table.sort(detail.mats, function(a, b)
+    local aNeed = a.buy > 0 and 1 or 0
+    local bNeed = b.buy > 0 and 1 or 0
+    if aNeed ~= bNeed then return aNeed > bNeed end
+    local aStep = a.isStep and 1 or 0
+    local bStep = b.isStep and 1 or 0
+    if aStep ~= bStep then return aStep > bStep end
+    local aFlip = a.flipProfit and 1 or 0
+    local bFlip = b.flipProfit and 1 or 0
+    if aFlip ~= bFlip then return aFlip > bFlip end
     if a.lineCost ~= b.lineCost then return a.lineCost > b.lineCost end
     return a.name < b.name
   end)
-  return summary
+
+  return detail
 end
 
-function ns:SendProfPlannerMatsToAuctionator()
-  local summary = ns:GetProfPlannerSummary()
-  if not summary.installed then
+function ns:SendProfPlannerMatsToAuctionator(selectedRouteId, scope)
+  local detail = ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
+  if not detail.installed then
     ns:Print("ProfPlanner is not loaded. Enable |cfff3c95fProfPlanner|r and open your profession window once.")
     return
   end
+  if not detail.selected then
+    ns:Print("No ProfPlanner route saved yet. Open your profession window once so ProfPlanner plans your route.")
+    return
+  end
+  local rt = detail.selected
   local entries = {}
   local skippedVendor = 0
-  for _, m in ipairs(summary.mats) do
-    if m.useVendor then
-      skippedVendor = skippedVendor + 1
-    else
-      -- Cap maxPrice slightly above last AH price (+15%) so you never accidentally buy gouged stacks
-      local cap = m.ah and math.floor(m.ah * 1.15) or nil
-      table.insert(entries, {
-        id = m.id,
-        name = m.name,
-        quantity = m.buy,
-        maxPrice = cap
-      })
+  local summaryParts = {}
+  for _, m in ipairs(detail.mats) do
+    if m.buy > 0 then
+      if m.useVendor then
+        skippedVendor = skippedVendor + 1
+      else
+        local cap = m.ah and math.floor(m.ah * 1.15) or nil
+        table.insert(entries, {
+          id = m.id,
+          name = m.name,
+          quantity = m.buy,
+          maxPrice = cap
+        })
+        if #summaryParts < 5 then
+          table.insert(summaryParts, m.name .. " x" .. m.buy)
+        end
+      end
     end
   end
   if #entries == 0 then
     if skippedVendor > 0 then
-      ns:Print(string.format("All %d needed mats are cheaper from NPC vendors! Check the |cfff3c95fProf & AH|r tab to pin them.", skippedVendor))
+      ns:Print(string.format("%s: all %d needed items are cheaper at NPC vendors — click |cfff3c95fPin NPC|r in /vl instead of buying on AH!", rt.prof, skippedVendor))
     else
-      ns:Print("No ProfPlanner AH mats needed right now. Open your profession window to refresh ProfPlanner's route.")
+      ns:Print(string.format("%s: you already have all needed mats for this %s!", rt.prof, scope == "step" and "step" or "milestone"))
     end
     return
   end
-  local ok = ns:PushAuctionatorList("VL: ProfPlanner Mats", entries)
-  if ok and skippedVendor > 0 then
-    ns:Print(string.format("|cff7fd693Saved gold:|r Left out %d vendor-cheaper item(s) — buy those from NPCs instead of AH.", skippedVendor))
+  local scopeLabel = (scope == "step") and "Step" or tostring(rt.target)
+  local listName = "VL: " .. rt.prof .. " (" .. scopeLabel .. ")"
+  local ok = ns:PushAuctionatorList(listName, entries)
+  if ok then
+    ns:Print("|cff7ec8e3Queued:|r " .. table.concat(summaryParts, ", ") .. (#entries > 5 and (", +" .. (#entries - 5) .. " more") or ""))
+    if skippedVendor > 0 then
+      ns:Print(string.format("|cff7fd693Saved gold:|r Left out %d vendor-cheaper item(s) — buy those from NPCs.", skippedVendor))
+    end
   end
 end
 
@@ -554,7 +664,7 @@ local function ensureAHQuickBar()
       ns:SendSellbacksToAuctionator()
     end)
     local b2 = makeAHBtn("|cff7ec8e3ProfPlanner Mats|r", 118, b1, 6, function()
-      ns:SendProfPlannerMatsToAuctionator()
+      ns:SendProfPlannerMatsToAuctionator(ns.selectedProfRouteId, ns.selectedProfScope)
     end)
     local b3 = makeAHBtn("Rare AH", 66, b2, 6, function()
       ns:SendRareSpawnsToAuctionator()

@@ -402,7 +402,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
   elseif cmd == "snipe" or cmd == "sellback" then
     ns:SendSellbacksToAuctionator()
   elseif cmd == "mats" then
-    ns:SendProfPlannerMatsToAuctionator()
+    ns:SendProfPlannerMatsToAuctionator(ns.selectedProfRouteId, ns.selectedProfScope)
   elseif cmd == "rare" or cmd == "sniper" then
     ns:OpenTab("rare")
   elseif cmd == "flips" or cmd == "vendor" then
