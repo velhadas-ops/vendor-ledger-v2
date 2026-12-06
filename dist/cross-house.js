@@ -6,6 +6,16 @@ export const CROSS_ROUTES = Object.freeze([
   ["alliance", "neutral"], ["neutral", "alliance"]
 ]);
 
+export function assertAlignedHouseSnapshots(scans) {
+  const timestamps = ["alliance", "horde", "neutral"].map(house => Number(scans?.[house]?.ts));
+  if (timestamps.some(timestamp => !Number.isSafeInteger(timestamp) || timestamp <= 0)) {
+    throw new Error("An auction house is missing a valid snapshot time.");
+  }
+  if (new Set(timestamps).size !== 1) {
+    throw new Error("Auction houses are from different snapshot hours. Refresh after the next market update.");
+  }
+}
+
 function plainItems(scan) {
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) throw new Error("An auction house returned an unexpected format.");
   const index = Object.fromEntries(scan.fields.map((field, position) => [field, position]));
@@ -32,6 +42,7 @@ function plainItems(scan) {
 }
 
 export function buildCrossHouseDeals(scans) {
+  assertAlignedHouseSnapshots(scans);
   const markets = Object.fromEntries(Object.keys(CROSS_HOUSES).map(house => [house, plainItems(scans?.[house])]));
   const ids = new Set(Object.values(markets).flatMap(market => [...market.keys()]));
   const deals = [];

@@ -20,6 +20,8 @@ let crossScans = null;
 let crossLoading = false;
 let crossError = "";
 let crossFetchedAt = 0;
+let lastMarketAttemptAt = 0;
+let marketLoadFailed = false;
 let pvpSet = null;
 let firstAidItems = [];
 let visibleItems = [];
@@ -34,7 +36,6 @@ let localFile = null;
 let localVersion = null;
 let localStatus = runningLocally ? "Looking for a PvP Horde Auctionator scan…" : "Click Connect Auctionator scan to check the companion on this PC.";
 let companionOnline = false;
-let localConnected = runningLocally;
 let checkingLocal = false;
 let sourceChosen = false;
 let source = "api";
@@ -66,6 +67,14 @@ function setStatus(message, kind = "") {
 function notice(message, kind = "") {
   $("notice").textContent = message;
   $("notice").className = `notice ${kind}`;
+}
+
+function localObservationDate(day) {
+  return new Date(Date.UTC(2020, 0, 1) + day * 86400000);
+}
+
+function localScanStatus(parsed, file) {
+  return `${parsed.latestCount.toLocaleString()} item prices · observations ${localObservationDate(parsed.latestDay).toLocaleDateString()} · file saved ${new Date(file.lastModified).toLocaleString()} · checking every 10 seconds`;
 }
 
 async function getJSON(url) {
@@ -106,10 +115,11 @@ function showSource() {
   $("export").disabled = false;
   displayLimit = 50;
   if (source === "local") {
-    const observed = new Date(Date.UTC(2020, 0, 1) + localParsed.latestDay * 86400000);
+    const observed = localObservationDate(localParsed.latestDay);
+    const observationDaysOld = Math.floor(Date.now() / 86400000) - Math.floor(observed.getTime() / 86400000);
     $("scan-time").textContent = `Auctionator observations: ${observed.toLocaleDateString()} · file saved ${new Date(localFile.lastModified).toLocaleString()}`;
-    setStatus("Local scan updating automatically");
-    notice("Prices come from the latest saved PvP Horde Auctionator observations. The file does not identify EU, and each price is the last observed minimum, not a live listing. Check the AH before posting.", "warning");
+    setStatus(!companionOnline ? "Saved scan · companion offline" : observationDaysOld > 0 ? "Local prices observed on an earlier day" : "Local scan updating automatically", !companionOnline || observationDaysOld > 1 ? "error" : "");
+    notice(`${companionOnline ? "" : "The local companion is disconnected; these prices cannot update until it reconnects. "}${observationDaysOld > 0 ? `The latest Auctionator price observations are from ${observed.toLocaleDateString()}, even though the file was saved later. ` : ""}Prices come from the latest saved PvP Horde Auctionator observations. The file does not identify EU, and each price is the last observed minimum, not a live listing. Check the AH before posting.`, "warning");
   } else {
     const scanDate = new Date(Number(activeScan.ts) * 1000);
     const ageMinutes = Math.round((Date.now() - scanDate.getTime()) / 60000);
@@ -129,6 +139,7 @@ function showSource() {
 async function loadMarket() {
   if (loading) return;
   loading = true;
+  lastMarketAttemptAt = Date.now();
   $("refresh").disabled = true;
   if (source === "api") { setStatus("Updating market"); notice("Loading vendor catalog and auction prices…"); }
   try {
@@ -147,9 +158,11 @@ async function loadMarket() {
     pvpSet = pvp;
     if (crossScans && crossScans.horde.ts !== scan.ts) { crossScans = null; crossDeals = []; }
     onlineScan = scan;
+    marketLoadFailed = false;
     showSource();
     if (currentView === "cross") loadCrossHouse();
   } catch (error) {
+    marketLoadFailed = true;
     if (source === "api") {
       setStatus("Feed unavailable", "error");
       notice(`Could not load online auction data: ${error.message}. The local companion can still provide Auctionator prices.`, "error");
@@ -204,11 +217,17 @@ async function pollLocal() {
     const url = new URL(runningLocally ? "./api/local-scan" : LOCAL_COMPANION_URL, location.href);
     if (localVersion) url.searchParams.set("version", localVersion);
     const response = await fetch(url, { cache: "no-store" });
-    if (response.status === 304) { companionOnline = true; return; }
+    if (response.status === 304) {
+      const wasOffline = !companionOnline;
+      companionOnline = true;
+      if (localParsed && localFile) localStatus = localScanStatus(localParsed, localFile);
+      if (wasOffline && source === "local") showSource();
+      return;
+    }
     if (!response.ok) throw new Error(`Local companion returned ${response.status}`);
     const result = await response.json();
+    const wasOffline = !companionOnline;
     companionOnline = true;
-    localConnected = true;
     if (!result.available) {
       localParsed = null;
       localFile = null;
@@ -217,8 +236,11 @@ async function pollLocal() {
       if (source === "local") showSource();
       return;
     }
-    localStatus = `${result.latestCount.toLocaleString()} item prices found · saved ${new Date(result.fileModified).toLocaleString()} · checking every 10 seconds`;
-    if (result.version === localVersion) return;
+    localStatus = localScanStatus(result, { lastModified: result.fileModified });
+    if (result.version === localVersion) {
+      if (wasOffline && source === "local") showSource();
+      return;
+    }
     localParsed = { latestDay: result.latestDay, latestCount: result.latestCount, chunks: result.chunks, prices: new Map(result.prices) };
     localFile = { lastModified: result.fileModified };
     localVersion = result.version;
@@ -233,11 +255,10 @@ async function pollLocal() {
     showSource();
   } catch (error) {
     companionOnline = false;
-    localConnected = false;
     localStatus = runningLocally ? "Local companion is unavailable. Run npm start from the project folder." : "Local companion unavailable. Run npm start on this PC and set WOW_LEDGER_ORIGIN to this site's exact https:// address.";
     if (source === "local") {
-      setStatus("Local companion unavailable", "error");
-      notice(localStatus, "error");
+      if (localParsed) showSource();
+      else { setStatus("Local companion unavailable", "error"); notice(localStatus, "error"); }
     }
   } finally {
     $("import-status").textContent = localStatus;
@@ -553,6 +574,7 @@ function renderCross() {
   } else if (crossError) {
     status.textContent = `Cross-house prices are unavailable: ${crossError}. Refresh market to retry.`;
     status.className = "notice error";
+    $("cross-scan-times").textContent = "Prices by Umbral Market · EU PvP";
   } else if (crossScans) {
     const oldest = Math.min(...Object.values(crossScans).map(scan => Number(scan.ts) || 0));
     const ageMinutes = Math.round((Date.now() - oldest * 1000) / 60000);
@@ -1133,8 +1155,13 @@ else {
   $("source-local").textContent = "Connect Auctionator scan";
   $("import-panel").querySelector("p").textContent = "Run the local companion on this PC to use your saved Auctionator prices. Set WOW_LEDGER_ORIGIN to this site's exact https:// address, run npm start, then click Connect Auctionator scan. The browser may ask for local network access. The scan stays on this PC.";
 }
-setInterval(() => { if (runningLocally || source === "local" && localConnected) pollLocal(); }, 10000);
-document.addEventListener("visibilitychange", () => { if (!document.hidden && (runningLocally || source === "local" && localConnected)) pollLocal(); });
+setInterval(() => { if (runningLocally || source === "local") pollLocal(); }, 10000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden && (runningLocally || source === "local")) pollLocal(); });
+const marketRefreshDue = () => lastMarketAttemptAt && Date.now() - lastMarketAttemptAt >= (marketLoadFailed ? 5 : 60) * 60 * 1000;
+setInterval(() => { if (!document.hidden && marketRefreshDue()) loadMarket(); }, 60000);
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden && marketRefreshDue()) loadMarket();
+});
 if (location.hash === "#trade-now") selectView("trade");
 else if (location.hash === "#reverse-flips") selectView("reverse");
 else if (location.hash === "#cross-house") selectView("cross");

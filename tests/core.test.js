@@ -130,7 +130,7 @@ test("gold goal resizes the buy list as the target changes and keeps a useful pa
   assert.deepEqual(four.rows.map(row => [row.item.id, row.quantity]), [[13948, 1], [195, 1]]);
   const ten = planGoldGoal(items, { targetGold: 10 });
   assert.equal(ten.reached, true);
-  assert.equal(ten.rows.length, 4);
+  assert.equal(ten.rows.length, 2);
   assert.notDeepEqual(ten.rows.map(row => row.item.id), four.rows.map(row => row.item.id));
   const five = planGoldGoal(items, { targetGold: 30 });
   assert.equal(five.reached, true);
@@ -143,7 +143,7 @@ test("gold goal resizes the buy list as the target changes and keeps a useful pa
   assert.equal(beyondCap.reached, true);
   assert.equal(beyondCap.waves.length, 2);
   assert.equal(beyondCap.rows.filter(row => row.wave === 1).length, 5);
-  assert.equal(beyondCap.rows.filter(row => row.wave === 2).length, 4);
+  assert.equal(beyondCap.rows.filter(row => row.wave === 2).length, 2);
   assert.ok(beyondCap.profit >= beyondCap.target);
   assert.ok(beyondCap.rows.every(row => row.quantity <= 3));
   const muchLarger = planGoldGoal(items, { targetGold: 100 });
@@ -171,9 +171,20 @@ test("gold goal can use additional verified Horde vendor routes", () => {
     { id: 6328, name: "Recipe: Longjaw Mud Snapper", demand: 21, profit: 8150, cost: 400, floor: 9000 },
     { id: 215369, name: "Pattern: Invoker's Cord", demand: 8, profit: 13371, cost: 736, floor: 14850 }
   ].map(item => ({ ...item, stockDays: 2 }));
-  const plan = planGoldGoal(items, { targetGold: 2 });
+  const plan = planGoldGoal(items, { targetGold: 3 });
   assert.equal(plan.reached, true);
   assert.deepEqual(plan.rows.map(row => [row.item.id, row.route.name]), [[6328, "Naal Mistrunner"], [215369, "Borya"]]);
+});
+
+test("gold goal counts all allowed copies before requiring additional vendor routes", () => {
+  const items = [
+    { id: 85, name: "Fast route", demand: 100, profit: 10000, cost: 1000, floor: 12000 },
+    { id: 195, name: "Slow route one", demand: 5, profit: 10000, cost: 1000, floor: 12000 },
+    { id: 210, name: "Slow route two", demand: 5, profit: 10000, cost: 1000, floor: 12000 }
+  ].map(item => ({ ...item, stockDays: 1 }));
+  const plan = planGoldGoal(items, { targetGold: 2.5 });
+  assert.equal(plan.reached, true);
+  assert.deepEqual(plan.rows.map(row => [row.item.id, row.quantity]), [[85, 3]]);
 });
 
 test("gold goal considers affordable routes before ranking candidates", () => {

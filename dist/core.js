@@ -91,8 +91,10 @@ export function buildFirstAidBooks(scan, vendors) {
     const row = rows.get(book.id);
     const get = field => row?.[indexes[field]];
     const cost = Number(vendor.price);
-    const floor = Number(get("minp")) || 0;
-    const net = floor ? Math.floor(floor * 0.95) : 0;
+    if (!Number.isSafeInteger(cost) || cost <= 0) return [];
+    const rawFloor = Number(get("minp"));
+    const floor = Number.isSafeInteger(rawFloor) && rawFloor > 0 ? rawFloor : 0;
+    const net = floor ? Math.floor(floor * 95 / 100) : 0;
     const profit = floor ? net - cost : null;
     const demand = Math.max(0, Number(get("sold_per_day")) || 0);
     return [{
@@ -263,7 +265,10 @@ function planSingleGoal(items, { targetGold, budgetGold = "", batchLimit = GOLD_
     shortfall: target, reached: false, candidateCount: candidates.length, batchLimit: limit };
   if (!target || !candidates.length) return empty;
   const bestSingleProfit = Math.max(...candidates.map(item => item.profit));
-  const minimumItems = Math.min(4, Math.max(1, Math.ceil(target / bestSingleProfit)));
+  // One route can contribute up to `limit` copies in a restrained wave.
+  // Dividing by per-copy profit forced extra routes for goals a single
+  // three-copy purchase could already cover.
+  const minimumItems = Math.min(4, Math.max(1, Math.ceil(target / (bestSingleProfit * limit))));
 
   // Compare whole shopping lists. A greedy extra-copy pass kept choosing the
   // same high-demand items even when a smaller goal needed a different mix.

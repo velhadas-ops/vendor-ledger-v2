@@ -1,9 +1,20 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildCrossHouseDeals, filterCrossHouseDeals } from "../dist/cross-house.js";
+import { assertAlignedHouseSnapshots, buildCrossHouseDeals, filterCrossHouseDeals } from "../dist/cross-house.js";
 
 const fields = ["id", "bkey", "sfx", "name", "cls", "minp", "qty", "sold_per_day", "icon", "q"];
-const scan = rows => ({ fields, rows });
+const scan = rows => ({ ts: 100, fields, rows });
+
+test("rejects mixed snapshot hours before calculating cross-house profit", () => {
+  const scans = { alliance: scan([]), horde: scan([]), neutral: scan([]) };
+  scans.neutral.ts = 101;
+  assert.throws(() => assertAlignedHouseSnapshots(scans), /different snapshot hours/);
+  assert.throws(() => buildCrossHouseDeals(scans), /different snapshot hours/);
+  scans.neutral.ts = 100;
+  assert.doesNotThrow(() => assertAlignedHouseSnapshots(scans));
+  scans.horde.ts = undefined;
+  assert.throws(() => assertAlignedHouseSnapshots(scans), /valid snapshot time/);
+});
 
 test("compares the same plain item across three houses and applies the destination cut", () => {
   const deals = buildCrossHouseDeals({
@@ -54,7 +65,7 @@ test("excludes variants and gear, then filters fast profitable routes", () => {
   assert.deepEqual(filterCrossHouseDeals(deals, { route: "alliance-neutral", minProfit: 0.5,
     minRoi: 5, minDaily: 10, maxStockDays: 3 }).map(item => item.id), [1]);
   assert.deepEqual(filterCrossHouseDeals(deals, { query: "slow", sort: "stockDays" }).map(item => item.id), [4]);
-  assert.throws(() => buildCrossHouseDeals({ alliance: scan([]), horde: scan([]) }), /unexpected format/);
+  assert.throws(() => buildCrossHouseDeals({ alliance: scan([]), horde: scan([]) }), /valid snapshot time/);
 });
 
 test("clickable house-price and profit sorting reverses order and keeps missing prices last", () => {
