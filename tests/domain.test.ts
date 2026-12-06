@@ -29,6 +29,7 @@ import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
 import { buildForeverFallbackTooltip } from "../src/domain/itemTooltip.ts";
 import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
+import { buildRareVendorSpawns, filterRareVendorSpawns } from "../src/domain/rareVendors.ts";
 import { buildSniperDeals, filterSniperDeals } from "../src/domain/sniper.ts";
 import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
@@ -689,5 +690,26 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
 
     const affordable = filterSniperDeals(deals, { hotOnly: true, minProfitGold: 2, maxBuyoutGold: 10 });
     expect(affordable.map(d => d.id)).toEqual([9381]);
+  });
+
+  it("prices curated Rare Vendor Spawns against live Horde AH with Honored discount, /way pins, and hub filtering", () => {
+    const scan = makeScan([
+      [16224, "", "", "Formula: Enchant Cloak - Superior Defense", 1, "inv_misc_note_01", 9, 200000, 200000, 200000, 10, 8, 0, 3.5, 0.45],
+      [215369, "", "", "Pattern: Invoker's Cord", 2, "inv_scroll_06", 9, 42000, 42000, 42000, 10, 6, 0, 6.9, 0.52]
+    ]);
+
+    const rows = buildRareVendorSpawns(scan, { honoredDiscount: true });
+    const supDef = rows.find(r => r.id === 16224)!;
+    const invoker = rows.find(r => r.id === 215369)!;
+
+    expect(supDef.vendorCost).toBe(18_000); // 2g - 10% Honored = 1g 80s
+    expect(supDef.profit).toBe(Math.floor(200_000 * 0.95) - 18_000);
+    expect(supDef.waypoint).toBe("/way Moonglade 48.2 40.1 Lorelae Wintersong");
+
+    expect(invoker.hub).toBe("Orgrimmar");
+    expect(invoker.waypoint).toBe("/way Orgrimmar 63.1 51.4 Borya");
+
+    const orgOnly = filterRareVendorSpawns(rows, { hub: "Orgrimmar", minProfitGold: 1, includeUnlisted: false });
+    expect(orgOnly.map(r => r.id)).toEqual([215369]);
   });
 });

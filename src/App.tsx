@@ -22,6 +22,7 @@ import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
+import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { buildSniperDeals, filterSniperDeals } from "./domain/sniper.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
@@ -237,6 +238,14 @@ export function App() {
     [market.activeScan, market.onlineScan, market.houseScans]
   );
 
+  const rareVendorSpawns = useMemo(
+    () =>
+      buildRareVendorSpawns(market.activeScan ?? market.onlineScan, {
+        honoredDiscount: prefs.honoredDiscount
+      }),
+    [market.activeScan, market.onlineScan, prefs.honoredDiscount]
+  );
+
   const hotSniperCount = useMemo(
     () =>
       filterSniperDeals(sniperDeals, {
@@ -280,7 +289,7 @@ export function App() {
     {
       id: "sniper",
       label: "AH Sniper",
-      sub: "Underpriced BoE weapons & epics",
+      sub: "BoE snipes & rare vendor spawns",
       count: hotSniperCount,
       icon: Crosshair,
       highlight: true
@@ -741,6 +750,7 @@ export function App() {
             {view === "sniper" && (
               <SniperView
                 deals={sniperDeals}
+                rareVendorSpawns={rareVendorSpawns}
                 loading={market.loading}
                 watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
