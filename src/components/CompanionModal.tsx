@@ -20,7 +20,8 @@ export function CompanionModal({
 }: CompanionModalProps) {
   if (!open) return null;
   const origin = typeof window !== "undefined" ? location.origin : "https://vendor-ledger-v2.vercel.app";
-  const psCmd = runningLocally
+  const isDefaultAllowed = runningLocally || origin === "https://vendor-ledger-v2.vercel.app";
+  const psCmd = isDefaultAllowed
     ? "npm run companion"
     : `$env:WOW_LEDGER_ORIGIN = "${origin}"; npm run companion`;
 

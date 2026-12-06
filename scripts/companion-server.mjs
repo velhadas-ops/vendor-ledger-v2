@@ -18,8 +18,12 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
+const DEFAULT_ALLOWED_ORIGINS = ["https://vendor-ledger-v2.vercel.app"];
+
 function parseAllowedOrigins(env = process.env) {
-  const raw = [env.WOW_LEDGER_ORIGIN, env.WOW_LEDGER_ORIGINS].filter(Boolean).join(",");
+  const raw = [...DEFAULT_ALLOWED_ORIGINS, env.WOW_LEDGER_ORIGIN, env.WOW_LEDGER_ORIGINS]
+    .filter(Boolean)
+    .join(",");
   return new Set(
     raw
       .split(",")
@@ -66,6 +70,7 @@ export function createCompanionServer(scanCache = new LocalScanCache(), allowedO
     if (trustedHostedPage || isLocalOrigin) {
       response.setHeader("Access-Control-Allow-Origin", origin);
       response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
+      response.setHeader("Access-Control-Allow-Private-Network", "true");
       response.setHeader("Vary", "Origin");
     }
 

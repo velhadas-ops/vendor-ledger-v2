@@ -139,8 +139,7 @@ describe("Companion server HTTP, ETag, CORS, and path-traversal security", () =>
         };
       }
     };
-    const allowed = new Set(["https://vendor-ledger-v2.vercel.app"]);
-    const server = createCompanionServer(fakeCache, allowed);
+    const server = createCompanionServer(fakeCache);
     await new Promise<void>(resolve => server.listen(0, "127.0.0.1", resolve));
     const addr = server.address() as { port: number };
     const base = `http://127.0.0.1:${addr.port}`;
@@ -162,12 +161,24 @@ describe("Companion server HTTP, ETag, CORS, and path-traversal security", () =>
       });
       expect(scan304.status).toBe(304);
 
-      // 3. Trusted Vercel origin allowed, untrusted origin rejected with 403
+      // 3. Trusted Vercel origin allowed by default with Private Network Access header, untrusted origin rejected with 403
+      const preflight = await fetch(`${base}/api/local-scan`, {
+        method: "OPTIONS",
+        headers: {
+          Origin: "https://vendor-ledger-v2.vercel.app",
+          "Access-Control-Request-Private-Network": "true"
+        }
+      });
+      expect(preflight.status).toBe(204);
+      expect(preflight.headers.get("access-control-allow-origin")).toBe("https://vendor-ledger-v2.vercel.app");
+      expect(preflight.headers.get("access-control-allow-private-network")).toBe("true");
+
       const okCors = await fetch(`${base}/api/health`, {
         headers: { Origin: "https://vendor-ledger-v2.vercel.app" }
       });
       expect(okCors.status).toBe(200);
       expect(okCors.headers.get("access-control-allow-origin")).toBe("https://vendor-ledger-v2.vercel.app");
+      expect(okCors.headers.get("access-control-allow-private-network")).toBe("true");
 
       const badCors = await fetch(`${base}/api/health`, {
         headers: { Origin: "https://evil.example.com" }

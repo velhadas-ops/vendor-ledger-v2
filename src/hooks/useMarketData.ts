@@ -411,10 +411,11 @@ export function useMarketData(honoredDiscount: boolean) {
   }, [houseScans, crossError]);
 
   const lookupItems = useMemo(() => {
-    const alliance = houseScans?.horde === onlineScan ? houseScans.alliance : null;
-    const neutral = houseScans?.horde === onlineScan ? houseScans.neutral : null;
-    return buildItemLookup({ horde: onlineScan, alliance, neutral }, localParsed, itemCatalog);
-  }, [onlineScan, houseScans, localParsed, itemCatalog]);
+    const horde = activeScan ?? onlineScan;
+    const alliance = houseScans?.alliance ?? null;
+    const neutral = houseScans?.neutral ?? null;
+    return buildItemLookup({ horde, alliance, neutral }, localParsed, itemCatalog);
+  }, [activeScan, onlineScan, houseScans, localParsed, itemCatalog]);
 
   const houseFloors = useMemo(() => {
     const latestHorde = activeScan ?? onlineScan;

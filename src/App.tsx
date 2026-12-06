@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   ArrowLeftRight,
   BadgePercent,
+  Bell,
   BellRing,
   Crosshair,
   Flame,
@@ -217,13 +218,19 @@ export function App() {
     [market.crossHouseDeals, ignoredSet]
   );
 
-  const triggeredAlerts = useMemo(() => {
+  const evaluatedAlerts = useMemo(() => {
     if (!Object.keys(prefs.priceAlerts).length || !market.lookupItems.length) return [];
     const byId = new Map(
       market.lookupItems.filter(i => !i.bkey && !i.sfx).map(i => [i.id, i])
     );
-    return evaluatePriceAlerts(prefs.priceAlerts, byId).filter(a => a.triggered);
+    return evaluatePriceAlerts(prefs.priceAlerts, byId);
   }, [prefs.priceAlerts, market.lookupItems]);
+
+  const triggeredAlerts = useMemo(
+    () => evaluatedAlerts.filter(a => a.triggered),
+    [evaluatedAlerts]
+  );
+  const armedAlertCount = Object.keys(prefs.priceAlerts).length;
 
   const sniperDeals = useMemo(
     () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans),
@@ -423,18 +430,45 @@ export function App() {
 
           {/* Right Status + Realm + Refresh */}
           <div className="order-2 xl:order-3 flex items-center gap-2 shrink-0">
-            {triggeredAlerts.length > 0 && (
-              <button
-                type="button"
-                onClick={() => selectView("watchlist")}
-                title={triggeredAlerts.map(a => a.itemName).join(", ")}
-                className="inline-flex items-center gap-1.5 px-2 h-8 rounded-[7px] text-[11px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/45 hover:bg-[#8fd494]/24 cursor-pointer"
-              >
+            <button
+              type="button"
+              onClick={() => selectView("watchlist")}
+              title={
+                triggeredAlerts.length > 0
+                  ? `Triggered alerts: ${triggeredAlerts.map(a => a.itemName).join(", ")}`
+                  : armedAlertCount > 0
+                    ? `${armedAlertCount} price ${armedAlertCount === 1 ? "alert" : "alerts"} armed · checked every 5m — click to manage`
+                    : "Price alerts (0 set) — click to add target-price alerts in Watchlist"
+              }
+              aria-label={
+                triggeredAlerts.length > 0
+                  ? `${triggeredAlerts.length} price alerts triggered`
+                  : armedAlertCount > 0
+                    ? `${armedAlertCount} price alerts armed`
+                    : "Open Watchlist price alerts"
+              }
+              className={`inline-flex items-center gap-1.5 px-2 h-8 rounded-[7px] text-[11px] font-bold border cursor-pointer transition-colors ${
+                triggeredAlerts.length > 0
+                  ? "bg-[#8fd494]/16 text-[#9ee0ad] border-[#8fd494]/45 hover:bg-[#8fd494]/24"
+                  : armedAlertCount > 0
+                    ? "bg-[#f3c95f]/10 text-[#ffdf8e] border-[#f3c95f]/30 hover:bg-[#f3c95f]/18"
+                    : "bg-[#0e151d] text-[#909aa8] border-[#2c3d4a] hover:text-[#f1efe9] hover:border-[#4b6478]"
+              }`}
+            >
+              {triggeredAlerts.length > 0 ? (
                 <BellRing className="w-3.5 h-3.5 animate-pulse" />
-                <span>{triggeredAlerts.length}</span>
-                <span className="hidden 2xl:inline">{triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
-              </button>
-            )}
+              ) : (
+                <Bell className="w-3.5 h-3.5" />
+              )}
+              {triggeredAlerts.length > 0 ? (
+                <>
+                  <span>{triggeredAlerts.length}</span>
+                  <span className="hidden 2xl:inline">{triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
+                </>
+              ) : armedAlertCount > 0 ? (
+                <span>{armedAlertCount}</span>
+              ) : null}
+            </button>
 
             <span className="hidden 2xl:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#131b24] border border-[#354c5a] text-[#f0d496]">
               <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" />
