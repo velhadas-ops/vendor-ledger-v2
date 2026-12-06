@@ -372,3 +372,12 @@ a:focus-visible {
   outline: 2px solid rgba(243, 201, 95, 0.7);
   outline-offset: 2px;
 }
+
+.no-scrollbar {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}

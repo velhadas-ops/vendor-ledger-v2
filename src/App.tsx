@@ -433,6 +433,14 @@ export function App() {
         </div>
       </header>
 
+      {/* Full-bleed Sleek Transmute Market Tape (Horde vs Blackwater) */}
+      <TransmuteTickerBar
+        houseScans={market.houseScans}
+        loading={market.crossLoading}
+        onOpenLookup={handleGlobalSearch}
+        onOpenCrossHouse={() => selectView("cross")}
+      />
+
       {/* Umbral-style Sticky Market Utility Bar */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-4">
         <div className="fv-bar px-3.5 py-2.5 flex flex-wrap items-center gap-3">
@@ -529,14 +537,6 @@ export function App() {
           </div>
         </div>
       </div>
-
-      {/* Always-visible Global Transmute Ticker Bar (Horde vs Blackwater) */}
-      <TransmuteTickerBar
-        houseScans={market.houseScans}
-        loading={market.crossLoading}
-        onOpenLookup={handleGlobalSearch}
-        onOpenCrossHouse={() => selectView("cross")}
-      />
 
       {/* Main 2-Column Workspace */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">

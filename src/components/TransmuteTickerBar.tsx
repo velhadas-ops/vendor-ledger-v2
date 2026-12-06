@@ -1,13 +1,11 @@
-import { useMemo } from "react";
-import { ArrowRight, ChevronDown, ChevronUp, Radio } from "lucide-react";
+import { useMemo, useRef } from "react";
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from "lucide-react";
 import {
   buildTransmuteRadar,
   type TransmuteRadarRow
 } from "../domain/transmuteRadar.ts";
 import type { HouseScans } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { ItemIcon } from "./ItemIcon.tsx";
-import { PROFESSION_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface TransmuteTickerBarProps {
   houseScans: HouseScans | null;
@@ -15,6 +13,8 @@ interface TransmuteTickerBarProps {
   onOpenLookup: (query: string) => void;
   onOpenCrossHouse: () => void;
 }
+
+const MIN_TICKER_ARB_COPPER = 200; // Ignore sub-2s copper noise
 
 const SHORT_NAMES: Readonly<Record<number, string>> = Object.freeze({
   14342: "Mooncloth",
@@ -48,8 +48,11 @@ function compactPrice(value: number | null): string {
   return `${c}c`;
 }
 
-function isLiveArb(row: TransmuteRadarRow): boolean {
-  return row.signal === "arb-bh-to-horde" || row.signal === "arb-horde-to-bh";
+function isMeaningfulArb(row: TransmuteRadarRow): boolean {
+  return (
+    (row.signal === "arb-bh-to-horde" || row.signal === "arb-horde-to-bh") &&
+    (row.bestProfit ?? 0) >= MIN_TICKER_ARB_COPPER
+  );
 }
 
 export function TransmuteTickerBar({
@@ -59,48 +62,50 @@ export function TransmuteTickerBar({
   onOpenCrossHouse
 }: TransmuteTickerBarProps) {
   const [collapsed, setCollapsed] = useSessionState("ticker:collapsed", false);
+  const scrollerRef = useRef<HTMLDivElement>(null);
 
-  // Focus the always-on-top bar on transmutes & transmute essences/mats
   const rows = useMemo(() => {
     const all = buildTransmuteRadar(houseScans).filter(
       r => r.group === "transmute" || r.group === "essence"
     );
-    // Keep actionable verified arbs first, then highest-velocity core transmutes (excluding ghost-only traps from top slots)
-    const arbs = all.filter(isLiveArb);
-    const nonTraps = all.filter(r => !isLiveArb(r) && r.signal !== "ghost-trap");
+    const arbs = all.filter(isMeaningfulArb);
+    const nonTraps = all.filter(r => !isMeaningfulArb(r) && r.signal !== "ghost-trap");
     const traps = all.filter(r => r.signal === "ghost-trap");
     return [...arbs, ...nonTraps, ...traps];
   }, [houseScans]);
 
-  const liveArbCount = useMemo(() => rows.filter(isLiveArb).length, [rows]);
+  const liveArbCount = useMemo(() => rows.filter(isMeaningfulArb).length, [rows]);
+
+  const nudge = (delta: number) => {
+    scrollerRef.current?.scrollBy({ left: delta, behavior: "smooth" });
+  };
 
   if (collapsed) {
     return (
-      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-2">
-        <div className="fv-bar px-3 py-1.5 flex items-center justify-between gap-3 text-xs">
+      <div className="bg-[#090d14]/95 border-b border-[rgba(168,186,206,0.1)]">
+        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 h-7 flex items-center justify-between text-[11px]">
           <button
             type="button"
             onClick={() => setCollapsed(false)}
-            className="inline-flex items-center gap-2 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
+            className="inline-flex items-center gap-2 text-[#8c95a4] hover:text-[#f1efe9] cursor-pointer"
           >
-            <WowIcon icon={PROFESSION_ICONS.alchemy} size={18} ring="gold" />
-            <span className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#c9a36b]">
-              Transmute Ticker · Horde vs BH
+            <span className="font-bold uppercase tracking-[0.14em] text-[#c9a36b] text-[10px]">
+              Transmute Tape · H vs BH
             </span>
             {liveArbCount > 0 && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-bold bg-[#8fd494]/15 text-[#9ee0ad] border border-[#8fd494]/35">
-                <span className="w-1.5 h-1.5 rounded-full bg-[#8fd494] animate-pulse" />
-                {liveArbCount} live {liveArbCount === 1 ? "arb" : "arbs"}
+              <span className="inline-flex items-center gap-1 text-[#7fd693] font-semibold">
+                <span className="w-1.5 h-1.5 rounded-full bg-[#7fd693]" />
+                {liveArbCount} live
               </span>
             )}
           </button>
           <button
             type="button"
             onClick={() => setCollapsed(false)}
-            className="text-[11px] font-semibold text-[#909aa8] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
+            className="text-[#8c95a4] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
           >
-            <span>Show bar</span>
-            <ChevronDown className="w-3.5 h-3.5" />
+            <span>Show</span>
+            <ChevronDown className="w-3 h-3" />
           </button>
         </div>
       </div>
@@ -108,128 +113,172 @@ export function TransmuteTickerBar({
   }
 
   return (
-    <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-2.5">
-      <section
-        aria-label="Live transmute Horde vs Blackwater price bar"
-        className="fv-bar px-3 py-2 flex items-center gap-2.5"
-      >
-        {/* Left Title Badge */}
+    <section
+      aria-label="Live transmute Horde vs Blackwater market tape"
+      className="bg-[#090d14]/95 border-b border-[rgba(168,186,206,0.12)]"
+    >
+      <div className="max-w-[1680px] mx-auto px-3 sm:px-5 h-[46px] flex items-center">
+        {/* Left Market Tape Label */}
         <button
           type="button"
           onClick={onOpenCrossHouse}
-          title="Open full Cross-House Arbitrage desk"
-          className="shrink-0 pr-2.5 border-r border-[rgba(168,186,206,0.14)] flex items-center gap-2 text-left cursor-pointer group"
+          title="Open Cross-House Arbitrage desk"
+          className="shrink-0 pr-3.5 h-full flex items-center gap-2 border-r border-[rgba(168,186,206,0.11)] cursor-pointer group"
         >
-          <WowIcon icon={PROFESSION_ICONS.alchemy} size={24} ring="gold" className="rounded-[6px]!" />
-          <div className="leading-tight">
-            <div className="text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#c9a36b] group-hover:text-[#ffdf8e] inline-flex items-center gap-1">
-              <span>Transmutes</span>
-              <ArrowRight className="w-2.5 h-2.5 opacity-70" />
+          <span
+            className={`w-1.5 h-1.5 rounded-full shrink-0 ${
+              liveArbCount > 0
+                ? "bg-[#7fd693] shadow-[0_0_8px_#7fd693]"
+                : "bg-[#636c7b]"
+            }`}
+          />
+          <div className="text-left leading-none">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#d2ad68] group-hover:text-[#ffe294]">
+              Transmutes
             </div>
-            <div className="flex items-center gap-1.5 mt-0.5">
-              {liveArbCount > 0 ? (
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-bold text-[#9ee0ad]">
-                  <span className="w-1.5 h-1.5 rounded-full bg-[#8fd494] animate-pulse" />
-                  {liveArbCount} {liveArbCount === 1 ? "arb" : "arbs"}
-                </span>
-              ) : (
-                <span className="inline-flex items-center gap-1 text-[10.5px] font-medium text-[#909aa8]">
-                  <Radio className="w-2.5 h-2.5" />
-                  {loading ? "Syncing…" : "H vs BH"}
-                </span>
-              )}
+            <div className="text-[10px] text-[#8c95a4] mt-1 font-medium tabular">
+              {liveArbCount > 0
+                ? `${liveArbCount} live ${liveArbCount === 1 ? "arb" : "arbs"}`
+                : loading
+                  ? "Syncing…"
+                  : "H vs BH"}
             </div>
           </div>
         </button>
 
-        {/* Scrollable Horizontal Live Price Strip */}
-        <div className="flex-1 min-w-0 overflow-x-auto">
-          {!rows.length ? (
-            <div className="py-1.5 text-xs text-[#909aa8]">
-              {loading
-                ? "Loading live Horde & Blackwater transmute prices…"
-                : "Waiting for aligned Horde & Blackwater snapshots…"}
-            </div>
-          ) : (
-            <div className="flex items-center gap-1.5 w-max">
-              {rows.map(row => {
-                const arb = isLiveArb(row);
-                const isBhToH = row.signal === "arb-bh-to-horde";
-                const isHToBh = row.signal === "arb-horde-to-bh";
-                const isTrap = row.signal === "ghost-trap";
+        {/* Sleek Scrollable Hairline Tape with Soft Edge Fade */}
+        <div className="relative flex-1 min-w-0 h-full overflow-hidden">
+          <div
+            ref={scrollerRef}
+            className="no-scrollbar h-full overflow-x-auto flex items-stretch divide-x divide-[rgba(168,186,206,0.09)] pr-10"
+          >
+            {!rows.length ? (
+              <div className="px-4 flex items-center text-xs text-[#636c7b]">
+                {loading
+                  ? "Syncing Horde & Blackwater prices…"
+                  : "Waiting for aligned Horde & Blackwater snapshots…"}
+              </div>
+            ) : (
+              rows.map(row => {
+                const arb = isMeaningfulArb(row);
+                const isBhToH = arb && row.signal === "arb-bh-to-horde";
+                const isHToBh = arb && row.signal === "arb-horde-to-bh";
                 const label = SHORT_NAMES[row.id] || row.name;
+                const iconUrl = row.icon
+                  ? `https://wow.zamimg.com/images/wow/icons/small/${row.icon.toLowerCase()}.jpg`
+                  : "";
+
                 return (
                   <button
                     key={row.id}
                     type="button"
                     onClick={() => onOpenLookup(row.name)}
-                    title={`${row.name} (${row.tag}) — Horde: ${compactPrice(row.hordeFloor)} · Blackwater: ${compactPrice(row.bhFloor)} · Alliance: ${compactPrice(row.allianceFloor)} · ${row.signalNote}`}
-                    className={`px-2.5 py-1.5 rounded-[8px] border text-left transition-colors cursor-pointer shrink-0 flex items-center gap-2 ${
+                    title={`${row.name} (${row.tag})\nHorde: ${compactPrice(row.hordeFloor)} · Blackwater: ${compactPrice(row.bhFloor)} · Alliance: ${compactPrice(row.allianceFloor)}\n${row.signalNote}`}
+                    className={`group shrink-0 px-3.5 h-full flex items-center gap-2.5 text-left transition-colors cursor-pointer hover:bg-white/[0.035] ${
                       isBhToH
-                        ? "bg-[#8fd494]/[0.09] border-[#8fd494]/40 hover:bg-[#8fd494]/[0.15]"
+                        ? "shadow-[inset_0_-2px_0_rgba(127,214,147,0.65)]"
                         : isHToBh
-                          ? "bg-[#f3c95f]/[0.09] border-[#f3c95f]/40 hover:bg-[#f3c95f]/[0.15]"
-                          : "bg-[#0d1118]/90 border-[rgba(168,186,206,0.12)] hover:border-[rgba(243,201,95,0.35)]"
+                          ? "shadow-[inset_0_-2px_0_rgba(243,201,95,0.65)]"
+                          : ""
                     }`}
                   >
-                    <ItemIcon icon={row.icon} quality={row.quality} size="sm" />
-                    <div className="leading-tight">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-[11.5px] font-semibold text-[#f1efe9] whitespace-nowrap">
+                    {iconUrl ? (
+                      <img
+                        src={iconUrl}
+                        alt=""
+                        loading="lazy"
+                        className="w-[20px] h-[20px] rounded-[4px] border border-[rgba(168,186,206,0.22)] shrink-0 object-cover"
+                      />
+                    ) : (
+                      <span className="w-[20px] h-[20px] rounded-[4px] bg-[#171c24] border border-[rgba(168,186,206,0.2)] shrink-0" />
+                    )}
+
+                    <div className="leading-none">
+                      <div className="flex items-baseline gap-2 whitespace-nowrap">
+                        <span className="text-[12px] font-semibold text-[#eceae4] group-hover:text-white">
                           {label}
                         </span>
-                        {arb && row.bestProfit !== null && (
-                          <span
-                            className={`px-1 py-[1px] rounded text-[9.5px] font-bold tabular leading-none ${
-                              isBhToH
-                                ? "bg-[#8fd494]/20 text-[#9ee0ad]"
-                                : "bg-[#f3c95f]/20 text-[#ffdf8e]"
-                            }`}
-                          >
-                            {isBhToH ? "BH→H" : "H→BH"} +{compactPrice(row.bestProfit)}
+                        {isBhToH && row.bestProfit !== null && (
+                          <span className="text-[11px] font-mono-num font-semibold text-[#7fd693]">
+                            +{compactPrice(row.bestProfit)}
+                          </span>
+                        )}
+                        {isHToBh && row.bestProfit !== null && (
+                          <span className="text-[11px] font-mono-num font-semibold text-[#f3c95f]">
+                            +{compactPrice(row.bestProfit)}
                           </span>
                         )}
                         {!arb && row.cheaperBuyHouse === "neutral" && row.buySavings >= 500 && (
-                          <span className="px-1 py-[1px] rounded text-[9.5px] font-semibold tabular leading-none bg-[#569bf0]/15 text-[#8cc0fb]">
+                          <span className="text-[10.5px] font-mono-num font-medium text-[#7ab6f7]">
                             BH −{compactPrice(row.buySavings)}
                           </span>
                         )}
-                        {isTrap && (
-                          <span className="px-1 py-[1px] rounded text-[9.5px] font-semibold leading-none bg-[#f07a62]/15 text-[#f59582]">
-                            BH trap
-                          </span>
-                        )}
                       </div>
-                      <div className="flex items-center gap-2 text-[10.5px] font-mono-num mt-0.5 whitespace-nowrap">
-                        <span>
-                          <span className="text-[#e0503f] font-bold">H</span>{" "}
-                          <span className="text-[#d9dee6]">{compactPrice(row.hordeFloor)}</span>
+
+                      <div className="flex items-center gap-1.5 text-[10.5px] font-mono-num mt-1 whitespace-nowrap">
+                        <span className={isHToBh ? "text-[#f1efe9]" : "text-[#9aa3b2]"}>
+                          <span className="text-[#e55947] font-semibold">H</span>{" "}
+                          {compactPrice(row.hordeFloor)}
                         </span>
-                        <span className="text-[#4a5568]">·</span>
-                        <span>
-                          <span className="text-[#e0ad4a] font-bold">BH</span>{" "}
-                          <span className="text-[#d9dee6]">{compactPrice(row.bhFloor)}</span>
+                        <span
+                          className={
+                            isBhToH
+                              ? "text-[#7fd693] text-[10px]"
+                              : isHToBh
+                                ? "text-[#f3c95f] text-[10px]"
+                                : "text-[#4a5568]"
+                          }
+                        >
+                          {isBhToH ? "←" : isHToBh ? "→" : "/"}
+                        </span>
+                        <span className={isBhToH ? "text-[#f1efe9]" : "text-[#9aa3b2]"}>
+                          <span className="text-[#e8b551] font-semibold">BH</span>{" "}
+                          {compactPrice(row.bhFloor)}
                         </span>
                       </div>
                     </div>
                   </button>
                 );
-              })}
-            </div>
-          )}
+              })
+            )}
+          </div>
+
+          {/* Right edge smooth fade */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-y-0 right-0 w-10 bg-gradient-to-l from-[#090d14] to-transparent"
+          />
         </div>
 
-        {/* Collapse Button */}
-        <button
-          type="button"
-          onClick={() => setCollapsed(true)}
-          title="Collapse Transmute price bar"
-          aria-label="Collapse Transmute price bar"
-          className="shrink-0 p-1.5 rounded-[6px] text-[#667080] hover:text-[#ffdf8e] hover:bg-white/5 cursor-pointer"
-        >
-          <ChevronUp className="w-3.5 h-3.5" />
-        </button>
-      </section>
-    </div>
+        {/* Clean Scroll & Collapse Controls */}
+        <div className="shrink-0 pl-2 flex items-center gap-0.5 border-l border-[rgba(168,186,206,0.11)]">
+          <button
+            type="button"
+            onClick={() => nudge(-320)}
+            aria-label="Scroll transmutes left"
+            className="p-1 rounded text-[#8c95a4] hover:text-[#f1efe9] hover:bg-white/[0.06] cursor-pointer"
+          >
+            <ChevronLeft className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => nudge(320)}
+            aria-label="Scroll transmutes right"
+            className="p-1 rounded text-[#8c95a4] hover:text-[#f1efe9] hover:bg-white/[0.06] cursor-pointer"
+          >
+            <ChevronRight className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={() => setCollapsed(true)}
+            title="Hide transmute tape"
+            aria-label="Hide transmute tape"
+            className="p-1 rounded text-[#636c7b] hover:text-[#ffdf8e] hover:bg-white/[0.06] cursor-pointer"
+          >
+            <ChevronUp className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </section>
   );
 }
