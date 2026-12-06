@@ -1,6 +1,8 @@
 import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterAndSort, filterReverseOpportunities, tradePicks, planGoldGoal, moneyParts, speedLabel, stockSpeedFill, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT, FAST_SALE_MAX_STOCK_DAYS } from "./core.js";
 import { auctionatorToScan } from "./auctionator.js";
 import { buildCrossHouseDeals, filterCrossHouseDeals, CROSS_HOUSES } from "./cross-house.js";
+import { buildItemLookup, searchItemLookup } from "./lookup.js";
+import { vendorWaypoint } from "./vendor-waypoints.js";
 
 const API = "https://umbralmarket.com/api/forever/v1";
 const LOCAL_COMPANION_URL = "http://127.0.0.1:4173/api/local-scan";
@@ -10,6 +12,9 @@ const state = { query: "", category: "all", minProfit: 0, minDemand: 1, minRoi: 
 const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", maxStockDays: FAST_SALE_MAX_STOCK_DAYS, sort: "demand" };
 const reverseState = { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" };
 const crossState = { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit", direction: "desc" };
+const lookupState = { query: "", sort: "relevance" };
+let lookupLimit = 50;
+let lookupCache = null;
 let tradeLimit = 25;
 let reverseLimit = 50;
 let crossLimit = 50;
@@ -28,6 +33,7 @@ let visibleItems = [];
 let displayLimit = 50;
 let loading = false;
 let vendors = null;
+let itemCatalog = null;
 let sellbacks = null;
 let sellbackError = "";
 let onlineScan = null;
@@ -45,6 +51,22 @@ let currentView = "opportunities";
 function updateMetrics() {
   const reverse = currentView === "reverse";
   const cross = currentView === "cross";
+  const lookup = currentView === "lookup";
+  if (lookup) {
+    $("metric-matches-label").textContent = "ITEMS INDEXED";
+    $("metric-matches").textContent = lookupItems().length.toLocaleString();
+    $("metric-matches-sub").textContent = "Across available auction scans";
+    $("metric-catalog-label").textContent = "HOUSES AVAILABLE";
+    $("metric-catalog").textContent = String(onlineScan ? crossScans ? 3 : 1 : 0);
+    $("metric-catalog-sub").textContent = "Horde · Alliance · Blackwater";
+    $("metric-scanned").textContent = onlineScan ? onlineScan.rows.length.toLocaleString() : "—";
+    $("metric-scanned-sub").textContent = "Horde item and variant rows";
+    $("metric-cut-label").textContent = "LOCAL SCAN";
+    $("metric-cut-value").firstChild.textContent = localParsed ? localParsed.latestCount.toLocaleString() : "—";
+    $("metric-cut-value").lastElementChild.hidden = true;
+    $("metric-cut-sub").textContent = localParsed ? "Saved Auctionator item prices" : "Connect Auctionator on this PC";
+    return;
+  }
   $("metric-matches-label").textContent = cross ? "PROFITABLE ROUTES" : reverse ? "REVERSE FLIPS" : "PROFITABLE MATCHES";
   $("metric-matches").textContent = cross ? crossScans ? crossDeals.length.toLocaleString() : "—" : !activeScan ? "—" : (reverse ? allReverseItems.length : allItems.length).toLocaleString();
   $("metric-matches-sub").textContent = cross ? "Before deposits and travel" : reverse ? "AH buyout below vendor sellback" : "Vendor items above cost";
@@ -55,6 +77,7 @@ function updateMetrics() {
   $("metric-scanned-sub").textContent = cross ? "Rows across three houses" : "Item and variant rows";
   $("metric-cut-label").textContent = cross ? "RESALE HOUSE CUT" : reverse ? "VENDOR SALE CUT" : "AUCTION HOUSE CUT";
   $("metric-cut-value").firstChild.textContent = cross ? "5 / 15" : reverse ? "0" : "5";
+  $("metric-cut-value").lastElementChild.hidden = false;
   $("metric-cut-sub").textContent = cross ? "Faction / Blackwater (assumed)" : reverse ? "No AH cut on vendor sales" : "Already removed from profit";
 }
 
@@ -144,6 +167,10 @@ async function loadMarket() {
   if (source === "api") { setStatus("Updating market"); notice("Loading vendor catalog and auction prices…"); }
   try {
     if (!vendors) vendors = await getJSON("./vendor-items.json");
+    if (!itemCatalog) {
+      try { itemCatalog = await getJSON("./item-catalog.json"); }
+      catch { itemCatalog = null; }
+    }
     if (!sellbacks) {
       try { sellbacks = await getJSON("./vendor-sell-values.json"); sellbackError = ""; }
       catch (error) { sellbackError = error.message; }
@@ -160,7 +187,7 @@ async function loadMarket() {
     onlineScan = scan;
     marketLoadFailed = false;
     showSource();
-    if (currentView === "cross") loadCrossHouse();
+    if (currentView === "cross" || currentView === "lookup") loadCrossHouse();
   } catch (error) {
     marketLoadFailed = true;
     if (source === "api") {
@@ -180,11 +207,13 @@ async function loadCrossHouse() {
   if (!pvpSet || !onlineScan || crossLoading) return;
   if (crossScans && crossScans.horde.ts === onlineScan.ts && Date.now() - crossFetchedAt < 55 * 60 * 1000) {
     renderCross();
+    renderLookup();
     return;
   }
   crossLoading = true;
   crossError = "";
   renderCross();
+  renderLookup();
   try {
     const set = pvpSet;
     const [alliance, neutral] = await Promise.all(["alliance", "neutral"].map(faction =>
@@ -206,6 +235,7 @@ async function loadCrossHouse() {
   } finally {
     crossLoading = false;
     renderCross();
+    renderLookup();
     updateMetrics();
   }
 }
@@ -234,6 +264,7 @@ async function pollLocal() {
       localVersion = null;
       localStatus = result.reason;
       if (source === "local") showSource();
+      else if (currentView === "lookup") { renderLookup(); updateMetrics(); }
       return;
     }
     localStatus = localScanStatus(result, { lastModified: result.fileModified });
@@ -374,7 +405,39 @@ function icon(item) {
   return el;
 }
 
-function itemCell(item, onOpen) {
+function vendorInfo(item, route = null) {
+  const place = vendorWaypoint(item, vendors, route);
+  if (!place) return null;
+  const info = document.createElement("span");
+  info.className = "vendor-info";
+  const link = document.createElement("a");
+  link.href = `https://www.wowhead.com/forever/npc=${place.npc}`;
+  link.target = "_blank";
+  link.rel = "noopener noreferrer";
+  link.textContent = place.command ? `${place.name} · ${place.zone} ↗` : "Example vendor ↗";
+  info.append(link);
+  if (place.command) {
+    const copy = document.createElement("button");
+    copy.type = "button";
+    copy.className = "way-copy";
+    copy.textContent = "Copy /way";
+    copy.title = place.command;
+    copy.setAttribute("aria-label", `Copy waypoint for ${place.name} in ${place.zone}`);
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(place.command);
+        copy.textContent = "Copied ✓";
+        setTimeout(() => { if (copy.isConnected) copy.textContent = "Copy /way"; }, 2500);
+      } catch {
+        copy.textContent = "Copy failed";
+      }
+    });
+    info.append(copy);
+  }
+  return info;
+}
+
+function itemCell(item, onOpen, route = null) {
   const outer = document.createElement("div");
   outer.className = "item-cell";
   const words = document.createElement("span");
@@ -390,6 +453,8 @@ function itemCell(item, onOpen) {
   meta.className = "item-meta";
   meta.textContent = `#${item.id} · ${item.category === "supplies" ? "Other supplies" : item.category[0].toUpperCase() + item.category.slice(1)}`;
   words.append(name, meta);
+  const vendor = vendorInfo(item, route);
+  if (vendor) words.append(vendor);
   outer.append(icon(item), words);
   return outer;
 }
@@ -422,7 +487,14 @@ function render() {
   body.replaceChildren();
   if (!subset.length) {
     const row = document.createElement("tr");
-    cell(row, "No items match these filters. Clear filters or choose another category.", "loading-cell").colSpan = 7;
+    const empty = cell(row, "No vendor flips match these filters. ", "loading-cell");
+    empty.colSpan = 7;
+    const searchAll = document.createElement("button");
+    searchAll.className = "text-button";
+    searchAll.type = "button";
+    searchAll.textContent = "Search all auction items ↗";
+    searchAll.addEventListener("click", () => goToLookup(state.query));
+    empty.append(searchAll);
     body.append(row);
   }
   for (const item of subset) {
@@ -458,6 +530,7 @@ function render() {
   renderTrade();
   renderReverse();
   renderCross();
+  renderLookup();
   renderGoal();
 }
 
@@ -582,6 +655,109 @@ function renderReverse() {
     results.append(row);
   }
   $("reverse-more").hidden = picks.length <= reverseLimit;
+}
+
+function lookupItems() {
+  const alliance = crossScans?.horde === onlineScan ? crossScans.alliance : null;
+  const neutral = crossScans?.horde === onlineScan ? crossScans.neutral : null;
+  if (lookupCache?.horde === onlineScan && lookupCache?.alliance === alliance && lookupCache?.neutral === neutral && lookupCache?.local === localParsed && lookupCache?.catalog === itemCatalog) return lookupCache.items;
+  const items = buildItemLookup({ horde: onlineScan, alliance, neutral }, localParsed, itemCatalog);
+  lookupCache = { horde: onlineScan, alliance, neutral, local: localParsed, catalog: itemCatalog, items };
+  return items;
+}
+
+function lookupPrice(value, missing = "No listing") {
+  return value ? money(value) : missing;
+}
+
+function openLookupItem(item) {
+  const available = Object.entries(item.prices).filter(([, listing]) => listing?.floor > 0);
+  const cheapest = available.sort((a, b) => a[1].floor - b[1].floor)[0];
+  const title = cheapest ? `LOWEST LISTED BUYOUT · ${CROSS_HOUSES[cheapest[0]].toUpperCase()}` : item.local ? "SAVED HORDE PRICE" : "NO CURRENT BUYOUT";
+  const value = cheapest ? cheapest[1].floor : item.local?.price;
+  const subtitle = `${item.category}${item.bkey || item.sfx ? ` · variant ${item.bkey || "base"}/${item.sfx || "base"}` : ""}`;
+  const facts = Object.entries(CROSS_HOUSES).map(([house, label]) => {
+    const listing = item.prices[house];
+    return {
+      label: `${label.toUpperCase()} AH`,
+      value: lookupPrice(listing?.floor, crossScans || house === "horde" ? "No listing" : "Not loaded"),
+      note: listing ? `${listing.qty.toLocaleString()} units · ${new Date(listing.ts * 1000).toLocaleString()}` : "No matching item and variant listing in this snapshot."
+    };
+  });
+  facts.push({
+    label: "MY AUCTIONATOR · HORDE",
+    value: lookupPrice(item.local?.price, "No saved price"),
+    note: item.local ? `Last observed ${localObservationDate(item.local.day).toLocaleDateString()} · ${item.local.quantity.toLocaleString()} units seen` : "The local companion has no saved plain-item price."
+  });
+  const vendorCost = Number(vendors?.[item.id]?.price);
+  if (!item.bkey && !item.sfx && Number.isSafeInteger(vendorCost) && vendorCost > 0) {
+    facts.push({ label: "VENDOR CATALOG COST", value: money(vendorCost), note: "Example vendor and waypoint are shown beside the item name when verified." });
+  }
+  const demand = item.prices.horde?.demand ?? item.prices.alliance?.demand ?? item.prices.neutral?.demand;
+  facts.push({ label: "TSM EST. SALES / DAY", value: demand ? demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable", note: "Regional average, not measured sales on this realm." });
+  showDetail(
+    detailHeader(item, "ITEM PRICE CHECK", subtitle),
+    detailLead(title, value ? money(value) : "No listed price", cheapest ? "Lowest per-unit buyout in the available EU PvP snapshots. Each house is shown separately below." : "No current auction listing is available for this item. A saved Auctionator observation, if shown, may be older.", cheapest ? "positive" : ""),
+    detailFacts(facts, "PRICES BY SOURCE"),
+    detailAction(value ? "Before you trade" : "No market comparison yet", value ? ["Check the exact item and variant, stack size, and current buyout in game.", "A price gap alone is not net profit. Cross-house travel, auction cuts, deposits, and sale time matter."] : ["This item has no matching auction buyout in the available snapshots.", "Some catalog items cannot be traded. Check the item on Wowhead or in game."]),
+    detailMethod("Online floors come from Umbral Market hourly EU PvP snapshots. Auctionator is a separate saved PvP Horde observation and may be older. Variants remain separate; only the plain item can use a local Auctionator price."),
+    detailLinks([["View AH prices", `https://umbralmarket.com/forever/item/${item.id}`], ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`]])
+  );
+}
+
+function renderLookup() {
+  const status = $("lookup-status");
+  if (currentView === "lookup") $("refresh").lastChild.textContent = " Refresh all houses";
+  if (crossLoading) {
+    status.textContent = "Horde prices are ready. Loading Alliance and Blackwater…";
+    status.className = "notice";
+  } else if (crossError) {
+    status.textContent = `Horde prices are available. Alliance and Blackwater could not be compared: ${crossError}. Refresh to retry.`;
+    status.className = "notice warning";
+  } else if (crossScans) {
+    const timestamps = Object.entries(crossScans).map(([house, scan]) => `${CROSS_HOUSES[house]} ${new Date(scan.ts * 1000).toLocaleString()}`);
+    const ageMinutes = Math.round((Date.now() - Math.min(...Object.values(crossScans).map(scan => scan.ts)) * 1000) / 60000);
+    status.textContent = `${ageMinutes > 150 ? `Oldest online snapshot is ${ageMinutes} minutes old. Check prices in game. ` : ""}Online snapshots: ${timestamps.join(" · ")}${localParsed ? ` · Auctionator observed ${localObservationDate(localParsed.latestDay).toLocaleDateString()}` : ""}`;
+    status.className = ageMinutes > 150 ? "notice warning" : "notice";
+  } else {
+    status.textContent = onlineScan ? "Horde prices are ready. Waiting for Alliance and Blackwater…" : localParsed ? "Saved Auctionator prices are ready. Waiting for the online market…" : "Loading the auction item index…";
+    status.className = "notice";
+  }
+  if (currentView === "lookup") setStatus(crossError ? "Horde lookup available" : crossLoading ? "Loading all houses" : crossScans ? "Three-house lookup ready" : "Loading item index", crossError ? "error" : "");
+  const results = $("lookup-results");
+  results.replaceChildren();
+  const matches = searchItemLookup(lookupItems(), lookupState.query, lookupState.sort);
+  $("lookup-count").textContent = lookupState.query.trim() ? `${matches.length.toLocaleString()} matching ${matches.length === 1 ? "item" : "items"}` : "Search an item";
+  if (!matches.length) {
+    const row = document.createElement("tr");
+    cell(row, lookupState.query.trim() ? "No item with this name or ID appears in the game catalog or available auction scans. Check spelling or try its item ID." : "Enter an item name or ID to compare prices across the full item catalog and auction scans.", "loading-cell").colSpan = 6;
+    results.append(row);
+  }
+  for (const item of matches.slice(0, lookupLimit)) {
+    const row = document.createElement("tr");
+    const open = () => openLookupItem(item);
+    clickableRow(row, open);
+    const named = itemCell(item, open);
+    if (item.bkey || item.sfx) {
+      const meta = named.querySelector(".item-meta");
+      meta.textContent += ` · variant ${item.bkey || "base"}/${item.sfx || "base"}`;
+    }
+    cell(row, named);
+    for (const house of ["horde", "alliance", "neutral"]) {
+      cell(row, lookupPrice(item.prices[house]?.floor, crossScans || house === "horde" ? "—" : "Loading"), "num");
+    }
+    const saved = cell(row, lookupPrice(item.local?.price, "—"), "num");
+    if (item.local) {
+      const note = document.createElement("span");
+      note.className = "item-meta";
+      note.textContent = `Observed ${localObservationDate(item.local.day).toLocaleDateString()}`;
+      saved.append(note);
+    }
+    const demand = item.prices.horde?.demand ?? item.prices.alliance?.demand ?? item.prices.neutral?.demand;
+    cell(row, demand ? demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—", "num");
+    results.append(row);
+  }
+  $("lookup-more").hidden = matches.length <= lookupLimit;
 }
 
 function renderCross() {
@@ -752,14 +928,7 @@ function renderGoal() {
     const row = document.createElement("tr");
     const open = () => openItem(item, true);
     clickableRow(row, open);
-    const itemWrap = itemCell(item, open);
-    const vendorLink = document.createElement("a");
-    vendorLink.className = "goal-vendor";
-    vendorLink.href = `https://www.wowhead.com/forever/npc=${route.npc}`;
-    vendorLink.target = "_blank";
-    vendorLink.rel = "noopener noreferrer";
-    vendorLink.textContent = `${route.name} · ${route.zone} ↗`;
-    itemWrap.lastChild.append(vendorLink);
+    const itemWrap = itemCell(item, open, route);
     cell(row, itemWrap);
     cell(row, `×${quantity}`, "num goal-quantity");
     const costCell = cell(row, money(spend), "num");
@@ -787,31 +956,46 @@ function renderGoal() {
 
 function selectView(view) {
   const wasCross = currentView === "cross";
+  const wasLookup = currentView === "lookup";
   currentView = view;
   const trade = view === "trade";
   const reverse = view === "reverse";
   const cross = view === "cross";
   const goal = view === "goal";
-  $("opportunities-view").hidden = trade || reverse || cross || goal;
+  const lookup = view === "lookup";
+  $("opportunities-view").hidden = trade || reverse || cross || goal || lookup;
+  $("item-lookup").hidden = !lookup;
   $("trade-view").hidden = !trade;
   $("reverse-flips").hidden = !reverse;
   $("cross-house").hidden = !cross;
   $("gold-goal").hidden = !goal;
-  document.querySelector(".source-panel").hidden = cross;
-  $("notice").hidden = cross;
-  $("view-eyebrow").textContent = cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
-  $("view-title").textContent = cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
-  $("view-description").textContent = cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
-  $("export").hidden = trade || reverse || cross || goal;
+  document.querySelector(".source-panel").hidden = cross || lookup;
+  $("notice").hidden = cross || lookup;
+  $("view-eyebrow").textContent = lookup ? "THE FULL MARKET" : cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
+  $("view-title").textContent = lookup ? "Item lookup" : cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
+  $("view-description").textContent = lookup ? "Find any item in the game catalog, then compare its available EU PvP auction prices." : cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
+  $("export").hidden = trade || reverse || cross || goal || lookup;
   for (const link of document.querySelectorAll(".rail-link")) {
-    const active = link.getAttribute("href") === (cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities");
+    const active = link.getAttribute("href") === (lookup ? "#item-lookup" : cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities");
     link.classList.toggle("active", active);
     if (active) link.setAttribute("aria-current", "page");
     else link.removeAttribute("aria-current");
   }
   if (cross) { renderCross(); loadCrossHouse(); }
-  else if (wasCross) showSource();
+  else if (lookup) { renderLookup(); loadCrossHouse(); }
+  else if (wasCross || wasLookup) showSource();
   updateMetrics();
+}
+
+function goToLookup(query = "") {
+  lookupState.query = String(query).trim();
+  $("lookup-search").value = lookupState.query;
+  $("global-lookup-search").value = lookupState.query;
+  lookupLimit = 50;
+  history.replaceState(null, "", "#item-lookup");
+  selectView("lookup");
+  $("trade-now").scrollIntoView({ block: "start" });
+  $("lookup-search").focus({ preventScroll: true });
 }
 
 function detailNode(tag, className = "", text = undefined) {
@@ -835,6 +1019,8 @@ function detailHeader(item, kind, subtitle) {
     detailNode("p", "", `Item #${item.id} · ${subtitle}`)
   );
   copy.querySelector("h2").id = "detail-title";
+  const vendor = vendorInfo(item);
+  if (vendor) copy.append(vendor);
   header.append(icon(item), copy);
   return header;
 }
@@ -1023,19 +1209,24 @@ function exportCSV() {
 }
 
 $("refresh").addEventListener("click", () => {
-  if (currentView === "cross") crossFetchedAt = 0;
-  return currentView === "cross" || source === "api" ? loadMarket() : pollLocal();
+  if (currentView === "cross" || currentView === "lookup") crossFetchedAt = 0;
+  return currentView === "cross" || currentView === "lookup" || source === "api" ? loadMarket() : pollLocal();
 });
 $("source-api").addEventListener("click", () => { sourceChosen = true; source = "api"; showSource(); if (!onlineScan) loadMarket(); });
 $("source-local").addEventListener("click", () => { sourceChosen = true; source = "local"; showSource(); pollLocal(); });
 $("export").addEventListener("click", exportCSV);
 document.querySelector('.rail-link[href="#opportunities"]').addEventListener("click", () => selectView("opportunities"));
+document.querySelector('.rail-link[href="#item-lookup"]').addEventListener("click", () => selectView("lookup"));
 document.querySelector('.brand').addEventListener("click", () => selectView("opportunities"));
 document.querySelector('.rail-link[href="#trade-now"]').addEventListener("click", () => selectView("trade"));
 document.querySelector('.rail-link[href="#reverse-flips"]').addEventListener("click", () => selectView("reverse"));
 document.querySelector('.rail-link[href="#cross-house"]').addEventListener("click", () => selectView("cross"));
 document.querySelector('.rail-link[href="#gold-goal"]').addEventListener("click", () => selectView("goal"));
-window.addEventListener("hashchange", () => { if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#reverse-flips") selectView("reverse"); else if (location.hash === "#cross-house") selectView("cross"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
+window.addEventListener("hashchange", () => { if (location.hash === "#item-lookup") selectView("lookup"); else if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#reverse-flips") selectView("reverse"); else if (location.hash === "#cross-house") selectView("cross"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
+$("global-lookup-form").addEventListener("submit", event => { event.preventDefault(); goToLookup($("global-lookup-search").value); });
+$("lookup-search").addEventListener("input", event => { lookupState.query = event.target.value; lookupLimit = 50; renderLookup(); });
+$("lookup-sort").addEventListener("change", event => { lookupState.sort = event.target.value; lookupLimit = 50; renderLookup(); });
+$("lookup-more").addEventListener("click", () => { lookupLimit += 50; renderLookup(); });
 $("goal-form").addEventListener("submit", event => { event.preventDefault(); renderGoal(); });
 for (const id of ["goal-name", "goal-amount", "goal-budget"]) $(id).addEventListener("input", renderGoal);
 for (const [id, key] of [["trade-search", "query"], ["trade-min-sales", "minSales"], ["trade-min-profit", "minProfit"], ["trade-max-cost", "maxCost"], ["trade-max-stock-days", "maxStockDays"]]) {
@@ -1191,7 +1382,8 @@ setInterval(() => { if (!document.hidden && marketRefreshDue()) loadMarket(); },
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden && marketRefreshDue()) loadMarket();
 });
-if (location.hash === "#trade-now") selectView("trade");
+if (location.hash === "#item-lookup") selectView("lookup");
+else if (location.hash === "#trade-now") selectView("trade");
 else if (location.hash === "#reverse-flips") selectView("reverse");
 else if (location.hash === "#cross-house") selectView("cross");
 else if (location.hash === "#gold-goal") selectView("goal");

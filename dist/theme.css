@@ -105,6 +105,14 @@ button:focus-visible, input:focus-visible, select:focus-visible, a:focus-visible
 .hero-mark { position: absolute; z-index: 1; right: 26px; bottom: 24px; display: flex; flex-direction: column; gap: 4px; min-width: 185px; padding: 14px 18px; border: 1px solid #b8a07485; border-radius: 10px; background: #0b1920c7; box-shadow: inset 0 1px #ffffff1f, 0 14px 25px #0007; backdrop-filter: blur(8px); text-align: left; }
 .hero-mark span { color: #c5d3d0; font-family: 'IBM Plex Mono', monospace; font-size: 9px; letter-spacing: .1em; }
 .hero-mark strong { color: var(--gold-bright); font-size: 24px; font-weight: 700; letter-spacing: .08em; line-height: 1; }
+.hero-lookup { width: min(475px, 100%); margin-top: 21px; }
+.hero-lookup label { display: block; margin-bottom: 7px; color: var(--gold-bright); font-family: Outfit, sans-serif; font-size: 10px; font-weight: 700; letter-spacing: .13em; }
+.hero-lookup > div { display: flex; padding: 4px; border: 1px solid #a48f68; border-radius: 9px; background: #0c181dda; box-shadow: 0 8px 24px #02090c85; }
+.hero-lookup input { flex: 1; min-width: 0; padding: 8px 11px; border: 0; background: transparent; color: var(--text); font-size: 13px; }
+.hero-lookup input::placeholder { color: #a9b5b2; }
+.hero-lookup button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border: 0; border-radius: 6px; background: var(--gold); color: #1b2425; font-size: 11px; font-weight: 800; white-space: nowrap; }
+.hero-lookup button:hover { background: var(--gold-bright); }
+.hero-lookup button .ui-icon { width: 15px; height: 15px; }
 
 .metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 0; margin: 14px 0 24px; border: 1px solid var(--line); border-radius: 13px; overflow: hidden; background: var(--surface); }
 .metric, .metric-highlight { min-height: 94px; padding: 17px clamp(13px, 2vw, 28px); border: 0; border-right: 1px solid var(--line); border-radius: 0; background: transparent; box-shadow: none; }
@@ -189,6 +197,12 @@ tbody tr:hover, tbody tr:nth-child(even):hover { background: #243237; }
 .item-icon, .trade-item .item-icon { width: 40px; height: 40px; min-width: 40px; max-width: 40px; min-height: 40px; max-height: 40px; border: 1px solid #aa915b; border-radius: 7px; background: #253237; box-shadow: 0 0 0 3px #0c1416, 0 0 0 4px #53615b; }
 .item-name, .trade-item .item-name { color: #eee9dc; font-size: 13px; font-weight: 700; line-height: 1.24; }
 .item-meta, .trade-item .item-meta { color: #89a0a4; font-family: 'IBM Plex Mono', monospace; font-size: 10px; font-weight: 400; line-height: 1.35; }
+.vendor-info { display: flex; align-items: center; flex-wrap: wrap; gap: 5px 8px; margin-top: 2px; color: var(--gold); font-size: 10px; line-height: 1.35; }
+.vendor-info a { color: var(--gold); text-decoration: none; }
+.vendor-info a:hover { color: var(--gold-bright); text-decoration: underline; }
+.way-copy { padding: 3px 6px; border: 1px solid #816c48; border-radius: 5px; background: #30291f; color: var(--gold-bright); font-family: 'IBM Plex Mono', monospace; font-size: 9px; font-weight: 700; white-space: nowrap; }
+.way-copy:hover { border-color: var(--gold-bright); background: #463923; }
+.detail-header .vendor-info { margin-top: 9px; font-size: 11px; }
 .trade-rank { width: 27px; color: var(--gold); font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 600; }
 .num { font-family: 'IBM Plex Mono', monospace; font-size: 12px; }
 .money { gap: 4px; font-family: 'IBM Plex Mono', monospace; font-size: 12px; font-weight: 500; }
@@ -246,6 +260,14 @@ tbody tr:hover, tbody tr:nth-child(even):hover { background: #243237; }
 .cross-price.sell { border-color: #639979; background: #20352d; }
 .cross-route { color: #e5d6b2; font-size: 11px; }
 .cross-route small { color: var(--muted); font-size: 10px; }
+.lookup-tools { display: grid; grid-template-columns: minmax(240px, 1fr) minmax(150px, 220px); align-items: end; gap: 13px; padding: 16px; margin-bottom: 12px; border: 1px solid var(--line); border-radius: 11px; background: var(--surface); }
+.lookup-tools .search-field input, .lookup-tools .filter-field select { width: 100%; }
+.lookup-table { min-width: 970px; }
+.lookup-table th:first-child { width: 28%; }
+.lookup-table th:not(:first-child) { width: 14.4%; }
+.lookup-table td:not(:first-child) { white-space: nowrap; }
+.lookup-table .item-meta { white-space: normal; }
+.lookup-view .loading-cell { padding: 23px 17px; color: var(--muted); text-align: left; }
 
 .goal-form { grid-template-columns: minmax(180px, 1.35fr) repeat(2, minmax(170px, 1fr)) auto; }
 .goal-button { height: 42px; }
@@ -336,6 +358,12 @@ footer a:hover { color: var(--gold-bright); }
   .trade-filters .clear-button { grid-column: auto; }
 }
 
+@media (max-width: 1050px) and (min-width: 901px) {
+  .rail { grid-template-columns: auto minmax(0, 1fr); }
+  .rail-bottom { display: none; }
+  .rail-nav { justify-content: flex-end; }
+}
+
 @media (max-width: 900px) {
   .rail { grid-template-columns: 1fr auto; grid-template-rows: 56px 49px; height: auto; gap: 0 12px; padding: 0 22px; }
   .brand { grid-column: 1; grid-row: 1; }
@@ -377,6 +405,8 @@ footer a:hover { color: var(--gold-bright); }
   .hero-copy { padding: 27px 24px; }
   .hero h1 { margin: 12px 0 9px; font-size: clamp(38px, 7vw, 48px); }
   .hero p { max-width: 410px; font-size: 12px; }
+  .hero-lookup { margin-top: 17px; }
+  .hero-lookup input { font-size: 12px; }
   .hero-actions { margin-top: 17px; gap: 9px; }
   .scan-time { max-width: 100%; font-size: 9px; }
   .metric { min-height: 80px; padding: 12px; }
@@ -389,6 +419,7 @@ footer a:hover { color: var(--gold-bright); }
   .source-panel { grid-template-columns: 1fr; }
   .source-buttons { width: max-content; max-width: 100%; }
   .filters, .trade-filters, .cross-filters, .goal-form { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding: 13px; }
+  .lookup-tools { grid-template-columns: 1fr; }
   .filters .search-field, .trade-filters .search-field, .cross-filters .search-field { grid-column: 1 / -1; }
   .table-bar { align-items: flex-start; flex-direction: column; }
   .tabs { flex-wrap: nowrap; max-width: 100%; overflow-x: auto; padding-bottom: 4px; scrollbar-width: thin; }
