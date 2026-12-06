@@ -1,7 +1,17 @@
 import { useCallback, useEffect, useState } from "react";
+import type { CampaignStrategy } from "../domain/goldCampaign.ts";
 import type { CraftingProfession } from "../domain/types.ts";
 
 const STORAGE_KEY = "vendor-ledger-v2:prefs";
+
+export interface GoldGoalState {
+  objective: string;
+  targetGold: string;
+  currentGold: string;
+  workingCapitalGold: string;
+  strategies: Record<CampaignStrategy, boolean>;
+  professions: CraftingProfession[];
+}
 
 export interface TraderPrefs {
   honoredDiscount: boolean;
@@ -12,7 +22,22 @@ export interface TraderPrefs {
   ignoredIds: number[];
   goalCheckedKeys: string[];
   myProfessions: Partial<Record<CraftingProfession, number>>;
+  goldGoal: GoldGoalState;
 }
+
+const DEFAULT_GOLD_GOAL: GoldGoalState = {
+  objective: "100% Epic Mount",
+  targetGold: "1000",
+  currentGold: "0",
+  workingCapitalGold: "",
+  strategies: {
+    crafting: true,
+    crossHouse: true,
+    vendor: true,
+    reverse: true
+  },
+  professions: []
+};
 
 const DEFAULT_PREFS: TraderPrefs = {
   honoredDiscount: false,
@@ -22,7 +47,8 @@ const DEFAULT_PREFS: TraderPrefs = {
   watchlistIds: [],
   ignoredIds: [],
   goalCheckedKeys: [],
-  myProfessions: {}
+  myProfessions: {},
+  goldGoal: DEFAULT_GOLD_GOAL
 };
 
 function loadPrefs(): TraderPrefs {
@@ -30,6 +56,7 @@ function loadPrefs(): TraderPrefs {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (!raw) return DEFAULT_PREFS;
     const parsed = JSON.parse(raw) as Partial<TraderPrefs>;
+    const gg = parsed.goldGoal;
     return {
       honoredDiscount: Boolean(parsed.honoredDiscount),
       useVendorReagents: parsed.useVendorReagents ?? true,
@@ -38,7 +65,23 @@ function loadPrefs(): TraderPrefs {
       watchlistIds: Array.isArray(parsed.watchlistIds) ? parsed.watchlistIds.filter(Number.isInteger) : [],
       ignoredIds: Array.isArray(parsed.ignoredIds) ? parsed.ignoredIds.filter(Number.isInteger) : [],
       goalCheckedKeys: Array.isArray(parsed.goalCheckedKeys) ? parsed.goalCheckedKeys.map(String) : [],
-      myProfessions: parsed.myProfessions && typeof parsed.myProfessions === "object" ? parsed.myProfessions : {}
+      myProfessions: parsed.myProfessions && typeof parsed.myProfessions === "object" ? parsed.myProfessions : {},
+      goldGoal: gg
+        ? {
+            objective: typeof gg.objective === "string" ? gg.objective : DEFAULT_GOLD_GOAL.objective,
+            targetGold: typeof gg.targetGold === "string" ? gg.targetGold : DEFAULT_GOLD_GOAL.targetGold,
+            currentGold: typeof gg.currentGold === "string" ? gg.currentGold : DEFAULT_GOLD_GOAL.currentGold,
+            workingCapitalGold:
+              typeof gg.workingCapitalGold === "string" ? gg.workingCapitalGold : "",
+            strategies: {
+              crafting: gg.strategies?.crafting ?? true,
+              crossHouse: gg.strategies?.crossHouse ?? true,
+              vendor: gg.strategies?.vendor ?? true,
+              reverse: gg.strategies?.reverse ?? true
+            },
+            professions: Array.isArray(gg.professions) ? gg.professions : []
+          }
+        : DEFAULT_GOLD_GOAL
     };
   } catch {
     return DEFAULT_PREFS;
@@ -119,6 +162,10 @@ export function useTraderPrefs() {
     });
   }, []);
 
+  const updateGoldGoal = useCallback((patch: Partial<GoldGoalState>) => {
+    setPrefs(p => ({ ...p, goldGoal: { ...p.goldGoal, ...patch } }));
+  }, []);
+
   return {
     prefs,
     watchlistSet: new Set(prefs.watchlistIds),
@@ -133,6 +180,7 @@ export function useTraderPrefs() {
     clearIgnored,
     toggleGoalChecked,
     clearGoalChecked,
-    setProfessionSkill
+    setProfessionSkill,
+    updateGoldGoal
   };
 }

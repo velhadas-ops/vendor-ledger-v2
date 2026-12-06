@@ -1,0 +1,182 @@
+import { describe, expect, it } from "vitest";
+import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
+import type {
+  CraftingDeal,
+  CrossHouseDeal,
+  OpportunityItem,
+  ReverseOpportunityItem
+} from "../src/domain/types.ts";
+
+describe("Multi-strategy 1,000g Gold Campaign planner", () => {
+  const opp: OpportunityItem = {
+    id: 6328,
+    name: "Recipe: Longjaw Mud Snapper",
+    category: "recipes",
+    baseCost: 400,
+    cost: 400,
+    ah: 2400,
+    floor: 2400,
+    net: 2280,
+    profit: 1880,
+    source: "api",
+    roi: 4.7,
+    demand: 18,
+    potential: 33840,
+    qty: 30,
+    stockQty: 30,
+    stockSource: "api",
+    stockDays: 1.67,
+    auctions: 8,
+    market: 2400,
+    median: 2400,
+    saleRate: 0.6,
+    change24: 0,
+    quality: 1,
+    icon: "",
+    vendorNpc: 3027,
+    vendorCount: 1,
+    allianceOnlyVendor: false,
+    anomaly: { level: "ok", ratio: 1, reason: "" }
+  };
+
+  const craft: CraftingDeal = {
+    id: 14342,
+    productId: 14342,
+    name: "Mooncloth",
+    category: "crafted",
+    icon: "",
+    quality: 1,
+    recipeName: "Mooncloth",
+    recipeId: 14526,
+    spell: 18560,
+    profession: "tailoring",
+    skill: 250,
+    taughtBy: [14526],
+    taughtByNames: ["Pattern: Mooncloth"],
+    yieldQty: 1,
+    cooldownHours: 96,
+    cooldownDays: 4,
+    materials: [
+      {
+        id: 14256,
+        name: "Felcloth",
+        icon: "",
+        quantity: 2,
+        unitPrice: 10000,
+        ahUnitPrice: 10000,
+        vendorUnitPrice: null,
+        priceSource: "ah",
+        subtotal: 20000,
+        listedQty: 100,
+        missingReason: ""
+      }
+    ],
+    usesVendorReagent: false,
+    cost: 20000,
+    floor: 700000,
+    market: 700000,
+    vendorSellValue: 2000,
+    vendorBeatsAh: false,
+    gross: 700000,
+    net: 665000,
+    profit: 645000,
+    roi: 32.25,
+    demand: 75,
+    saleRate: 0.82,
+    stockQty: 120,
+    stockSource: "online",
+    stockDays: 1.6,
+    dailyPotential: 161250,
+    cutPercent: 5,
+    house: "horde",
+    anomaly: { level: "ok", ratio: 1, reason: "" }
+  };
+
+  const cross: CrossHouseDeal = {
+    id: 12360,
+    name: "Arcanite Bar",
+    category: "supplies",
+    icon: "",
+    quality: 1,
+    buyHouse: "horde",
+    sellHouse: "neutral",
+    buy: 200000,
+    resale: 300000,
+    resaleAfterCut: 255000,
+    cutPercent: 15,
+    profit: 55000,
+    roi: 0.275,
+    demand: 25,
+    stockQty: 30,
+    stockDays: 1.2,
+    prices: { horde: 200000, alliance: 260000, neutral: 300000 }
+  };
+
+  const rev: ReverseOpportunityItem = {
+    id: 5555,
+    name: "Cheap Plate Helm",
+    category: "gear",
+    itemClass: "Armor",
+    ah: 1000,
+    sell: 3500,
+    profit: 2500,
+    totalProfit: 2500,
+    roi: 2.5,
+    icon: "",
+    quality: 2,
+    qty: 1,
+    source: "api"
+  };
+
+  it("diversifies across all enabled strategies and computes progress + days to 1,000g", () => {
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [opp],
+        craftingDeals: [craft],
+        crossHouseDeals: [cross],
+        reverseOpportunities: [rev],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 250,
+        workingCapitalGold: "",
+        strategies: { crafting: true, crossHouse: true, vendor: true, reverse: true },
+        professions: []
+      }
+    );
+
+    expect(plan.targetCopper).toBe(10_000_000);
+    expect(plan.currentCopper).toBe(2_500_000);
+    expect(plan.remainingCopper).toBe(7_500_000);
+    expect(plan.progressPct).toBe(25);
+    expect(plan.plays).toHaveLength(4);
+    expect(plan.breakdown).toHaveLength(4);
+    expect(plan.totalDailyProfit).toBeGreaterThan(250_000); // > 25g/day from these 4 sample plays
+    expect(plan.estimatedDays).toBe(Math.ceil(7_500_000 / plan.totalDailyProfit));
+  });
+
+  it("strictly respects workingCapitalGold budget and profession filters", () => {
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [opp],
+        craftingDeals: [craft],
+        crossHouseDeals: [cross],
+        reverseOpportunities: [rev],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 0,
+        workingCapitalGold: 5, // Only 5g budget -> excludes 20g+ Arcanite Bar cross-house!
+        strategies: { crafting: true, crossHouse: true, vendor: true, reverse: true },
+        professions: ["alchemy"] // Excludes tailoring Mooncloth!
+      }
+    );
+
+    expect(plan.totalDailySpend).toBeLessThanOrEqual(50_000);
+    expect(plan.plays.some(p => p.itemId === 12360)).toBe(false);
+    expect(plan.plays.some(p => p.itemId === 14342)).toBe(false);
+    expect(plan.plays.map(p => p.strategy).sort()).toEqual(["reverse", "vendor"]);
+  });
+});

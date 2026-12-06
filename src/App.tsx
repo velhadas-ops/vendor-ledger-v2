@@ -15,7 +15,7 @@ import {
   Target,
   X
 } from "lucide-react";
-import { CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
+import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
@@ -74,7 +74,8 @@ export function App() {
     clearIgnored,
     toggleGoalChecked,
     clearGoalChecked,
-    setProfessionSkill
+    setProfessionSkill,
+    updateGoldGoal
   } = useTraderPrefs();
 
   const market = useMarketData(prefs.honoredDiscount);
@@ -128,6 +129,30 @@ export function App() {
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [paletteOpen]);
+
+  const hordeCraftingDeals = useMemo(() => {
+    if (!market.recipeData) return [];
+    try {
+      return buildCraftingDeals(market.recipeData, market.activeScan ?? market.onlineScan, "horde", {
+        itemCatalog: market.itemCatalog,
+        vendors: market.vendors,
+        sellbacks: market.sellbacks,
+        useVendorReagents: prefs.useVendorReagents,
+        honoredDiscount: prefs.honoredDiscount
+      });
+    } catch {
+      return [];
+    }
+  }, [
+    market.recipeData,
+    market.activeScan,
+    market.onlineScan,
+    market.itemCatalog,
+    market.vendors,
+    market.sellbacks,
+    prefs.useVendorReagents,
+    prefs.honoredDiscount
+  ]);
 
   const fastFlipsCount = useMemo(
     () =>
@@ -208,7 +233,7 @@ export function App() {
       count: market.reverseOpportunities.length,
       icon: Repeat2
     },
-    { id: "goal", label: "Gold goal", sub: "Multi-wave route planner", icon: Target },
+    { id: "goal", label: "Gold goal", sub: `${prefs.goldGoal.targetGold || "1000"}g mount campaign`, icon: Target },
     { id: "lookup", label: "Item lookup", sub: "Full catalog & 3-house check", icon: Search },
     {
       id: "watchlist",
@@ -238,8 +263,8 @@ export function App() {
   return (
     <div className="min-h-dvh flex flex-col">
       {/* Top Global Rail with v1's obsidian-navy & petrol-blue/gold pill dock */}
-      <header className="vl-rail sticky top-0 z-40 px-4 sm:px-6">
-        <div className="max-w-[1680px] mx-auto min-h-[58px] py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-3">
+      <header className="vl-rail sticky top-0 z-40 px-3 sm:px-5">
+        <div className="max-w-[1680px] mx-auto min-h-[58px] py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
           {/* Brand Lockup + Edition Pill */}
           <div className="flex items-center gap-3.5 shrink-0">
             <button
@@ -287,7 +312,7 @@ export function App() {
           {/* Center Floating Petrol-Blue / Gold Pill Dock */}
           <nav
             aria-label="Primary trading tools"
-            className="vl-rail-dock order-3 xl:order-2 w-full xl:w-auto flex items-center gap-0.5 p-[3px] overflow-x-auto"
+            className="vl-rail-dock order-3 xl:order-2 w-full xl:w-auto flex items-center gap-0.5 p-[3px] overflow-x-auto xl:overflow-visible xl:shrink-0"
           >
             {topNavItems.map(item => {
               const Icon = item.icon;
@@ -304,11 +329,11 @@ export function App() {
                   type="button"
                   onClick={() => selectView(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={`vl-rail-tab h-[32px] px-2.5 sm:px-3 inline-flex items-center gap-1.5 text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`vl-rail-tab h-[32px] px-2 xl:px-2.5 2xl:px-3 inline-flex items-center gap-1.5 text-[11px] 2xl:text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                     active ? "vl-rail-tab-active" : ""
                   }`}
                 >
-                  <Icon className="vl-tab-icon w-[14px] h-[14px] shrink-0" />
+                  <Icon className="vl-tab-icon w-[13.5px] h-[13.5px] shrink-0" />
                   <span>{shortLabel}</span>
                 </button>
               );
@@ -643,9 +668,17 @@ export function App() {
 
           {view === "goal" && (
             <GoldGoalView
-              items={market.opportunities}
+              opportunities={market.opportunities}
+              craftingDeals={hordeCraftingDeals}
+              crossHouseDeals={market.crossHouseDeals}
+              reverseOpportunities={market.reverseOpportunities}
               vendors={market.vendors}
+              hideSpikes={prefs.hideSpikes}
+              hideAllianceVendors={prefs.hideAllianceVendors}
               ignoredSet={ignoredSet}
+              onToggleIgnored={toggleIgnored}
+              goalState={prefs.goldGoal}
+              onUpdateGoal={updateGoldGoal}
               goalCheckedSet={goalCheckedSet}
               onToggleGoalChecked={toggleGoalChecked}
               onClearGoalChecked={clearGoalChecked}
