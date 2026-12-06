@@ -61,6 +61,7 @@ export function useMarketData(honoredDiscount: boolean) {
   const [pvpSet, setPvpSet] = useState<HouseIndexSet | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [lastUpdatedMs, setLastUpdatedMs] = useState<number | null>(null);
   const [marketError, setMarketError] = useState<string>("");
   const [crossLoading, setCrossLoading] = useState(false);
   const [crossError, setCrossError] = useState<string>("");
@@ -137,9 +138,16 @@ export function useMarketData(honoredDiscount: boolean) {
             throw new Error(`${faction} scan does not match EU PvP.`);
           }
         }
-        setHouseScans({ alliance, horde, neutral });
         const aligned = alliance.ts === horde.ts && neutral.ts === horde.ts;
         housesMisalignedRef.current = !aligned;
+        if (aligned || !houseScansRef.current) {
+          // Keep the last aligned 3-house snapshot during mid-hour rollovers instead of wiping Cross-House deals.
+          setHouseScans({ alliance, horde, neutral });
+        } else {
+          setCrossError(
+            "Auction houses are mid-rollover to the new hour. Keeping previous aligned 3-house prices and retrying in 2m."
+          );
+        }
       } catch (err) {
         housesMisalignedRef.current = true;
         setCrossError(err instanceof Error ? err.message : String(err));
@@ -228,7 +236,9 @@ export function useMarketData(honoredDiscount: boolean) {
         }
         setPvpSet(pvp);
         setOnlineScan(scan);
+        setLastUpdatedMs(Date.now());
         marketErrorRef.current = "";
+        if (!recipeDataRef.current) void loadRecipes();
         void loadCrossHouse(pvp, scan, forceCross);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
@@ -239,7 +249,7 @@ export function useMarketData(honoredDiscount: boolean) {
         setLoading(false);
       }
     },
-    [loadStaticCatalogs, loadCrossHouse]
+    [loadStaticCatalogs, loadCrossHouse, loadRecipes]
   );
 
   const companionEndpoint = useCallback(
@@ -277,6 +287,7 @@ export function useMarketData(honoredDiscount: boolean) {
       setLocalParsed(parsed);
       setLocalModified(payload.fileModified);
       setLocalVersion(payload.version ?? null);
+      setLastUpdatedMs(Date.now());
       setLocalStatus(
         `${parsed.latestCount.toLocaleString()} prices · observed ${localObservationDate(parsed.latestDay).toLocaleDateString()} · file saved ${new Date(payload.fileModified).toLocaleTimeString()}`
       );
@@ -323,9 +334,11 @@ export function useMarketData(honoredDiscount: boolean) {
       }
     };
     document.addEventListener("visibilitychange", onVisible);
+    window.addEventListener("focus", onVisible);
     return () => {
       clearInterval(tick);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener("focus", onVisible);
     };
   }, [loadMarket, loadRecipes, pollLocal, runningLocally, servedByCompanion]);
 
@@ -404,7 +417,11 @@ export function useMarketData(honoredDiscount: boolean) {
   }, [onlineScan, houseScans, localParsed, itemCatalog]);
 
   const houseFloors = useMemo(() => {
-    const scans: Partial<Record<HouseKey, AuctionScan>> = houseScans || (onlineScan ? { horde: onlineScan } : {});
+    const latestHorde = activeScan ?? onlineScan;
+    const scans: Partial<Record<HouseKey, AuctionScan>> = {
+      ...(houseScans || {}),
+      ...(latestHorde ? { horde: latestHorde } : {})
+    };
     const map = new Map<number, Partial<Record<HouseKey, number>>>();
     for (const [house, scan] of Object.entries(scans) as [HouseKey, AuctionScan | undefined][]) {
       if (!scan) continue;
@@ -420,7 +437,7 @@ export function useMarketData(honoredDiscount: boolean) {
       }
     }
     return map;
-  }, [houseScans, onlineScan]);
+  }, [houseScans, activeScan, onlineScan]);
 
   return {
     runningLocally,
@@ -435,6 +452,7 @@ export function useMarketData(honoredDiscount: boolean) {
     activeScan,
     houseScans,
     loading,
+    lastUpdatedMs,
     marketError,
     crossLoading,
     crossError: crossHouseAlignError,

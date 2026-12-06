@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
+import type { SniperDeal } from "../src/domain/sniper.ts";
 import type {
   CraftingDeal,
   CrossHouseDeal,
@@ -270,5 +271,128 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     expect(plan.routeBrief.headline).toContain("Lv 35");
     expect(plan.routeBrief.headline).toContain("Tailoring 225");
     expect(plan.routeBrief.steps.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it("includes hot AH sniper flips, separates AH vs vendor shopping terms, and recalculates immediately on hourly price changes", () => {
+    const sniper: SniperDeal = {
+      id: 2801,
+      name: "Blade of Hanna",
+      icon: "inv_sword_10",
+      quality: 4,
+      itemLevel: 64,
+      reqLevel: 59,
+      category: "weapon",
+      floor: 600_000, // 60g
+      market: 800_000,
+      median: 820_000,
+      targetResale: 800_000, // 80g
+      netResale: 760_000,
+      profit: 160_000, // +16g
+      roi: 160_000 / 600_000,
+      discountPct: 25,
+      change24: -18,
+      demand: 6,
+      saleRate: 0.42,
+      auctions: 4,
+      qty: 4,
+      allianceFloor: 780_000,
+      tier: "hot",
+      reason: "25% below Alliance-capped fair value"
+    };
+
+    const bhBuyCross: CrossHouseDeal = {
+      ...cross,
+      id: 7078,
+      name: "Essence of Fire",
+      buyHouse: "neutral",
+      sellHouse: "horde",
+      buy: 50_000,
+      resale: 90_000,
+      resaleAfterCut: 85_500,
+      cutPercent: 5,
+      profit: 35_500,
+      roi: 0.71,
+      prices: { horde: 90_000, alliance: 88_000, neutral: 50_000 }
+    };
+
+    const planHour1 = buildGoldCampaign(
+      {
+        opportunities: [opp],
+        craftingDeals: [craft],
+        crossHouseDeals: [bhBuyCross],
+        reverseOpportunities: [rev],
+        sniperDeals: [sniper],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 200,
+        workingCapitalGold: "",
+        strategies: { crafting: true, sniper: true, crossHouse: true, vendor: true, reverse: true },
+        professions: []
+      }
+    );
+
+    const vendorPlay = planHour1.plays.find(p => p.strategy === "vendor");
+    const sniperPlay = planHour1.plays.find(p => p.strategy === "sniper");
+    const crossPlay = planHour1.plays.find(p => p.strategy === "crossHouse");
+    const craftPlay = planHour1.plays.find(p => p.strategy === "crafting");
+
+    expect(vendorPlay).toMatchObject({ buySource: "vendor", unitCost: 400, unitSell: 2400, shoppingTerms: [] });
+    expect(sniperPlay).toMatchObject({
+      buySource: "ah-horde",
+      unitCost: 600_000,
+      unitSell: 800_000,
+      shoppingTerms: ["Blade of Hanna"]
+    });
+    expect(crossPlay).toMatchObject({
+      buySource: "ah-neutral",
+      unitCost: 50_000,
+      unitSell: 90_000,
+      shoppingTerms: ["Essence of Fire"]
+    });
+    expect(craftPlay).toMatchObject({
+      buySource: "ah-horde",
+      unitCost: 20_000,
+      unitSell: 700_000,
+      shoppingTerms: ["Felcloth"]
+    });
+
+    // Simulate hourly market price shift: Mooncloth jumps +20g & Blade of Hanna drops 10g cheaper
+    const craftHour2: CraftingDeal = {
+      ...craft,
+      floor: 900_000,
+      gross: 900_000,
+      net: 855_000,
+      profit: 835_000
+    };
+    const sniperHour2: SniperDeal = {
+      ...sniper,
+      floor: 500_000,
+      profit: 260_000
+    };
+
+    const planHour2 = buildGoldCampaign(
+      {
+        opportunities: [opp],
+        craftingDeals: [craftHour2],
+        crossHouseDeals: [bhBuyCross],
+        reverseOpportunities: [rev],
+        sniperDeals: [sniperHour2],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 200,
+        workingCapitalGold: "",
+        strategies: { crafting: true, sniper: true, crossHouse: true, vendor: true, reverse: true },
+        professions: []
+      }
+    );
+
+    expect(planHour2.totalDailyProfit).toBeGreaterThan(planHour1.totalDailyProfit);
+    expect(planHour2.estimatedDays!).toBeLessThan(planHour1.estimatedDays!);
+    expect(planHour2.plays.find(p => p.strategy === "sniper")?.unitCost).toBe(500_000);
+    expect(planHour2.plays.find(p => p.strategy === "crafting")?.unitSell).toBe(900_000);
   });
 });

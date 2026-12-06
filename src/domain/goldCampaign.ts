@@ -10,8 +10,17 @@ import { copper } from "./money.ts";
 import { vendorWaypoint } from "./vendorWaypoints.ts";
 import { CROSS_HOUSES } from "./crossHouse.ts";
 import { CRAFTING_PROFESSIONS } from "./crafting.ts";
+import type { SniperDeal } from "./sniper.ts";
 
-export type CampaignStrategy = "vendor" | "crafting" | "crossHouse" | "reverse";
+export type CampaignStrategy = "vendor" | "crafting" | "crossHouse" | "reverse" | "sniper";
+export const CAMPAIGN_STRATEGY_ORDER: readonly CampaignStrategy[] = [
+  "crafting",
+  "sniper",
+  "crossHouse",
+  "vendor",
+  "reverse"
+];
+export type PlayBuySource = "ah-horde" | "ah-neutral" | "vendor";
 
 export type BankrollTier = "starter" | "growth" | "accelerator";
 
@@ -56,8 +65,10 @@ export interface CampaignPlay {
   category: string;
   actionLabel: string;
   subLabel: string;
+  buySource: PlayBuySource;
   unitsPerDay: number;
   unitCost: number;
+  unitSell: number;
   unitProfit: number;
   dailySpend: number;
   dailyProfit: number;
@@ -77,7 +88,7 @@ export interface CampaignConfig {
   workingCapitalGold: number | string;
   characterLevel?: number | string;
   fitToCurrentGold?: boolean;
-  strategies: Record<CampaignStrategy, boolean>;
+  strategies: Partial<Record<CampaignStrategy, boolean>>;
   professions: CraftingProfession[]; // Empty = all professions (unless professionSkills is set)
   professionSkills?: Partial<Record<CraftingProfession, number>>;
   maxPlays?: number;
@@ -114,6 +125,7 @@ export interface BuildCampaignSources {
   craftingDeals: CraftingDeal[];
   crossHouseDeals: CrossHouseDeal[];
   reverseOpportunities: ReverseOpportunityItem[];
+  sniperDeals?: SniperDeal[];
   vendors: VendorCatalog | null;
 }
 
@@ -197,7 +209,7 @@ export function buildGoldCampaign(
 
   const characterLevel = parseCharacterLevel(config.characterLevel);
   const maxSkillCap = maxProfessionSkillForLevel(characterLevel);
-  const maxPlays = Math.max(4, Math.min(20, config.maxPlays ?? 12));
+  const maxPlays = Math.max(4, Math.min(20, config.maxPlays ?? 15));
   const ignored = config.ignoredIds;
   const hideSpikes = config.hideSpikes ?? true;
   const hideAlliance = config.hideAllianceVendors ?? true;
@@ -217,6 +229,7 @@ export function buildGoldCampaign(
   const pools: Record<CampaignStrategy, CampaignPlay[]> = {
     vendor: [],
     crafting: [],
+    sniper: [],
     crossHouse: [],
     reverse: []
   };
@@ -257,8 +270,10 @@ export function buildGoldCampaign(
       category: item.category,
       actionLabel: `Buy ×${unitsPerDay} from vendor → List Horde AH`,
       subLabel: wp?.name ? `${wp.name}${wp.zone ? ` · ${wp.zone}` : ""}` : "Vendor route",
+      buySource: "vendor",
       unitsPerDay,
       unitCost: item.cost,
+      unitSell: item.floor ?? 0,
       unitProfit: item.profit,
       dailySpend: item.cost * unitsPerDay,
       dailyProfit: item.profit * unitsPerDay,
@@ -269,7 +284,7 @@ export function buildGoldCampaign(
       waypointCommand: wp?.command ?? null,
       vendorLabel: wp?.name ? `${wp.name}${wp.zone ? ` · ${wp.zone}` : ""}` : null,
       vendorNpc: wp?.npc ?? null,
-      shoppingTerms: [item.name]
+      shoppingTerms: []
     });
   }
 
@@ -320,6 +335,7 @@ export function buildGoldCampaign(
       continue;
     }
 
+    const ahReagents = deal.materials.filter(m => m.priceSource !== "vendor").map(m => m.name);
     pools.crafting.push({
       key: `craft-${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`,
       strategy: "crafting",
@@ -334,8 +350,10 @@ export function buildGoldCampaign(
           ? `Craft ×${unitsPerDay} → Sell to vendor (0% cut)`
           : `Craft ×${unitsPerDay} → Sell Horde AH`,
       subLabel: `${CRAFTING_PROFESSIONS[deal.profession]}${deal.skill ? ` (${deal.skill})` : ""}${deal.usesVendorReagent ? " · uses vendor mat" : ""}`,
+      buySource: ahReagents.length > 0 ? "ah-horde" : "vendor",
       unitsPerDay,
       unitCost: deal.cost,
+      unitSell: deal.vendorBeatsAh ? (deal.vendorSellValue ?? 0) : (deal.gross ?? deal.floor ?? 0),
       unitProfit: deal.profit,
       dailySpend,
       dailyProfit,
@@ -346,7 +364,39 @@ export function buildGoldCampaign(
       waypointCommand: null,
       vendorLabel: null,
       vendorNpc: null,
-      shoppingTerms: deal.materials.filter(m => m.priceSource !== "vendor").map(m => m.name)
+      shoppingTerms: ahReagents
+    });
+  }
+
+  // 2b. AH Sniper Flips (underpriced BoE gear & epics on Horde AH, >= 2g profit, Alliance-capped fair value)
+  for (const deal of sources.sniperDeals || []) {
+    if (ignored?.has(deal.id)) continue;
+    if (deal.tier !== "hot" || deal.profit < 20000 || deal.floor <= 0) continue;
+    pools.sniper.push({
+      key: `sniper-${deal.id}`,
+      strategy: "sniper",
+      itemId: deal.id,
+      name: deal.name,
+      icon: deal.icon,
+      quality: deal.quality,
+      category: deal.category,
+      actionLabel: `Snipe Horde AH (−${Math.round(deal.discountPct)}%) → Relist at fair value`,
+      subLabel: deal.reason,
+      buySource: "ah-horde",
+      unitsPerDay: 1,
+      unitCost: deal.floor,
+      unitSell: deal.targetResale,
+      unitProfit: deal.profit,
+      dailySpend: deal.floor,
+      dailyProfit: deal.profit,
+      roi: deal.roi,
+      demand: deal.demand,
+      stockDays: deal.demand > 0 ? Number((deal.qty / deal.demand).toFixed(2)) : null,
+      cooldownHours: null,
+      waypointCommand: null,
+      vendorLabel: null,
+      vendorNpc: null,
+      shoppingTerms: [deal.name]
     });
   }
 
@@ -380,8 +430,10 @@ export function buildGoldCampaign(
       category: deal.category,
       actionLabel: `Buy ×${unitsPerDay} ${CROSS_HOUSES[deal.buyHouse]} → Sell ${CROSS_HOUSES[deal.sellHouse]}`,
       subLabel: `${deal.cutPercent}% cut · ${deal.sellabilityReason}`,
+      buySource: deal.buyHouse === "neutral" ? "ah-neutral" : "ah-horde",
       unitsPerDay,
       unitCost: deal.buy,
+      unitSell: deal.resale,
       unitProfit: deal.profit,
       dailySpend: deal.buy * unitsPerDay,
       dailyProfit: deal.profit * unitsPerDay,
@@ -410,8 +462,10 @@ export function buildGoldCampaign(
       category: item.category,
       actionLabel: "Snipe Horde AH → Sell to vendor (0% cut)",
       subLabel: `${item.itemClass} · ${item.qty} listed`,
+      buySource: "ah-horde",
       unitsPerDay: 1,
       unitCost: item.ah,
+      unitSell: item.sell,
       unitProfit: item.profit,
       dailySpend: item.ah,
       dailyProfit: item.profit,
@@ -440,13 +494,14 @@ export function buildGoldCampaign(
   const poolCounts: Record<CampaignStrategy, number> = {
     vendor: pools.vendor.length,
     crafting: pools.crafting.length,
+    sniper: pools.sniper.length,
     crossHouse: pools.crossHouse.length,
     reverse: pools.reverse.length
   };
 
   // Diversified selection across enabled strategies within working capital
-  const enabled = (["crafting", "crossHouse", "vendor", "reverse"] as CampaignStrategy[]).filter(
-    s => config.strategies[s] && pools[s].length > 0
+  const enabled = CAMPAIGN_STRATEGY_ORDER.filter(
+    s => Boolean(config.strategies[s]) && pools[s].length > 0
   );
 
   const selected: CampaignPlay[] = [];
@@ -454,6 +509,7 @@ export function buildGoldCampaign(
   const cursors: Record<CampaignStrategy, number> = {
     vendor: 0,
     crafting: 0,
+    sniper: 0,
     crossHouse: 0,
     reverse: 0
   };
@@ -510,7 +566,7 @@ export function buildGoldCampaign(
         ? Math.ceil(remainingCopper / totalDailyProfit)
         : null;
 
-  const breakdown: StrategyBreakdown[] = (["crafting", "crossHouse", "vendor", "reverse"] as CampaignStrategy[])
+  const breakdown: StrategyBreakdown[] = CAMPAIGN_STRATEGY_ORDER
     .map(strategy => {
       const subset = selected.filter(p => p.strategy === strategy);
       const dailyProfit = subset.reduce((s, p) => s + p.dailyProfit, 0);
@@ -569,6 +625,7 @@ export function buildGoldCampaign(
   const headline = `Lv ${characterLevel} · ${profSummary} → ${targetText} (${etaText})`;
 
   const topCraft = selected.find(p => p.strategy === "crafting");
+  const topSniper = selected.find(p => p.strategy === "sniper");
   const topCross = selected.find(p => p.strategy === "crossHouse");
   const topVendor = selected.find(p => p.strategy === "vendor");
   const topReverse = selected.find(p => p.strategy === "reverse");
@@ -582,6 +639,12 @@ export function buildGoldCampaign(
       title: `Run your ${CRAFTING_PROFESSIONS[topCraft.category as CraftingProfession] || "Crafting"} anchor (${topCraft.name})`,
       detail: `${topCraft.actionLabel} for +${copper(topCraft.dailyProfit)}/day (${Math.round(topCraft.roi * 100)}% ROI). Always keep cooldown crafts rolling on timer.`
     });
+  } else if (topSniper) {
+    steps.push({
+      badge: "Step 1 · High-Ticket Snipe",
+      title: `Snipe underpriced Horde BoE gear (${topSniper.name})`,
+      detail: `${topSniper.actionLabel} for +${copper(topSniper.dailyProfit)}/flip (${Math.round(topSniper.roi * 100)}% ROI).`
+    });
   } else if (topVendor) {
     steps.push({
       badge: "Step 1 · Low-Capital Engine",
@@ -590,7 +653,13 @@ export function buildGoldCampaign(
     });
   }
 
-  if (topCross) {
+  if (topSniper && !steps.some(s => s.title.includes(topSniper.name))) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · AH Sniper Flip`,
+      title: `Snipe Horde AH gear (${topSniper.name})`,
+      detail: `Buy at ${copper(topSniper.unitCost)} → relist ~${copper(topSniper.unitSell)} for +${copper(topSniper.unitProfit)} net profit.`
+    });
+  } else if (topCross) {
     steps.push({
       badge: `Step ${steps.length + 1} · Verified Arbitrage`,
       title: `Flip verified Blackwater ↔ Horde spreads (${topCross.name})`,
@@ -610,6 +679,12 @@ export function buildGoldCampaign(
       title: `Level ${CRAFTING_PROFESSIONS[topUnlock.profession]} ${topUnlock.currentSkill} → ${topUnlock.requiredSkill} (+${topUnlock.skillGap})`,
       detail: `Unlocks ${topUnlock.name} (+${copper(topUnlock.unitProfit)}/craft${topUnlock.cooldownHours ? `, ${topUnlock.cooldownHours % 24 === 0 ? `${topUnlock.cooldownHours / 24}d CD` : `${topUnlock.cooldownHours}h CD`}` : ""}) to accelerate your target.`
     });
+  } else if (topCross && !steps.some(s => s.title.includes(topCross.name))) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Verified Arbitrage`,
+      title: `Flip verified Blackwater ↔ Horde spreads (${topCross.name})`,
+      detail: `${topCross.actionLabel} for +${copper(topCross.dailyProfit)}/day.${characterLevel < 30 ? " Take the safe neutral boat from Ratchet → Booty Bay." : ""}`
+    });
   } else if (topReverse) {
     steps.push({
       badge: `Step ${steps.length + 1} · Zero-Risk Cash`,
@@ -620,13 +695,13 @@ export function buildGoldCampaign(
     steps.push({
       badge: `Step ${steps.length + 1} · Compound Bankroll`,
       title: "Reinvest every sale until you hit 50g+ working capital",
-      detail: "Once above 50g, enable high-ticket Blackwater ↔ Horde transmutes (Mooncloth, Refined Deeprock Salt, Essence of Water) for faster daily compounding."
+      detail: "Once above 50g, enable high-ticket AH Sniper gear flips and Blackwater ↔ Horde transmutes for faster daily compounding."
     });
   } else {
     steps.push({
-      badge: `Step ${steps.length + 1} · Watch Live Transmutes`,
-      title: "Check the main-page Transmute Radar every refresh",
-      detail: "Snipe fast-moving Mooncloth, Refined Deeprock Salt, and Essence spreads between Blackwater and Horde to shave days off your goal."
+      badge: `Step ${steps.length + 1} · Watch Live Spreads`,
+      title: "Check AH Sniper & Cross-House Transmutes each hour",
+      detail: "Snipe underpriced Horde BoE weapons and fast-moving Mooncloth, Salt, and Essence spreads to shave days off your goal."
     });
   }
 

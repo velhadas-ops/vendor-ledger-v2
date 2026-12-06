@@ -30,7 +30,7 @@ export function CopyButton({ text, label, title, size = "xs", className = "" }: 
       type="button"
       onClick={handleCopy}
       title={title || text}
-      className={`inline-flex items-center rounded-[6px] font-medium transition-colors cursor-pointer ${pad} ${
+      className={`inline-flex items-center whitespace-nowrap rounded-[6px] font-medium transition-colors cursor-pointer ${pad} ${
         copied
           ? "bg-[#8fd494]/18 text-[#8fd494] border border-[#8fd494]/40"
           : "bg-[#171c24] text-[#c5cbd6] border border-[rgba(168,186,206,0.22)] hover:border-[#f3c95f]/50 hover:text-[#ffdf8e]"

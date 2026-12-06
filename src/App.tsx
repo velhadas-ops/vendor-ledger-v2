@@ -786,6 +786,7 @@ export function App() {
                 craftingDeals={hordeCraftingDeals}
                 crossHouseDeals={market.crossHouseDeals}
                 reverseOpportunities={market.reverseOpportunities}
+                sniperDeals={sniperDeals}
                 vendors={market.vendors}
                 houseFloors={market.houseFloors}
                 hideSpikes={prefs.hideSpikes}
@@ -802,6 +803,11 @@ export function App() {
                 goalCheckedSet={goalCheckedSet}
                 onToggleGoalChecked={toggleGoalChecked}
                 onClearGoalChecked={clearGoalChecked}
+                priceSource={market.source}
+                snapshotTs={market.activeScan?.ts ?? market.onlineScan?.ts ?? null}
+                lastUpdatedMs={market.lastUpdatedMs}
+                loadingPrices={market.loading}
+                onRefreshPrices={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
               />
             )}
 

@@ -39,6 +39,7 @@ const DEFAULT_GOLD_GOAL: GoldGoalState = {
   fitToCurrentGold: false,
   strategies: {
     crafting: true,
+    sniper: true,
     crossHouse: true,
     vendor: true,
     reverse: true
@@ -91,6 +92,7 @@ function loadPrefs(): TraderPrefs {
             fitToCurrentGold: Boolean(gg.fitToCurrentGold),
             strategies: {
               crafting: gg.strategies?.crafting ?? true,
+              sniper: gg.strategies?.sniper ?? true,
               crossHouse: gg.strategies?.crossHouse ?? true,
               vendor: gg.strategies?.vendor ?? true,
               reverse: gg.strategies?.reverse ?? true

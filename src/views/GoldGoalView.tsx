@@ -1,18 +1,23 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { Check, Compass, ExternalLink, EyeOff, Plus, RotateCcw, Sparkles, TrendingUp, User, X } from "lucide-react";
+import { Check, Compass, ExternalLink, EyeOff, Plus, RefreshCw, RotateCcw, Sparkles, TrendingUp, User, X } from "lucide-react";
 import { buildAuctionatorSearchList } from "../domain/csv.ts";
 import { CRAFTING_PROFESSIONS } from "../domain/crafting.ts";
 import {
   buildGoldCampaign,
+  CAMPAIGN_STRATEGY_ORDER,
   maxProfessionSkillForLevel,
+  type CampaignPlay,
   type CampaignStrategy
 } from "../domain/goldCampaign.ts";
+import { formatSnapshotFreshness } from "../domain/refreshSchedule.ts";
+import type { SniperDeal } from "../domain/sniper.ts";
 import type {
   CraftingDeal,
   CraftingProfession,
   CrossHouseDeal,
   HouseKey,
   OpportunityItem,
+  PriceSourceKey,
   ReverseOpportunityItem,
   VendorCatalog
 } from "../domain/types.ts";
@@ -30,6 +35,7 @@ interface GoldGoalViewProps {
   craftingDeals: CraftingDeal[];
   crossHouseDeals: CrossHouseDeal[];
   reverseOpportunities: ReverseOpportunityItem[];
+  sniperDeals: SniperDeal[];
   vendors: VendorCatalog | null;
   houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
@@ -46,45 +52,87 @@ interface GoldGoalViewProps {
   goalCheckedSet: ReadonlySet<string>;
   onToggleGoalChecked: (key: string) => void;
   onClearGoalChecked: () => void;
+  priceSource: PriceSourceKey;
+  snapshotTs: number | null;
+  lastUpdatedMs: number | null;
+  loadingPrices: boolean;
+  onRefreshPrices: () => void;
 }
 
 const STRATEGY_META: Record<
   CampaignStrategy,
-  { label: string; short: string; desc: string; icon: string; bar: string; badge: string }
+  {
+    label: string;
+    groupTitle: string;
+    short: string;
+    desc: string;
+    icon: string;
+    bar: string;
+    badge: string;
+    accentBorder: string;
+  }
 > = {
   crafting: {
     label: "Crafting & CDs",
+    groupTitle: "Crafting & Cooldowns",
     short: "Crafting",
     desc: "Fast crafts & daily cooldowns",
     icon: DESK_ICONS.crafting,
     bar: "bg-[#f3c95f]",
-    badge: "bg-[#f3c95f]/15 text-[#ffdf8e] border-[#f3c95f]/35"
+    badge: "bg-[#f3c95f]/15 text-[#ffdf8e] border-[#f3c95f]/35",
+    accentBorder: "border-l-[#f3c95f]"
+  },
+  sniper: {
+    label: "AH Sniper",
+    groupTitle: "AH Sniper Flips (BoE Gear & Epics)",
+    short: "Sniper",
+    desc: "Underpriced Horde gear ≥2g",
+    icon: DESK_ICONS.sniper,
+    bar: "bg-[#c67df7]",
+    badge: "bg-[#c67df7]/15 text-[#dcb0fb] border-[#c67df7]/35",
+    accentBorder: "border-l-[#c67df7]"
   },
   crossHouse: {
     label: "Cross-House",
+    groupTitle: "Cross-House Arbitrage (Horde ↔ Blackwater)",
     short: "Cross-house",
     desc: "Verified Horde ↔ Blackwater",
     icon: DESK_ICONS.cross,
     bar: "bg-[#569bf0]",
-    badge: "bg-[#569bf0]/15 text-[#8cc0fb] border-[#569bf0]/35"
+    badge: "bg-[#569bf0]/15 text-[#8cc0fb] border-[#569bf0]/35",
+    accentBorder: "border-l-[#569bf0]"
   },
   vendor: {
     label: "Vendor Flips",
-    short: "Vendor flip",
-    desc: "Fast Horde vendor resales",
+    groupTitle: "Horde Vendor → AH Flips",
+    short: "Vendor",
+    desc: "Buy NPC vendor → list Horde AH",
     icon: DESK_ICONS.opportunities,
     bar: "bg-[#7fd693]",
-    badge: "bg-[#7fd693]/15 text-[#9ee0ad] border-[#7fd693]/35"
+    badge: "bg-[#7fd693]/15 text-[#9ee0ad] border-[#7fd693]/35",
+    accentBorder: "border-l-[#7fd693]"
   },
   reverse: {
     label: "Instant Snipes",
-    short: "Instant snipe",
-    desc: "AH below vendor sellback",
+    groupTitle: "Instant AH → Vendor Snipes",
+    short: "Instant",
+    desc: "AH below vendor sellback (0% cut)",
     icon: DESK_ICONS.reverse,
-    bar: "bg-[#c67df7]",
-    badge: "bg-[#c67df7]/15 text-[#dcb0fb] border-[#c67df7]/35"
+    bar: "bg-[#f09a62]",
+    badge: "bg-[#f09a62]/15 text-[#f6b98f] border-[#f09a62]/35",
+    accentBorder: "border-l-[#f09a62]"
   }
 };
+
+function buySourceTag(play: CampaignPlay): { label: string; cls: string } {
+  if (play.buySource === "vendor") {
+    return { label: "NPC", cls: "text-[#9ee0ad]" };
+  }
+  if (play.buySource === "ah-neutral") {
+    return { label: "BH AH", cls: "text-[#ffdf8e]" };
+  }
+  return { label: "Horde AH", cls: "text-[#f29584]" };
+}
 
 const PRESETS = [
   { target: "90", label: "90g · Lv 40 Mount", objective: "Level 40 Mount" },
@@ -110,6 +158,7 @@ export function GoldGoalView({
   craftingDeals,
   crossHouseDeals,
   reverseOpportunities,
+  sniperDeals,
   vendors,
   houseFloors,
   hideSpikes,
@@ -125,7 +174,12 @@ export function GoldGoalView({
   onSetCooldownUsed,
   goalCheckedSet,
   onToggleGoalChecked,
-  onClearGoalChecked
+  onClearGoalChecked,
+  priceSource,
+  snapshotTs,
+  lastUpdatedMs,
+  loadingPrices,
+  onRefreshPrices
 }: GoldGoalViewProps) {
   const [strategyFilter, setStrategyFilter] = useState<CampaignStrategy | "all">("all");
 
@@ -148,6 +202,7 @@ export function GoldGoalView({
           craftingDeals,
           crossHouseDeals,
           reverseOpportunities,
+          sniperDeals,
           vendors
         },
         {
@@ -159,7 +214,7 @@ export function GoldGoalView({
           strategies: goalState.strategies,
           professions: goalState.professions,
           professionSkills: myProfessions,
-          maxPlays: 14,
+          maxPlays: 15,
           hideSpikes,
           hideAllianceVendors,
           ignoredIds: ignoredSet
@@ -170,6 +225,7 @@ export function GoldGoalView({
       craftingDeals,
       crossHouseDeals,
       reverseOpportunities,
+      sniperDeals,
       vendors,
       deferredTarget,
       deferredCurrent,
@@ -185,23 +241,68 @@ export function GoldGoalView({
     ]
   );
 
-  const visiblePlays = useMemo(
-    () =>
-      strategyFilter === "all"
-        ? plan.plays
-        : plan.plays.filter(p => p.strategy === strategyFilter),
-    [plan.plays, strategyFilter]
-  );
+  const groupedPlays = useMemo(() => {
+    const strategies =
+      strategyFilter === "all" ? CAMPAIGN_STRATEGY_ORDER : ([strategyFilter] as readonly CampaignStrategy[]);
+    return strategies
+      .map(strategy => {
+        const plays = plan.plays.filter(p => p.strategy === strategy);
+        const dailySpend = plays.reduce((s, p) => s + p.dailySpend, 0);
+        const dailyProfit = plays.reduce((s, p) => s + p.dailyProfit, 0);
+        const doneInGroup = plays.filter(p => goalCheckedSet.has(p.key)).length;
+        const hordeTerms = [...new Set(plays.filter(p => p.buySource === "ah-horde").flatMap(p => p.shoppingTerms))];
+        const neutralTerms = [...new Set(plays.filter(p => p.buySource === "ah-neutral").flatMap(p => p.shoppingTerms))];
+        const waypoints = [...new Set(plays.map(p => p.waypointCommand).filter(Boolean) as string[])];
+        return {
+          strategy,
+          plays,
+          dailySpend,
+          dailyProfit,
+          doneInGroup,
+          hordeTerms,
+          neutralTerms,
+          waypoints
+        };
+      })
+      .filter(g => g.plays.length > 0);
+  }, [plan.plays, strategyFilter, goalCheckedSet]);
 
   const allWaypoints = useMemo(() => {
     const unique = [...new Set(plan.plays.map(p => p.waypointCommand).filter(Boolean) as string[])];
     return unique.join("\n");
   }, [plan.plays]);
 
-  const auctionatorList = useMemo(() => {
-    const terms = plan.plays.flatMap(p => p.shoppingTerms);
-    return buildAuctionatorSearchList(`Goal: ${goalState.objective || "1000g"}`, terms);
-  }, [plan.plays, goalState.objective]);
+  const hordeShoppingTerms = useMemo(
+    () => [...new Set(plan.plays.filter(p => p.buySource === "ah-horde").flatMap(p => p.shoppingTerms))],
+    [plan.plays]
+  );
+
+  const neutralShoppingTerms = useMemo(
+    () => [...new Set(plan.plays.filter(p => p.buySource === "ah-neutral").flatMap(p => p.shoppingTerms))],
+    [plan.plays]
+  );
+
+  const hordeAuctionatorList = useMemo(
+    () =>
+      hordeShoppingTerms.length > 0
+        ? buildAuctionatorSearchList(`Goal Horde AH: ${goalState.objective || "1000g"}`, hordeShoppingTerms)
+        : "",
+    [hordeShoppingTerms, goalState.objective]
+  );
+
+  const neutralAuctionatorList = useMemo(
+    () =>
+      neutralShoppingTerms.length > 0
+        ? buildAuctionatorSearchList(`Goal Blackwater AH: ${goalState.objective || "1000g"}`, neutralShoppingTerms)
+        : "",
+    [neutralShoppingTerms, goalState.objective]
+  );
+
+  const freshness = useMemo(() => formatSnapshotFreshness(snapshotTs, nowMs), [snapshotTs, nowMs]);
+  const lastCheckedText = useMemo(
+    () => (lastUpdatedMs ? new Date(lastUpdatedMs).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }) : null),
+    [lastUpdatedMs]
+  );
 
   const doneCount = plan.plays.filter(p => goalCheckedSet.has(p.key)).length;
   const doneProfit = plan.plays
@@ -264,14 +365,25 @@ export function GoldGoalView({
                 {goalState.objective || "Gold Campaign"}
               </h1>
               <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
-                Combines your best live Horde Crafting, Cross-House spreads, Vendor Flips, and Instant Snipes into a single realistic daily playbook sized to your bankroll.
+                Combines your best live Horde Crafting, AH Sniper flips, Cross-House spreads, Vendor Flips, and Instant Snipes into grouped daily action lists sized to your bankroll.
               </p>
             </div>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {plan.plays.length > 0 && (
-              <CopyButton text={auctionatorList} label="Copy Auctionator list" size="sm" />
+            {hordeAuctionatorList && (
+              <CopyButton
+                text={hordeAuctionatorList}
+                label={`Copy Horde AH list (${hordeShoppingTerms.length})`}
+                size="sm"
+              />
+            )}
+            {neutralAuctionatorList && (
+              <CopyButton
+                text={neutralAuctionatorList}
+                label={`Copy BH AH list (${neutralShoppingTerms.length})`}
+                size="sm"
+              />
             )}
             {allWaypoints && <CopyButton text={allWaypoints} label="Copy all /way" size="sm" />}
           </div>
@@ -713,10 +825,10 @@ export function GoldGoalView({
           <span className="text-xs text-[#667080]">Toggle which strategies you want in your daily 1,000g run</span>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5">
-          {(["crafting", "crossHouse", "vendor", "reverse"] as CampaignStrategy[]).map(strategy => {
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+          {CAMPAIGN_STRATEGY_ORDER.map(strategy => {
             const meta = STRATEGY_META[strategy];
-            const active = goalState.strategies[strategy];
+            const active = Boolean(goalState.strategies[strategy]);
             const stat = plan.breakdown.find(b => b.strategy === strategy);
             return (
               <button
@@ -776,12 +888,12 @@ export function GoldGoalView({
         )}
       </section>
 
-      {/* Today's Playbook Table */}
+      {/* Today's Grouped Playbook */}
       <section className="fv-panel overflow-hidden">
         <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex flex-wrap items-center gap-3">
             <span className="fv-diamond-head font-ui text-[14.5px] font-semibold text-[#ffdf8e]">
-              Today's Playbook ({plan.plays.length} plays)
+              Today's Playbook ({plan.plays.length} plays · {groupedPlays.length} {groupedPlays.length === 1 ? "group" : "groups"})
             </span>
             {plan.plays.length > 0 && (
               <span className="text-xs text-[#7fd693] tabular">
@@ -793,11 +905,39 @@ export function GoldGoalView({
                 )}
               </span>
             )}
+            <span
+              className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#0c0f14] border border-[rgba(168,186,206,0.16)] text-[11px] text-[#909aa8]"
+              title={freshness.detail}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${
+                  loadingPrices
+                    ? "bg-[#f3c95f] animate-pulse"
+                    : freshness.stale
+                      ? "bg-[#e8a25a]"
+                      : "bg-[#84c98e]"
+                }`}
+              />
+              <span>
+                {priceSource === "local" ? "Auctionator Local" : freshness.label}
+                {lastCheckedText ? ` · checked ${lastCheckedText}` : ""}
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={onRefreshPrices}
+              disabled={loadingPrices}
+              className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              title="Re-fetch latest hourly prices and recalculate Gold Goal"
+            >
+              <RefreshCw className={`w-3 h-3 text-[#8cc0fb] ${loadingPrices ? "animate-spin" : ""}`} />
+              <span>{loadingPrices ? "Updating…" : "Refresh prices"}</span>
+            </button>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="fv-inset rounded-[7px] p-0.5 inline-flex items-center gap-0.5 text-xs">
-              {(["all", "crafting", "crossHouse", "vendor", "reverse"] as const).map(tab => (
+            <div className="fv-inset rounded-[7px] p-0.5 inline-flex items-center gap-0.5 text-xs flex-wrap">
+              {(["all", ...CAMPAIGN_STRATEGY_ORDER] as const).map(tab => (
                 <button
                   key={tab}
                   type="button"
@@ -806,7 +946,7 @@ export function GoldGoalView({
                     strategyFilter === tab ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
                   }`}
                 >
-                  {tab === "all" ? "All" : STRATEGY_META[tab].short}
+                  {tab === "all" ? "All groups" : STRATEGY_META[tab].short}
                 </button>
               ))}
             </div>
@@ -823,137 +963,223 @@ export function GoldGoalView({
           </div>
         </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[820px]">
-            <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-2 w-10 text-center">DONE</th>
-                <th className="py-3 px-3 text-left">PLAY & ACTION</th>
-                <th className="py-3 px-3 text-right w-[135px]">CAPITAL</th>
-                <th className="py-3 px-3 text-right w-[150px]">DAILY PROFIT</th>
-                <th className="py-3 px-3 text-right w-[130px]">SPEED / CD</th>
-                <th className="py-3 pl-2 pr-4 text-right w-[130px]">TOOLS</th>
-              </tr>
-            </thead>
-            <tbody>
-              {!visiblePlays.length ? (
-                <tr>
-                  <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
-                    {plan.plays.length
-                      ? "No plays in this strategy filter. Switch back to All."
-                      : "No plays fit your current strategy toggles and spend cap. Enable more strategies or raise the spend cap."}
-                  </td>
-                </tr>
-              ) : (
-                visiblePlays.map(play => {
-                  const checked = goalCheckedSet.has(play.key);
-                  const meta = STRATEGY_META[play.strategy];
-                  return (
-                    <tr key={play.key} className={`fv-row ${checked ? "opacity-45" : ""}`}>
-                      <td className="py-2.5 pl-4 pr-2 text-center align-middle">
-                        <button
-                          type="button"
-                          onClick={() => onToggleGoalChecked(play.key)}
-                          aria-label={`Mark ${play.name} done`}
-                          className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
-                            checked
-                              ? "bg-[#7fd693] border-[#7fd693] text-[#0b0d11]"
-                              : "bg-[#0c0f14] border-[rgba(168,186,206,0.3)] hover:border-[#f3c95f]"
-                          }`}
-                        >
-                          {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                        </button>
-                      </td>
+        {!groupedPlays.length ? (
+          <div className="py-12 px-4 text-center text-sm text-[#909aa8]">
+            {plan.plays.length
+              ? "No plays in this strategy group. Switch back to All groups."
+              : "No plays fit your current strategy toggles and spend cap. Enable more strategies or raise the spend cap."}
+          </div>
+        ) : (
+          <div className="p-3 sm:p-4 space-y-4">
+            {groupedPlays.map(group => {
+              const meta = STRATEGY_META[group.strategy];
+              const groupHordeList =
+                group.hordeTerms.length > 0
+                  ? buildAuctionatorSearchList(`Goal · ${meta.label} (Horde AH)`, group.hordeTerms)
+                  : "";
+              const groupNeutralList =
+                group.neutralTerms.length > 0
+                  ? buildAuctionatorSearchList(`Goal · ${meta.label} (Blackwater AH)`, group.neutralTerms)
+                  : "";
+              const groupWaypoints = group.waypoints.join("\n");
 
-                      <td className="py-2.5 px-3 align-middle">
-                        <div
-                          data-item-id={play.itemId}
-                          data-item-name={play.name}
-                          data-item-quality={play.quality}
-                          data-item-icon={play.icon}
-                          className="flex items-center gap-3 min-w-0"
-                        >
-                          <ItemIcon icon={play.icon} quality={play.quality} category={play.category} />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span
-                                className={`font-ui text-[13.5px] font-semibold leading-snug ${
-                                  checked ? "line-through" : ""
-                                } ${rarityTextClass(play.quality)}`}
-                              >
-                                {play.name}
-                              </span>
-                              <span className={`px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold border ${meta.badge}`}>
-                                {meta.short}
-                              </span>
-                            </div>
-                            <div className="text-[11.5px] text-[#c5cbd6] mt-0.5">{play.actionLabel}</div>
-                            <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
-                          </div>
-                        </div>
-                      </td>
+              const hordeButtonLabel =
+                group.strategy === "crafting"
+                  ? `Copy AH mats (${group.hordeTerms.length})`
+                  : group.strategy === "crossHouse"
+                    ? `Copy Horde AH buys (${group.hordeTerms.length})`
+                    : `Copy Auctionator list (${group.hordeTerms.length})`;
 
-                      <td className="py-2.5 px-3 text-right align-middle">
-                        <Money value={play.dailySpend} />
-                        <div className="text-[10.5px] text-[#667080] mt-0.5 tabular">
-                          {play.cooldownHours ? "per craft" : `${play.unitsPerDay}× / day`}
-                        </div>
-                      </td>
+              return (
+                <div
+                  key={group.strategy}
+                  className={`rounded-[10px] border border-[rgba(168,186,206,0.14)] border-l-[3px] ${meta.accentBorder} bg-[#0e1218] overflow-hidden`}
+                >
+                  {/* Group Header */}
+                  <div className="px-4 py-2.5 bg-[#131922] border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+                      <WowIcon icon={meta.icon} size={22} ring="bronze" />
+                      <h3 className="font-ui text-[13.5px] font-bold text-[#f3f1eb]">
+                        {meta.groupTitle}
+                      </h3>
+                      <span className={`px-2 py-0.5 rounded-full text-[10.5px] font-semibold border ${meta.badge}`}>
+                        {group.plays.length} {group.plays.length === 1 ? "play" : "plays"}
+                      </span>
+                      {group.doneInGroup > 0 && (
+                        <span className="text-[11px] font-semibold text-[#7fd693] tabular">
+                          {group.doneInGroup}/{group.plays.length} done
+                        </span>
+                      )}
+                      <span className="hidden md:inline-flex items-center gap-1.5 text-[11.5px] text-[#909aa8] ml-1">
+                        <span>Capital</span>
+                        <Money value={group.dailySpend} size="sm" />
+                        <span className="text-[#4a5568]">·</span>
+                        <span>Daily</span>
+                        <Money value={group.dailyProfit} sign="+" tone="positive" size="sm" />
+                      </span>
+                    </div>
 
-                      <td className="py-2.5 px-3 text-right align-middle">
-                        <ProfitCell profit={play.dailyProfit} roi={play.roi} />
-                      </td>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {groupHordeList && (
+                        <CopyButton text={groupHordeList} label={hordeButtonLabel} />
+                      )}
+                      {groupNeutralList && (
+                        <CopyButton
+                          text={groupNeutralList}
+                          label={`Copy BH AH buys (${group.neutralTerms.length})`}
+                        />
+                      )}
+                      {groupWaypoints && (
+                        <CopyButton text={groupWaypoints} label="Copy group /way" />
+                      )}
+                    </div>
+                  </div>
 
-                      <td className="py-2.5 px-3 text-right align-middle">
-                        {play.cooldownHours ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-xs font-bold text-[#eea08e]">
-                              {play.cooldownHours % 24 === 0 ? `${play.cooldownHours / 24}d cooldown` : `${play.cooldownHours}h CD`}
-                            </span>
-                            <span className="text-[10.5px] text-[#667080]">amortized / day</span>
-                          </div>
-                        ) : play.stockDays === 0 ? (
-                          <div className="flex flex-col items-end">
-                            <span className="text-xs font-bold text-[#7fd693]">Instant</span>
-                            <span className="text-[10.5px] text-[#667080]">0% vendor sale</span>
-                          </div>
-                        ) : (
-                          <StockSpeed demand={play.demand} stockDays={play.stockDays} />
-                        )}
-                      </td>
+                  {/* Group Table */}
+                  <div className="overflow-x-auto">
+                    <table className="w-full border-collapse min-w-[860px]">
+                      <thead>
+                        <tr className="fv-table-head text-[10px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
+                          <th className="py-2.5 pl-4 pr-2 w-10 text-center">DONE</th>
+                          <th className="py-2.5 px-3 text-left">PLAY &amp; ACTION</th>
+                          <th className="py-2.5 px-3 text-right w-[210px]">LIVE BUY → SELL</th>
+                          <th className="py-2.5 px-3 text-right w-[120px]">CAPITAL</th>
+                          <th className="py-2.5 px-3 text-right w-[140px]">DAILY PROFIT</th>
+                          <th className="py-2.5 px-3 text-right w-[120px]">SPEED / CD</th>
+                          <th className="py-2.5 pl-2 pr-4 text-right w-[185px]">TOOLS</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {group.plays.map(play => {
+                          const checked = goalCheckedSet.has(play.key);
+                          const srcTag = buySourceTag(play);
+                          const rowAhList =
+                            play.shoppingTerms.length > 0
+                              ? buildAuctionatorSearchList(play.name, play.shoppingTerms)
+                              : "";
+                          return (
+                            <tr key={play.key} className={`fv-row ${checked ? "opacity-45" : ""}`}>
+                              <td className="py-2.5 pl-4 pr-2 text-center align-middle">
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleGoalChecked(play.key)}
+                                  aria-label={`Mark ${play.name} done`}
+                                  className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
+                                    checked
+                                      ? "bg-[#7fd693] border-[#7fd693] text-[#0b0d11]"
+                                      : "bg-[#0c0f14] border-[rgba(168,186,206,0.3)] hover:border-[#f3c95f]"
+                                  }`}
+                                >
+                                  {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                                </button>
+                              </td>
 
-                      <td className="py-2.5 pl-2 pr-4 text-right align-middle">
-                        <div className="inline-flex items-center justify-end gap-1.5">
-                          {play.waypointCommand ? (
-                            <CopyButton text={play.waypointCommand} label="/way" />
-                          ) : (
-                            <a
-                              href={`https://umbralmarket.com/forever/item/${play.itemId}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
-                              title="Check on Umbral Market"
-                            >
-                              AH <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
-                          )}
-                          <button
-                            type="button"
-                            onClick={() => onToggleIgnored(play.itemId)}
-                            title="Skip this item and replace with next best play"
-                            className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
-                          >
-                            <EyeOff className="w-3.5 h-3.5" />
-                          </button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                              <td className="py-2.5 px-3 align-middle">
+                                <div
+                                  data-item-id={play.itemId}
+                                  data-item-name={play.name}
+                                  data-item-quality={play.quality}
+                                  data-item-icon={play.icon}
+                                  className="flex items-center gap-3 min-w-0"
+                                >
+                                  <ItemIcon icon={play.icon} quality={play.quality} category={play.category} />
+                                  <div className="min-w-0">
+                                    <div className="flex items-center gap-2 flex-wrap">
+                                      <span
+                                        className={`font-ui text-[13.5px] font-semibold leading-snug ${
+                                          checked ? "line-through" : ""
+                                        } ${rarityTextClass(play.quality)}`}
+                                      >
+                                        {play.name}
+                                      </span>
+                                    </div>
+                                    <div className="text-[11.5px] text-[#c5cbd6] mt-0.5">{play.actionLabel}</div>
+                                    <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
+                                  </div>
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 px-3 text-right align-middle">
+                                <div className="inline-flex items-center justify-end gap-1.5 flex-wrap">
+                                  <Money value={play.unitCost} size="sm" />
+                                  <span className="text-[#667080] text-[11px]">→</span>
+                                  <Money value={play.unitSell || null} size="sm" tone="gold" />
+                                </div>
+                                <div className="text-[10.5px] mt-0.5">
+                                  <span className={`font-semibold ${srcTag.cls}`}>{srcTag.label}</span>
+                                  <span className="text-[#667080]"> · per unit</span>
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 px-3 text-right align-middle">
+                                <Money value={play.dailySpend} />
+                                <div className="text-[10.5px] text-[#667080] mt-0.5 tabular">
+                                  {play.cooldownHours ? "per craft" : `${play.unitsPerDay}× / day`}
+                                </div>
+                              </td>
+
+                              <td className="py-2.5 px-3 text-right align-middle">
+                                <ProfitCell profit={play.dailyProfit} roi={play.roi} />
+                              </td>
+
+                              <td className="py-2.5 px-3 text-right align-middle">
+                                {play.cooldownHours ? (
+                                  <div className="flex flex-col items-end">
+                                    <span className="text-xs font-bold text-[#eea08e]">
+                                      {play.cooldownHours % 24 === 0 ? `${play.cooldownHours / 24}d cooldown` : `${play.cooldownHours}h CD`}
+                                    </span>
+                                    <span className="text-[10.5px] text-[#667080]">amortized / day</span>
+                                  </div>
+                                ) : play.stockDays === 0 ? (
+                                  <div className="flex flex-col items-end">
+                                    <span className="text-xs font-bold text-[#7fd693]">Instant</span>
+                                    <span className="text-[10.5px] text-[#667080]">0% vendor sale</span>
+                                  </div>
+                                ) : (
+                                  <StockSpeed demand={play.demand} stockDays={play.stockDays} />
+                                )}
+                              </td>
+
+                              <td className="py-2.5 pl-2 pr-4 text-right align-middle">
+                                <div className="inline-flex items-center justify-end gap-1.5">
+                                  {play.waypointCommand ? (
+                                    <CopyButton text={play.waypointCommand} label="/way" />
+                                  ) : rowAhList ? (
+                                    <CopyButton
+                                      text={rowAhList}
+                                      label={play.strategy === "crafting" ? "AH mats" : "AH list"}
+                                    />
+                                  ) : null}
+                                  <a
+                                    href={`https://umbralmarket.com/forever/item/${play.itemId}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
+                                    title="Check on Umbral Market"
+                                  >
+                                    AH <ExternalLink className="w-2.5 h-2.5" />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleIgnored(play.itemId)}
+                                    title="Skip this item and replace with next best play"
+                                    className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                  >
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                  </button>
+                                </div>
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
       </section>
     </div>
   );
