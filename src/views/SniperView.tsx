@@ -588,7 +588,7 @@ export function SniperView({
                             </td>
 
                             <td className="py-2.5 px-2.5 align-middle">
-                              <div className="flex items-center flex-wrap gap-1.5 text-[12px]">
+                              <div className="flex flex-col items-start gap-1 text-[12px]">
                                 <a
                                   href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
                                   target="_blank"
