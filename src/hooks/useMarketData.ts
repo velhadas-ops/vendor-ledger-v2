@@ -354,22 +354,15 @@ export function useMarketData(honoredDiscount: boolean) {
     }
   }, [activeScan, sellbacks]);
 
-  const crossHouseDeals = useMemo(() => {
-    if (!houseScans) return [];
+  const { crossHouseDeals, crossHouseAlignError } = useMemo(() => {
+    if (!houseScans) return { crossHouseDeals: [], crossHouseAlignError: crossError };
     try {
-      return buildCrossHouseDeals(houseScans);
-    } catch {
-      return [];
-    }
-  }, [houseScans]);
-
-  const crossHouseAlignError = useMemo(() => {
-    if (!houseScans) return crossError;
-    try {
-      buildCrossHouseDeals(houseScans);
-      return crossError;
+      return { crossHouseDeals: buildCrossHouseDeals(houseScans), crossHouseAlignError: crossError };
     } catch (err) {
-      return err instanceof Error ? err.message : String(err);
+      return {
+        crossHouseDeals: [],
+        crossHouseAlignError: err instanceof Error ? err.message : String(err)
+      };
     }
   }, [houseScans, crossError]);
 

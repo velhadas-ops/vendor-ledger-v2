@@ -207,6 +207,8 @@ export interface CraftingDeal {
   cost: number | null;
   floor: number | null;
   market: number | null;
+  vendorSellValue: number | null;
+  vendorBeatsAh: boolean;
   gross: number | null;
   net: number | null;
   profit: number | null;

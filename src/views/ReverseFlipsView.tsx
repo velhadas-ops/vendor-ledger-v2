@@ -7,6 +7,7 @@ import type { ReverseOpportunityItem } from "../domain/types.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
@@ -144,11 +145,12 @@ export function ReverseFlipsView({
             key={key}
             type="button"
             onClick={() => setCategory(key)}
-            className={`h-[34px] px-3 rounded-[8px] font-ui text-[13px] font-bold cursor-pointer ${
+            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[13px] font-bold cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
-            {label}
+            <WowIcon icon={CATEGORY_ICONS[key]} size={20} ring={category === key ? "gold" : "bronze"} />
+            <span>{label}</span>
           </button>
         ))}
       </div>
@@ -233,9 +235,12 @@ export function ReverseFlipsView({
                     PROFIT / UNIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[135px]">
+                <th
+                  className="py-3 px-3 text-right w-[145px]"
+                  title="Upper bound if all listed units were priced at the lowest floor — verify stack price in game"
+                >
                   <button type="button" onClick={() => toggleSort("totalProfit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    STACK MAX {sort === "totalProfit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                    UP TO (FLOOR) {sort === "totalProfit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th className="py-3 px-3 text-right w-[90px]">

@@ -9,6 +9,7 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
+import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
 import { OpportunityExpandedDetail } from "./TradeNowView.tsx";
 
 interface OpportunitiesViewProps {
@@ -189,11 +190,12 @@ export function OpportunitiesView({
               if ((key === "firstaid" || key === "manuals") && minDemand === "1") setMinDemand("0");
               setLimit(50);
             }}
-            className={`h-[34px] px-3 rounded-[8px] font-ui text-[13px] font-bold cursor-pointer ${
+            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[13px] font-bold cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
-            {label}
+            <WowIcon icon={CATEGORY_ICONS[key]} size={20} ring={category === key ? "gold" : "bronze"} />
+            <span>{label}</span>
           </button>
         ))}
       </div>

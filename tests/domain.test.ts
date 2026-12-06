@@ -252,6 +252,36 @@ describe("crafting deals with vendor reagent support", () => {
     expect(deals[0].profit).toBe(Math.floor(300000 * 0.95) - 100000);
     expect(deals[0].dailyPotential).toBe(Math.floor((deals[0].profit ?? 0) * 0.25));
   });
+
+  it("detects when vendoring a crafted item pays more than selling on the AH", () => {
+    const recipes: CraftingRecipeFeed = {
+      recipes: [
+        {
+          profession: "first-aid",
+          product: 14530,
+          qty: 1,
+          name: "Heavy Runecloth Bandage",
+          spell: 18630,
+          skill: 290,
+          reagents: [[14047, 2]]
+        }
+      ]
+    };
+    const scan = makeScan([
+      [14047, "", "", "Runecloth", 1, "", 7, 150, 150, 150, 200, 10, 0, 100, 0.9],
+      [14530, "", "", "Heavy Runecloth Bandage", 1, "", 0, 300, 300, 300, 5, 2, 0, 10, 0.5]
+    ]);
+    const sellbacks = {
+      values: {
+        14530: [400, "Heavy Runecloth Bandage", "Consumable"] as [number, string, string]
+      }
+    };
+    const deals = buildCraftingDeals(recipes, scan, "horde", { sellbacks });
+    expect(deals[0].vendorBeatsAh).toBe(true);
+    expect(deals[0].vendorSellValue).toBe(400);
+    expect(deals[0].net).toBe(400);
+    expect(deals[0].profit).toBe(400 - 300);
+  });
 });
 
 describe("cross-house arbitrage & lookup", () => {

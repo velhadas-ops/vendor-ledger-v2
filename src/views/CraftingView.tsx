@@ -27,6 +27,7 @@ import type {
   CraftingRecipeFeed,
   HouseScans,
   ItemCatalog,
+  SellbackCatalog,
   VendorCatalog
 } from "../domain/types.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
@@ -35,6 +36,7 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
+import { HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CraftingViewProps {
   recipeData: CraftingRecipeFeed | null;
@@ -45,6 +47,7 @@ interface CraftingViewProps {
   localScan: AuctionScan | null;
   itemCatalog: ItemCatalog | null;
   vendors: VendorCatalog | null;
+  sellbacks: SellbackCatalog | null;
   honoredDiscount: boolean;
   useVendorReagents: boolean;
   hideSpikes: boolean;
@@ -227,7 +230,9 @@ function RecipeExpandedDetail({
             </div>
             <div className="flex justify-between text-[#978a73]">
               <span>
-                Sells for, after {deal.cutPercent}% cut ({crafts * deal.yieldQty}×)
+                {deal.vendorBeatsAh
+                  ? `Vendor sellback (${crafts * deal.yieldQty}× · 0% cut)`
+                  : `Sells for, after ${deal.cutPercent}% cut (${crafts * deal.yieldQty}×)`}
               </span>
               <Money value={totalNet} size="sm" />
             </div>
@@ -288,6 +293,16 @@ function RecipeExpandedDetail({
               <dt className="text-[#978a73]">Stock speed</dt>
               <dd className="text-[#f3e9d7] tabular">
                 {deal.stockDays !== null ? `${stockDaysText(deal.stockDays)}d · ${speedLabel(deal.stockDays)}` : "—"}
+              </dd>
+            </div>
+            <div className="flex justify-between py-1.5">
+              <dt className="text-[#978a73]">A vendor pays ({deal.yieldQty}×)</dt>
+              <dd>
+                <Money
+                  value={deal.vendorSellValue}
+                  size="sm"
+                  tone={deal.vendorBeatsAh ? "positive" : "muted"}
+                />
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
@@ -380,6 +395,7 @@ export function CraftingView({
   localScan,
   itemCatalog,
   vendors,
+  sellbacks,
   honoredDiscount,
   useVendorReagents,
   hideSpikes,
@@ -419,13 +435,14 @@ export function CraftingView({
       return buildCraftingDeals(recipeData, selectedScan, house, {
         itemCatalog,
         vendors,
+        sellbacks,
         useVendorReagents,
         honoredDiscount
       });
     } catch {
       return [];
     }
-  }, [recipeData, selectedScan, house, itemCatalog, vendors, useVendorReagents, honoredDiscount]);
+  }, [recipeData, selectedScan, house, itemCatalog, vendors, sellbacks, useVendorReagents, honoredDiscount]);
 
   const profCounts = useMemo(() => {
     const counts: Record<string, number> = { all: allDeals.length };
@@ -676,7 +693,7 @@ export function CraftingView({
         </div>
       </section>
 
-      {/* Profession Filter Chips */}
+      {/* Profession Filter Chips with WoW Profession Icons */}
       <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Professions">
         {PROF_ORDER.map(prof => {
           const active = profession === prof;
@@ -690,10 +707,11 @@ export function CraftingView({
                 setProfession(prof);
                 setLimit(60);
               }}
-              className={`h-[36px] px-3 rounded-[8px] inline-flex items-center gap-2 text-[13px] font-ui font-bold cursor-pointer ${
+              className={`h-[38px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 text-[13.5px] font-ui font-bold cursor-pointer ${
                 active ? "fv-pill-active" : "fv-pill"
               }`}
             >
+              <WowIcon icon={PROFESSION_ICONS[prof]} size={22} ring={active ? "gold" : "bronze"} />
               <span>{label}</span>
               <span className={`text-[11px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#6e6354]"}`}>
                 {count.toLocaleString()}
@@ -722,14 +740,14 @@ export function CraftingView({
               />
             </div>
 
-            {/* Price source segmented pills */}
+            {/* Price source segmented pills with House Crests */}
             <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
               {(["horde", "neutral", "alliance", "local"] as CraftingHouseKey[]).map(h => (
                 <button
                   key={h}
                   type="button"
                   onClick={() => setHouse(h)}
-                  className={`px-2.5 h-8 rounded-[6px] text-xs font-semibold transition-colors cursor-pointer ${
+                  className={`px-2.5 h-8 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
                     house === h
                       ? h === "horde"
                         ? "fv-horde-pill"
@@ -737,7 +755,12 @@ export function CraftingView({
                       : "text-[#978a73] hover:text-[#f3e9d7]"
                   }`}
                 >
-                  {h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}
+                  <WowIcon
+                    icon={HOUSE_ICONS[h]}
+                    size={16}
+                    ring={h === "horde" ? "horde" : h === "alliance" ? "alliance" : h === "neutral" ? "neutral" : "bronze"}
+                  />
+                  <span>{h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}</span>
                 </button>
               ))}
             </div>
@@ -1036,8 +1059,12 @@ export function CraftingView({
 
                             <td className="py-2.5 px-3 text-right align-middle">
                               <Money value={deal.net} emptyText="No listing" />
-                              <div className="text-[11px] text-[#6e6354] mt-0.5">
-                                {deal.floor !== null ? `after ${deal.cutPercent}% cut` : "unlisted"}
+                              <div className={`text-[11px] mt-0.5 ${deal.vendorBeatsAh ? "text-[#8fd494]" : "text-[#6e6354]"}`}>
+                                {deal.vendorBeatsAh
+                                  ? "vendor pays more"
+                                  : deal.floor !== null
+                                    ? `after ${deal.cutPercent}% cut`
+                                    : "unlisted"}
                               </div>
                             </td>
 
@@ -1058,12 +1085,19 @@ export function CraftingView({
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">
-                              <StockSpeed
-                                demand={deal.demand}
-                                stockDays={deal.stockDays}
-                                stockQty={deal.stockQty}
-                                saleRate={deal.saleRate}
-                              />
+                              {deal.vendorBeatsAh ? (
+                                <div className="flex flex-col items-end">
+                                  <span className="text-[13.5px] font-bold text-[#8fd494]">Always</span>
+                                  <span className="text-[11px] text-[#6e6354]">to a vendor</span>
+                                </div>
+                              ) : (
+                                <StockSpeed
+                                  demand={deal.demand}
+                                  stockDays={deal.stockDays}
+                                  stockQty={deal.stockQty}
+                                  saleRate={deal.saleRate}
+                                />
+                              )}
                             </td>
 
                             <td className="py-2.5 pl-1 pr-3 text-right">

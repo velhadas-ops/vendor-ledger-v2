@@ -7,6 +7,7 @@ import type { CrossHouseDeal, HouseKey, HouseScans } from "../domain/types.ts";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
+import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CrossHouseViewProps {
   deals: CrossHouseDeal[];
@@ -252,19 +253,22 @@ export function CrossHouseView({
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[115px]">
-                  <button type="button" onClick={() => toggleSort("horde")} className="hover:text-[#e0503f] cursor-pointer">
-                    HORDE
+                <th className="py-3 px-3 text-right w-[125px]">
+                  <button type="button" onClick={() => toggleSort("horde")} className="inline-flex items-center gap-1.5 hover:text-[#e0503f] cursor-pointer">
+                    <WowIcon icon={HOUSE_ICONS.horde} size={15} ring="horde" />
+                    <span>HORDE</span>
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[115px]">
-                  <button type="button" onClick={() => toggleSort("neutral")} className="hover:text-[#e0ad4a] cursor-pointer">
-                    BLACKWATER
+                <th className="py-3 px-3 text-right w-[135px]">
+                  <button type="button" onClick={() => toggleSort("neutral")} className="inline-flex items-center gap-1.5 hover:text-[#e0ad4a] cursor-pointer">
+                    <WowIcon icon={HOUSE_ICONS.neutral} size={15} ring="neutral" />
+                    <span>BLACKWATER</span>
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[115px] hidden xl:table-cell">
-                  <button type="button" onClick={() => toggleSort("alliance")} className="hover:text-[#4f93ea] cursor-pointer">
-                    ALLIANCE
+                <th className="py-3 px-3 text-right w-[125px] hidden xl:table-cell">
+                  <button type="button" onClick={() => toggleSort("alliance")} className="inline-flex items-center gap-1.5 hover:text-[#4f93ea] cursor-pointer">
+                    <WowIcon icon={HOUSE_ICONS.alliance} size={15} ring="alliance" />
+                    <span>ALLIANCE</span>
                   </button>
                 </th>
                 <th className="py-3 px-3 text-left w-[155px]">ROUTE</th>

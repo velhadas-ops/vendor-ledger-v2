@@ -19,6 +19,7 @@ import { CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
+import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
 import { CraftingView } from "./views/CraftingView.tsx";
@@ -230,8 +231,8 @@ export function App() {
             </span>
           </button>
 
-          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold fv-horde-pill">
-            <span className="w-1.5 h-1.5 rounded-full bg-[#e0503f]" />
+          <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-full text-[11px] font-bold fv-horde-pill">
+            <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" className="rounded-full!" />
             EU · PvP · Horde
           </span>
         </div>
@@ -298,11 +299,12 @@ export function App() {
             <button
               type="button"
               onClick={() => market.setSource("api")}
-              className={`px-3 h-8 rounded-[7px] text-xs font-semibold cursor-pointer transition-colors ${
+              className={`px-2.5 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                 market.source === "api" ? "fv-horde-pill" : "text-[#978a73] hover:text-[#f3e9d7]"
               }`}
             >
-              Online AH (EU PvP Horde)
+              <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
+              <span>Online AH (EU PvP Horde)</span>
             </button>
             <button
               type="button"
@@ -382,24 +384,21 @@ export function App() {
                     key={item.id}
                     type="button"
                     onClick={() => selectView(item.id)}
-                    className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[7px] text-left transition-all cursor-pointer ${
+                    className={`relative w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[7px] text-left transition-all cursor-pointer ${
                       active
                         ? "fv-pill-active"
                         : item.highlight
-                          ? "bg-[#f3c95f]/[0.04] border border-[rgba(243,201,95,0.22)] hover:border-[rgba(243,201,95,0.45)] text-[#f3e9d7]"
+                          ? "bg-[#f3c95f]/[0.05] border border-[rgba(243,201,95,0.24)] hover:border-[rgba(243,201,95,0.48)] text-[#f3e9d7]"
                           : "border border-transparent hover:bg-[#231c16]/80 text-[#cdbfa7] hover:text-[#f3e9d7]"
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
-                      <span
-                        className={`w-7 h-7 rounded-[6px] grid place-items-center shrink-0 border ${
-                          active
-                            ? "bg-[#231c16] border-[#f3c95f]/45 text-[#ffdf8e]"
-                            : "bg-[#110e0b] border-[rgba(214,177,120,0.14)] text-[#c9a36b]"
-                        }`}
-                      >
-                        <Icon className="w-3.5 h-3.5" />
-                      </span>
+                      <WowIcon
+                        icon={DESK_ICONS[item.id]}
+                        size={26}
+                        ring={active || item.highlight ? "gold" : "bronze"}
+                        fallback={<Icon className="w-3.5 h-3.5 text-[#c9a36b]" />}
+                      />
                       <div className="min-w-0">
                         <div className="font-ui text-[14px] font-bold leading-tight truncate">{item.label}</div>
                         <div className="text-[10.5px] text-[#6e6354] truncate">{item.sub}</div>
@@ -508,6 +507,7 @@ export function App() {
               localScan={market.localScan}
               itemCatalog={market.itemCatalog}
               vendors={market.vendors}
+              sellbacks={market.sellbacks}
               honoredDiscount={prefs.honoredDiscount}
               useVendorReagents={prefs.useVendorReagents}
               hideSpikes={prefs.hideSpikes}

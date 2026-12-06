@@ -8,6 +8,7 @@ import type {
   CraftingRecipeFeed,
   CraftingRecipeRaw,
   ItemCatalog,
+  SellbackCatalog,
   VendorCatalog
 } from "./types.ts";
 
@@ -101,6 +102,7 @@ function plainPrices(scan: AuctionScan | null | undefined): Map<number, PlainPri
 export interface BuildCraftingOptions {
   itemCatalog?: ItemCatalog | null;
   vendors?: VendorCatalog | null;
+  sellbacks?: SellbackCatalog | null;
   useVendorReagents?: boolean;
   honoredDiscount?: boolean;
 }
@@ -119,6 +121,7 @@ export function buildCraftingDeals(
     (options.itemCatalog?.items || []).map(([id, name]) => [Number(id), String(name)])
   );
   const vendors = options.useVendorReagents ? options.vendors || null : null;
+  const sellbackValues = options.sellbacks?.values || null;
   const honored = Boolean(options.honoredDiscount);
   const cutPercent = house === "neutral" ? 15 : 5;
   const deals: CraftingDeal[] = [];
@@ -207,18 +210,29 @@ export function buildCraftingDeals(
 
     const gross =
       product && Number.isSafeInteger(product.floor * yieldQty) ? product.floor * yieldQty : null;
-    const net = gross === null ? null : Math.floor((gross * (100 - cutPercent)) / 100);
+    const ahNet = gross === null ? null : Math.floor((gross * (100 - cutPercent)) / 100);
+    const unitSellback = hasProduct && sellbackValues?.[productId]?.[0] ? Number(sellbackValues[productId][0]) : null;
+    const vendorSellValue =
+      unitSellback && Number.isSafeInteger(unitSellback * yieldQty) ? unitSellback * yieldQty : null;
+    const vendorBeatsAh = vendorSellValue !== null && (ahNet === null || vendorSellValue > ahNet);
+    const net = vendorBeatsAh ? vendorSellValue : ahNet;
     const profit = net === null || cost === null ? null : net - cost;
     const demand = product?.demand ?? null;
     const stockDays = product ? stockCoverage(product.qty, demand) : null;
     const cooldownHours = cooldownHoursFor(recipe);
     const cooldownDays = cooldownHours ? cooldownHours / 24 : null;
     const dailyPotential =
-      profit === null || demand === null
+      profit === null
         ? null
-        : profit > 0 && demand > 0
-          ? Math.floor(profit * Math.min(demand / yieldQty, 3, cooldownDays ? 1 / cooldownDays : Infinity))
-          : 0;
+        : vendorBeatsAh
+          ? profit > 0
+            ? Math.floor(profit * Math.min(3, cooldownDays ? 1 / cooldownDays : Infinity))
+            : 0
+          : demand === null
+            ? null
+            : profit > 0 && demand > 0
+              ? Math.floor(profit * Math.min(demand / yieldQty, 3, cooldownDays ? 1 / cooldownDays : Infinity))
+              : 0;
 
     const taughtBy = Array.isArray(recipe.taught_by)
       ? recipe.taught_by
@@ -251,6 +265,8 @@ export function buildCraftingDeals(
       cost,
       floor: product?.floor ?? null,
       market: product?.market || null,
+      vendorSellValue,
+      vendorBeatsAh,
       gross,
       net,
       profit,
