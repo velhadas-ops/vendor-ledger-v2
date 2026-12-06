@@ -297,6 +297,7 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
       saleRate: 0.42,
       auctions: 4,
       qty: 4,
+      stockDays: 4 / 6,
       allianceFloor: 780_000,
       tier: "hot",
       reason: "25% below Alliance-capped fair value"
@@ -432,6 +433,7 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
       saleRate: 0.35,
       auctions: 8,
       qty: 10, // 10 / 1.5 = 6.67d -> Slow
+      stockDays: 10 / 1.5,
       allianceFloor: 195_000,
       tier: "hot",
       reason: "50% below fair value"

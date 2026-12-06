@@ -1,3 +1,4 @@
+import { stockCoverage } from "./money.ts";
 import type { AuctionScan, HouseScans } from "./types.ts";
 
 export type SniperCategory = "weapon" | "armor";
@@ -24,6 +25,7 @@ export interface SniperDeal {
   saleRate: number;
   auctions: number;
   qty: number;
+  stockDays: number | null;
   allianceFloor: number | null;
   tier: SniperTier;
   reason: string;
@@ -187,6 +189,7 @@ export function buildSniperDeals(
       saleRate,
       auctions,
       qty,
+      stockDays: stockCoverage(qty, demand),
       allianceFloor: ally?.floor ?? null,
       tier,
       reason: reasons.join(" · ")

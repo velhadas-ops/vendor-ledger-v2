@@ -35,6 +35,7 @@ import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
+import { StockSpeed } from "../components/StockSpeed.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
@@ -583,7 +584,7 @@ export function SniperView({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[980px]">
+              <table className="w-full border-collapse min-w-[1080px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-2 text-left">
@@ -591,35 +592,40 @@ export function SniperView({
                         RARE RECIPE / ITEM {rareSort === "name" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-left w-[225px]">
+                    <th className="py-3 px-2.5 text-left w-[220px]">
                       <button type="button" onClick={() => toggleRareSort("zone")} className="hover:text-[#ffdf8e] cursor-pointer">
                         VENDOR &amp; /WAY {rareSort === "zone" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[100px]">
+                    <th className="py-3 px-2.5 text-right w-[96px]">
                       <button type="button" onClick={() => toggleRareSort("vendorCost")} className="hover:text-[#ffdf8e] cursor-pointer">
                         BUY {rareSort === "vendorCost" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[118px]">
+                    <th className="py-3 px-2.5 text-right w-[112px]">
                       <button type="button" onClick={() => toggleRareSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
                         HORDE AH {rareSort === "floor" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[132px]">
+                    <th className="py-3 px-2.5 text-right w-[124px]">
                       <button type="button" onClick={() => toggleRareSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
                         NET PROFIT {rareSort === "profit" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[155px]">RESPAWN / CHECK</th>
-                    <th className="py-3 pl-2 pr-2 text-right w-[108px]">TOOLS</th>
+                    <th className="py-3 px-2.5 text-right w-[120px]">
+                      <button type="button" onClick={() => toggleRareSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
+                        SELLS {rareSort === "demand" ? (rareDir === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-3 px-2.5 text-right w-[148px]">RESPAWN / CHECK</th>
+                    <th className="py-3 pl-2 pr-2 text-right w-[104px]">TOOLS</th>
                     <th className="py-3 pl-1 pr-3 w-8" />
                   </tr>
                 </thead>
                 <tbody>
                   {!filteredRare.length ? (
                     <tr>
-                      <td colSpan={8} className="py-12 px-4 text-center text-sm text-[#909aa8]">
+                      <td colSpan={9} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                         No rare vendor spawns match your current filters. Lower Min profit or switch to All hubs.
                       </td>
                     </tr>
@@ -711,6 +717,15 @@ export function SniperView({
                               ) : (
                                 <span className="text-xs text-[#667080]">Open market</span>
                               )}
+                            </td>
+
+                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                              <StockSpeed
+                                demand={row.demand}
+                                stockDays={row.stockDays}
+                                stockQty={row.qty}
+                                saleRate={row.saleRate}
+                              />
                             </td>
 
                             <td
@@ -811,7 +826,7 @@ export function SniperView({
 
                           {open && (
                             <tr>
-                              <td colSpan={8} className="p-0">
+                              <td colSpan={9} className="p-0">
                                 <div className="fv-det px-5 py-4 space-y-3 text-xs">
                                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
                                     <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
@@ -1031,9 +1046,9 @@ export function SniperView({
                     EST. PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-2.5 text-right w-[112px]">
+                <th className="py-3 px-2.5 text-right w-[124px]">
                   <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    LIQUIDITY {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
+                    SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th className="py-3 pl-1 pr-3 w-7" />
@@ -1121,12 +1136,12 @@ export function SniperView({
                         </td>
 
                         <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <div className="text-xs font-semibold text-[#f1efe9] tabular">
-                            ≈{deal.demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}/d
-                          </div>
-                          <div className="text-[10.5px] text-[#909aa8] tabular mt-0.5">
-                            {Math.round(deal.saleRate * 100)}% sell · {deal.auctions} ah
-                          </div>
+                          <StockSpeed
+                            demand={deal.demand}
+                            stockDays={deal.stockDays}
+                            stockQty={deal.qty}
+                            saleRate={deal.saleRate}
+                          />
                         </td>
 
                         <td className="py-2.5 pl-1 pr-3 text-right">
