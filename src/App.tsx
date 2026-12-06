@@ -391,14 +391,15 @@ export function App() {
                 type="button"
                 onClick={() => selectView("watchlist")}
                 title={triggeredAlerts.map(a => a.itemName).join(", ")}
-                className="inline-flex items-center gap-1.5 px-2.5 h-8 rounded-[7px] text-[11px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/45 hover:bg-[#8fd494]/24 cursor-pointer"
+                className="inline-flex items-center gap-1.5 px-2 h-8 rounded-[7px] text-[11px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/45 hover:bg-[#8fd494]/24 cursor-pointer"
               >
                 <BellRing className="w-3.5 h-3.5 animate-pulse" />
-                <span>{triggeredAlerts.length} {triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
+                <span>{triggeredAlerts.length}</span>
+                <span className="hidden 2xl:inline">{triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
               </button>
             )}
 
-            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#131b24] border border-[#354c5a] text-[#f0d496]">
+            <span className="hidden 2xl:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#131b24] border border-[#354c5a] text-[#f0d496]">
               <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" />
               <span>EU · PvP · Horde</span>
             </span>
@@ -433,14 +434,6 @@ export function App() {
           </div>
         </div>
       </header>
-
-      {/* Full-bleed Sleek Transmute Market Tape (Horde vs Blackwater) */}
-      <TransmuteTickerBar
-        houseScans={market.houseScans}
-        loading={market.crossLoading}
-        onOpenLookup={handleGlobalSearch}
-        onOpenCrossHouse={() => selectView("cross")}
-      />
 
       {/* Umbral-style Sticky Market Utility Bar */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-4">
@@ -538,6 +531,15 @@ export function App() {
           </div>
         </div>
       </div>
+
+      {/* Always-on-top Non-Scrolling >=2g Horde <-> Blackwater Arbitrage Strip */}
+      <TransmuteTickerBar
+        deals={market.crossHouseDeals}
+        loading={market.crossLoading}
+        ignoredSet={ignoredSet}
+        onOpenLookup={handleGlobalSearch}
+        onOpenCrossHouse={() => selectView("cross")}
+      />
 
       {/* Main 2-Column Workspace */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
