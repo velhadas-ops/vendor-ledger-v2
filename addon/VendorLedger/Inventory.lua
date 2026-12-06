@@ -93,11 +93,26 @@ local function getItemQualityAndName(itemId)
   return name or ("Item #" .. tostring(itemId)), quality or 1
 end
 
--- Core decision engine used by BOTH the Bag & Bank tab AND Tooltips.lua.
--- Returns a structured verdict table or nil if the item has no economic value.
-function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
-  if type(itemId) ~= "number" or itemId <= 0 then return nil end
-  count = math.max(1, tonumber(count) or 1)
+-- Per-item price/DE lookup cache (30s TTL) so bag overlays do zero redundant pcalls
+local itemPriceCache = {}
+local itemPriceCacheGen = 1
+
+function ns:InvalidateInventoryCache()
+  itemPriceCache = {}
+  itemPriceCacheGen = itemPriceCacheGen + 1
+  ns._vlCacheGen = itemPriceCacheGen
+end
+ns._vlCacheGen = itemPriceCacheGen
+
+local function getCachedItemEconomics(itemId, knownQuality)
+  local now = GetTime()
+  local c = itemPriceCache[itemId]
+  if c and (now - c.at) < 30 then
+    if type(knownQuality) == "number" and c.quality ~= knownQuality then
+      c.quality = knownQuality
+    end
+    return c
+  end
 
   local name, quality = getItemQualityAndName(itemId)
   if type(knownQuality) == "number" then quality = knownQuality end
@@ -105,8 +120,33 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
     or (ns.GetItemSellPrice and ns:GetItemSellPrice(itemId)) or 0
   local ahPrice = ns:GetAHPrice(itemId)
-  local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
   local deValue = (quality and quality >= 2 and ns.GetDisenchantPrice and ns:GetDisenchantPrice(itemId)) or 0
+
+  c = {
+    name = name,
+    quality = quality,
+    sellback = sellback,
+    ahPrice = ahPrice,
+    deValue = deValue,
+    at = now
+  }
+  itemPriceCache[itemId] = c
+  return c
+end
+
+-- Core decision engine used by BOTH the Bag & Bank tab AND Tooltips.lua.
+-- Returns a structured verdict table or nil if the item has no economic value.
+function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
+  if type(itemId) ~= "number" or itemId <= 0 then return nil end
+  count = math.max(1, tonumber(count) or 1)
+
+  local eco = getCachedItemEconomics(itemId, knownQuality)
+  local name = eco.name
+  local quality = eco.quality
+  local sellback = eco.sellback
+  local ahPrice = eco.ahPrice
+  local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
+  local deValue = eco.deValue
   local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
 
   local vendorTotal = sellback * count
@@ -425,6 +465,7 @@ function ns:SellSafeVendorItems()
 end
 
 function ns:InitInventory()
+  local bagRefreshPending = false
   local f = CreateFrame("Frame")
   f:RegisterEvent("BANKFRAME_OPENED")
   f:RegisterEvent("PLAYERBANKSLOTS_CHANGED")
@@ -433,8 +474,17 @@ function ns:InitInventory()
     if event == "BANKFRAME_OPENED" or event == "PLAYERBANKSLOTS_CHANGED" then
       ns:SnapshotBank()
     end
-    if ns.mainFrame and ns.mainFrame:IsShown() and ns.RefreshUI then
-      ns:RefreshUI()
+    if ns.mainFrame and ns.mainFrame:IsShown() and not bagRefreshPending then
+      local tab = ns.GetActiveTab and ns:GetActiveTab()
+      if tab == "bags" or tab == "prof" then
+        bagRefreshPending = true
+        C_Timer.After(0.4, function()
+          bagRefreshPending = false
+          if ns.mainFrame and ns.mainFrame:IsShown() and ns.RefreshUI then
+            ns:RefreshUI()
+          end
+        end)
+      end
     end
   end)
 end

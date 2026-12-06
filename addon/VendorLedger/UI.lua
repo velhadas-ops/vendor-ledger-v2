@@ -125,7 +125,7 @@ function ns:InitUI()
 
   local badgesBtn = makeButton(header, "Bag Badges: ON", 116, 26, function()
     VendorLedgerDB.bagOverlays = not VendorLedgerDB.bagOverlays
-    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays() end
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
     ns:RefreshUI()
   end)
   badgesBtn:SetPoint("RIGHT", honoredBtn, "LEFT", -6, 0)
@@ -564,9 +564,9 @@ function ns:InitUI()
   cdScroll:SetScrollChild(cdChild)
   cdPanel.child = cdChild
 
-  -- Live 30s refresh ticker while window is open
+  -- Live 30s refresh ticker ONLY for countdown tabs (Rare Vendors & Cooldowns)
   C_Timer.NewTicker(30, function()
-    if ns.mainFrame and ns.mainFrame:IsShown() then
+    if ns.mainFrame and ns.mainFrame:IsShown() and (activeTab == "rare" or activeTab == "cooldowns") then
       ns:RefreshUI()
     end
   end)
@@ -1343,6 +1343,10 @@ function ns:RefreshUI()
   elseif activeTab == "cooldowns" then
     ns:RefreshCooldownsTab()
   end
+end
+
+function ns:GetActiveTab()
+  return activeTab
 end
 
 function ns:OpenBagsFiltered(filterKey)

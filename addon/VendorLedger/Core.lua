@@ -404,7 +404,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     ns:OpenTab("bags")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
     VendorLedgerDB.bagOverlays = not VendorLedgerDB.bagOverlays
-    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays() end
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
     if ns.RefreshUI then ns:RefreshUI() end
     ns:Print("Bag & Bank item badges: " .. (VendorLedgerDB.bagOverlays and "|cff7fd693ON|r" or "|cfff07a62OFF|r"))
   elseif cmd == "prof" or cmd == "ah" then

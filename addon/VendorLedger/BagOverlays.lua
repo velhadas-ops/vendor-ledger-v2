@@ -52,7 +52,9 @@ local function getOrCreateSlotOverlay(button)
 end
 
 local function hideOverlay(button)
-  local ov = button and button._vlOverlay
+  if not button then return end
+  button._vlKey = nil
+  local ov = button._vlOverlay
   if not ov then return end
   ov.border:Hide()
   ov.pill:Hide()
@@ -81,6 +83,13 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
     hideOverlay(button)
     return
   end
+
+  -- Fast skip if this exact button already rendered this exact item+stack+cache generation
+  local key = tostring(itemId) .. ":" .. tostring(count or 1) .. ":" .. (isBound and "1" or "0") .. ":" .. tostring(ns._vlCacheGen or 1)
+  if button._vlKey == key and button._vlOverlay then
+    return
+  end
+  button._vlKey = key
 
   local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality)
   if not info then
@@ -150,6 +159,7 @@ local function updateBlizzardButton(button, bag, slot)
 end
 
 -- Update a Bagnon / BagBrother item button directly from its self.info table.
+-- Uses self.info directly (zero extra C_Container API calls per slot!).
 local function updateBagBrotherButton(button)
   if not button then return end
   local info = button.info
@@ -157,27 +167,14 @@ local function updateBagBrotherButton(button)
     hideOverlay(button)
     return
   end
-  -- Bagnon sometimes omits stackCount/isBound on cached frames; read live container info when not cached
-  local itemId = info.itemID
-  local count = info.stackCount or 1
-  local bound = info.isBound == true
-  local quality = info.quality
-  local hasNoValue = info.hasNoValue == true
-
-  if button.IsCached and not button:IsCached() and button.GetBag and button.GetID and C and C.GetContainerItemInfo then
-    local bag, slot = button:GetBag(), button:GetID()
-    if type(bag) == "number" and type(slot) == "number" then
-      local live = C.GetContainerItemInfo(bag, slot)
-      if type(live) == "table" and live.itemID == itemId then
-        count = live.stackCount or count
-        bound = live.isBound == true
-        quality = live.quality or quality
-        hasNoValue = live.hasNoValue == true
-      end
-    end
-  end
-
-  ns:ApplyBagSlotOverlay(button, itemId, count, bound, quality, hasNoValue)
+  ns:ApplyBagSlotOverlay(
+    button,
+    info.itemID,
+    info.stackCount or 1,
+    info.isBound == true,
+    info.quality,
+    info.hasNoValue == true
+  )
 end
 
 local BAG_ADDON_NAMES = { "Bagnon", "Combuctor", "BagBrother" }
@@ -188,17 +185,11 @@ local function hookBagBrother()
       local BB = rawget(_G, addonName)
       if type(BB) == "table" and BB.Item and type(BB.Item.Update) == "function" then
         hookedBagAddons[addonName] = true
+        -- Hook ONLY BB.Item.Update (ContainerItem:Update calls Super:Update, so hooking both ran twice per slot!)
         hooksecurefunc(BB.Item, "Update", updateBagBrotherButton)
         rawset(BB.Item, "__bindList", nil)
         if type(BB.ContainerItem) == "table" then
-          if type(BB.ContainerItem.Update) == "function" then
-            hooksecurefunc(BB.ContainerItem, "Update", updateBagBrotherButton)
-          end
           rawset(BB.ContainerItem, "__bindList", nil)
-        end
-        -- Also refresh any Bagnon buttons that were already constructed before our hook
-        if BB.Frames and type(BB.Frames.Update) == "function" then
-          pcall(BB.Frames.Update, BB.Frames)
         end
       end
     end
@@ -230,8 +221,7 @@ local function updateBlizzardContainerFrame(frame)
   end
 end
 
-function ns:RefreshAllBagOverlays()
-  -- 1. Refresh Bagnon / Combuctor / BagBrother frames if loaded
+function ns:RefreshAllBagOverlays(forceFullRedraw)
   hookBagBrother()
   if VendorLedgerDB and VendorLedgerDB.bagOverlays == false then
     for btn in pairs(overlayRegistry) do
@@ -240,20 +230,18 @@ function ns:RefreshAllBagOverlays()
     return
   end
 
-  for _, addonName in ipairs(BAG_ADDON_NAMES) do
-    local BB = rawget(_G, addonName)
-    if type(BB) == "table" and BB.Frames and type(BB.Frames.Update) == "function" then
-      pcall(BB.Frames.Update, BB.Frames)
-    end
-  end
-  -- Also re-evaluate every tracked Bagnon button directly in case Bagnon cached its bindList earlier
-  for btn in pairs(overlayRegistry) do
-    if btn.info then
-      updateBagBrotherButton(btn)
+  -- Only force Bagnon.Frames:Update() when explicitly requested (e.g. toggling Bag Badges ON)
+  if forceFullRedraw then
+    for btn in pairs(overlayRegistry) do btn._vlKey = nil end
+    for _, addonName in ipairs(BAG_ADDON_NAMES) do
+      local BB = rawget(_G, addonName)
+      if type(BB) == "table" and BB.Frames and type(BB.Frames.Update) == "function" then
+        pcall(BB.Frames.Update, BB.Frames)
+      end
     end
   end
 
-  -- 2. Refresh Blizzard default bags
+  -- Refresh Blizzard default bags only if visible (skipped completely when Bagnon is active!)
   if ContainerFrameCombinedBags and ContainerFrameCombinedBags:IsShown() then
     updateBlizzardContainerFrame(ContainerFrameCombinedBags)
   end
@@ -264,7 +252,7 @@ function ns:RefreshAllBagOverlays()
     end
   end
 
-  -- 3. Refresh Blizzard default bank slots
+  -- Refresh Blizzard default bank slots only if visible
   if BankFrame and BankFrame:IsShown() then
     local bankContainer = (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or BANK_CONTAINER or -1
     for i = 1, (NUM_BANKGENERIC_SLOTS or 28) do
@@ -305,19 +293,18 @@ function ns:InitBagOverlays()
   local f = CreateFrame("Frame")
   f:RegisterEvent("ADDON_LOADED")
   f:RegisterEvent("PLAYER_ENTERING_WORLD")
-  f:RegisterEvent("BAG_UPDATE_DELAYED")
-  f:RegisterEvent("BANKFRAME_OPENED")
+  f:RegisterEvent("AUCTION_HOUSE_CLOSED")
   f:SetScript("OnEvent", function(_, event, arg1)
     if event == "ADDON_LOADED" and (arg1 == "BagBrother" or arg1 == "Bagnon" or arg1 == "Bagnon_Bank") then
       hookBagBrother()
     elseif event == "PLAYER_ENTERING_WORLD" then
       C_Timer.After(1.0, function()
         hookBagBrother()
-        ns:RefreshAllBagOverlays()
       end)
-    elseif event == "BAG_UPDATE_DELAYED" or event == "BANKFRAME_OPENED" then
-      C_Timer.After(0.08, function()
-        ns:RefreshAllBagOverlays()
+    elseif event == "AUCTION_HOUSE_CLOSED" then
+      -- Refresh overlays once after AH scan/closing so new prices show up
+      C_Timer.After(0.5, function()
+        ns:RefreshAllBagOverlays(true)
       end)
     end
   end)

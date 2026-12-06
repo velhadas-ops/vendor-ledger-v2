@@ -220,19 +220,45 @@ function ns:PushAuctionatorList(listName, entries)
   return false, 0
 end
 
+-- Cached sellback scan (avoids iterating thousands of Auctionator DB keys repeatedly)
+local sellbackCache = nil
+local sellbackCacheAt = 0
+
+function ns:InvalidateMarketCaches()
+  sellbackCache = nil
+  sellbackCacheAt = 0
+  if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+end
+
 -- Instant AH -> Vendor Sellback Sniper (0% AH cut: buy off AH, vendor right away!).
-function ns:ScanSellbackSnipes(maxAgeDays, limit)
+function ns:ScanSellbackSnipes(maxAgeDays, limit, forceRefresh)
+  local now = GetTime()
+  if not forceRefresh and sellbackCache and (now - sellbackCacheAt) < 60 then
+    if limit and #sellbackCache > limit then
+      local trimmed = {}
+      for i = 1, limit do trimmed[i] = sellbackCache[i] end
+      return trimmed
+    end
+    return sellbackCache
+  end
+
   local results = {}
   if not (Auctionator and Auctionator.Database and type(Auctionator.Database.db) == "table") then
     return results
   end
   local ageLimit = maxAgeDays or 1
   local minProfit = 25 -- at least 25c net instant profit
+  local vendorCache = rawget(_G, "AUCTIONATOR_VENDOR_PRICE_CACHE")
   for dbKey, entry in pairs(Auctionator.Database.db) do
     local itemId = tonumber(dbKey)
     if itemId and itemId > 0 and type(entry) == "table" and type(entry.m) == "number" and entry.m > 0 then
-      local sellback = ns:GetBestSellbackPrice(itemId)
-      if sellback and sellback > entry.m then
+      -- Fast path: check Auctionator vendor cache directly before calling GetItemInfo (zero pcall overhead!)
+      local sellback = (type(vendorCache) == "table" and vendorCache[dbKey]) or nil
+      if not sellback and C_Item and C_Item.GetItemInfo then
+        local _, _, _, _, _, _, _, _, _, _, sp = C_Item.GetItemInfo(itemId)
+        sellback = sp
+      end
+      if type(sellback) == "number" and sellback > entry.m then
         local profit = sellback - entry.m
         if profit >= minProfit then
           local age = ns:GetAuctionAgeDays(itemId)
@@ -257,6 +283,8 @@ function ns:ScanSellbackSnipes(maxAgeDays, limit)
     if a.profit ~= b.profit then return a.profit > b.profit end
     return a.name < b.name
   end)
+  sellbackCache = results
+  sellbackCacheAt = now
   if limit and #results > limit then
     local trimmed = {}
     for i = 1, limit do trimmed[i] = results[i] end
@@ -267,7 +295,7 @@ end
 
 function ns:SendSellbacksToAuctionator()
   -- Cap to top 15 best instant sellbacks so the AH search finishes fast
-  local snipes = ns:ScanSellbackSnipes(1, 15)
+  local snipes = ns:ScanSellbackSnipes(1, 15, true)
   if #snipes == 0 then
     ns:Print("No fresh AH -> Vendor sellback snipes found. Run an |cfff3c95fAuctionator Full Scan|r first.")
     return
@@ -363,31 +391,60 @@ function ns:GetProfPlannerRoutes()
   return all, (#mine > 0)
 end
 
--- Quick lookup: is itemId needed by ANY active ProfPlanner route on this character?
-function ns:GetProfPlannerNeedForItem(itemId)
-  if not itemId then return nil end
-  local all = findAllProfPlannerRoutes()
-  local totalNeed, totalBuy = 0, 0
-  local profs = {}
-  for _, rt in ipairs(all) do
-    if rt.isMe then
-      local plan = rt.plan
-      local e = type(plan.items) == "table" and plan.items[itemId] or nil
-      if type(e) == "table" and (e.need or 0) > 0 then
-        totalNeed = totalNeed + (e.need or 0)
-        totalBuy = totalBuy + (e.buy or 0)
-        table.insert(profs, rt.prof)
-      elseif type(plan.recipes) == "table" and plan.recipes[itemId] then
-        totalNeed = totalNeed + 1
-        totalBuy = totalBuy + 1
-        table.insert(profs, rt.prof .. " recipe")
+-- O(1) cached ProfPlanner item-need map (rebuilt at most once every 10 seconds!)
+local ppNeedCache = nil
+local ppNeedCacheAt = 0
+
+local function getMyProfPlannerNeedMap()
+  local now = GetTime()
+  if ppNeedCache and (now - ppNeedCacheAt) < 10 then
+    return ppNeedCache
+  end
+  local map = {}
+  if type(ProfPlannerDB) == "table" and type(ProfPlannerDB.needs) == "table" then
+    local myName = (UnitName("player") or ""):lower()
+    for charKey, tbl in pairs(ProfPlannerDB.needs) do
+      if type(charKey) == "string" and type(tbl) == "table" then
+        local charName = (charKey:match("^(.-)%-") or charKey):lower()
+        if charName == myName then
+          for prof, plan in pairs(tbl) do
+            if type(plan) == "table" then
+              if type(plan.items) == "table" then
+                for itemId, e in pairs(plan.items) do
+                  if type(e) == "table" and (e.need or 0) > 0 then
+                    local cur = map[itemId]
+                    if cur then
+                      cur.need = cur.need + (e.need or 0)
+                      cur.buy = cur.buy + (e.buy or 0)
+                      table.insert(cur.profs, prof)
+                    else
+                      map[itemId] = { need = e.need or 0, buy = e.buy or 0, profs = { prof } }
+                    end
+                  end
+                end
+              end
+              if type(plan.recipes) == "table" then
+                for itemId in pairs(plan.recipes) do
+                  if not map[itemId] then
+                    map[itemId] = { need = 1, buy = 1, profs = { prof .. " recipe" } }
+                  end
+                end
+              end
+            end
+          end
+        end
       end
     end
   end
-  if totalNeed > 0 then
-    return { need = totalNeed, buy = totalBuy, profs = profs }
-  end
-  return nil
+  ppNeedCache = map
+  ppNeedCacheAt = now
+  return map
+end
+
+-- Quick O(1) lookup: is itemId needed by ANY active ProfPlanner route on this character?
+function ns:GetProfPlannerNeedForItem(itemId)
+  if not itemId then return nil end
+  return getMyProfPlannerNeedMap()[itemId]
 end
 
 -- Build shopping rows for ONE selected route (or all if selectedRouteId == nil),
@@ -745,6 +802,7 @@ function ns:InitIntegrations()
       end)
     elseif event == "AUCTION_HOUSE_CLOSED" then
       if ahBar then ahBar:Hide() end
+      ns:InvalidateMarketCaches()
     end
   end)
 end
