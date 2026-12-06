@@ -61,17 +61,11 @@ function ns:GetDisenchantPrice(itemId)
   return nil
 end
 
+-- True NPC vendor sellback price (what the NPC pays YOU when selling an item).
+-- IMPORTANT: Never use AUCTIONATOR_VENDOR_PRICE_CACHE here — Auctionator caches
+-- merchant BUY prices (what the NPC charges you, 4x higher than sellback!).
 function ns:GetBestSellbackPrice(itemId)
-  local sell = ns:GetItemSellPrice(itemId)
-  if sell and sell > 0 then return sell end
-  local vendorCache = rawget(_G, "AUCTIONATOR_VENDOR_PRICE_CACHE")
-  if type(vendorCache) == "table" then
-    local cached = vendorCache[tostring(itemId)]
-    if type(cached) == "number" and cached > 0 then
-      return cached
-    end
-  end
-  return nil
+  return ns:GetItemSellPrice(itemId)
 end
 
 -- O(1) cached ProfPlanner item-need map (rebuilt at most once every 15 seconds)
@@ -149,32 +143,27 @@ function ns:ScanSellbackDeals(minProfitCopper, forceRefresh)
   local results = {}
   local db = Auctionator and Auctionator.Database and Auctionator.Database.db
   if type(db) == "table" then
-    local vendorCache = rawget(_G, "AUCTIONATOR_VENDOR_PRICE_CACHE")
     local hasAge = Auctionator.Database.GetPriceAge ~= nil
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
     for dbKey, entry in pairs(db) do
       local itemId = tonumber(dbKey)
       if itemId and itemId > 0 and type(entry) == "table" and type(entry.m) == "number" and entry.m > 0 then
-        local sellback = (type(vendorCache) == "table" and vendorCache[dbKey]) or nil
-        if not sellback and C_Item and C_Item.GetItemInfo then
-          local _, _, _, _, _, _, _, _, _, _, sp = C_Item.GetItemInfo(itemId)
-          sellback = sp
+        -- Strictly use WoW client's true Sell Price (11th return of GetItemInfo) — NEVER vendor buy price!
+        local name, _, quality, _, _, _, _, _, _, _, sellback
+        if getInfo then
+          name, _, quality, _, _, _, _, _, _, _, sellback = getInfo(itemId)
         end
         if type(sellback) == "number" and sellback > entry.m then
           local profit = sellback - entry.m
           if profit >= 25 then
             local age = hasAge and Auctionator.Database:GetPriceAge(dbKey) or 0
             if age == nil or age <= 1 then
-              local name = ns:GetItemNameSafe(itemId)
+              name = name or ns:GetItemNameSafe(itemId)
               if name then
-                local quality = 1
-                if C_Item and C_Item.GetItemInfo then
-                  local _, _, q = C_Item.GetItemInfo(itemId)
-                  if q then quality = q end
-                end
                 table.insert(results, {
                   id = itemId,
                   name = name,
-                  quality = quality,
+                  quality = quality or 1,
                   ah = entry.m,
                   sellback = sellback,
                   profit = profit,
