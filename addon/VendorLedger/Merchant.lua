@@ -27,9 +27,9 @@ local function updateMerchantSellButton()
     sellSafeBtn:SetScript("OnEnter", function(self)
       self:SetBackdropBorderColor(0.95, 0.79, 0.37, 1)
       GameTooltip:SetOwner(self, "ANCHOR_TOP")
-      GameTooltip:AddLine("|cfff3c95fVendor Ledger — Safe Sell|r")
-      GameTooltip:AddLine("Sells ONLY grey junk & non-route white items where NPC vendor beats AH.", 1, 1, 1, true)
-      GameTooltip:AddLine("|cff7fd693Never sells AH-profitable, Disenchant, Green+ gear, or ProfPlanner items.|r", 0.5, 0.85, 0.58, true)
+      GameTooltip:AddLine("|cfff3c95fVendor Ledger — Sell Grey Junk|r")
+      GameTooltip:AddLine("Sells ONLY grey junk (Poor quality) from your bags.", 1, 1, 1, true)
+      GameTooltip:AddLine("|cff7fd693Never touches quest items, buff food, potions, white mats, or green+ gear.|r", 0.5, 0.85, 0.58, true)
       GameTooltip:Show()
     end)
     sellSafeBtn:SetScript("OnLeave", function(self)
@@ -48,16 +48,16 @@ local function updateMerchantSellButton()
     local inv = ns:ScanInventory(false)
     local safeVal, safeStacks = 0, 0
     for _, it in ipairs(inv.items) do
-      if it.verdict == "VENDOR" and (it.quality == 0 or it.quality == 1) and it.bagCount > 0 then
+      if it.verdict == "VENDOR" and it.quality == 0 and it.bagCount > 0 then
         safeStacks = safeStacks + 1
         safeVal = safeVal + (it.vendorTotal or 0)
       end
     end
     if safeStacks > 0 then
-      sellSafeBtn.label:SetText("|cfff3c95fSell Safe|r (" .. ns:FormatMoney(safeVal) .. ")")
+      sellSafeBtn.label:SetText("|cfff3c95fSell Junk|r (" .. ns:FormatMoney(safeVal) .. ")")
       sellSafeBtn:Show()
     else
-      sellSafeBtn.label:SetText("|cff909aa8Bags Clean (VL)|r")
+      sellSafeBtn.label:SetText("|cff909aa8No Grey Junk|r")
       sellSafeBtn:Show()
     end
   end

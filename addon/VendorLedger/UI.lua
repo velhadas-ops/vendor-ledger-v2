@@ -209,7 +209,7 @@ function ns:InitUI()
     prevF = fb
   end
 
-  local btnSellSafe = makeButton(bagCard, "|cfff3c95fSell Safe Trash|r", 112, 22, function()
+  local btnSellSafe = makeButton(bagCard, "|cfff3c95fSell Grey Junk|r", 112, 22, function()
     if ns.SellSafeVendorItems then ns:SellSafeVendorItems() end
     C_Timer.After(0.25, function() ns:RefreshBagsTab() end)
   end)

@@ -78,19 +78,46 @@ local function isBankCurrentlyOpen()
   return (BankFrame and BankFrame:IsShown()) or false
 end
 
-local function getItemQualityAndName(itemId)
+local function getItemDetails(itemId)
   local name = ns.GetItemNameSafe and ns:GetItemNameSafe(itemId) or nil
-  local quality = nil
+  local quality, classID, subClassID = nil, nil, nil
   if C_Item and C_Item.GetItemInfo then
-    local n, _, q = C_Item.GetItemInfo(itemId)
+    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = C_Item.GetItemInfo(itemId)
     name = name or n
-    quality = q
+    quality, classID, subClassID = q, cid, scid
   elseif GetItemInfo then
-    local n, _, q = GetItemInfo(itemId)
+    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = GetItemInfo(itemId)
     name = name or n
-    quality = q
+    quality, classID, subClassID = q, cid, scid
   end
-  return name or ("Item #" .. tostring(itemId)), quality or 1
+  return name or ("Item #" .. tostring(itemId)), quality or 1, classID, subClassID
+end
+
+local function isBagSlotQuestItem(bag, slot)
+  if bag == nil or slot == nil then return false end
+  if C and C.GetContainerItemQuestInfo then
+    local ok, qInfo = pcall(C.GetContainerItemQuestInfo, bag, slot)
+    if ok and type(qInfo) == "table" and (qInfo.isQuestItem or qInfo.questID) then
+      return true
+    end
+  elseif GetContainerItemQuestInfo then
+    local ok, isQuest, questId = pcall(GetContainerItemQuestInfo, bag, slot)
+    if ok and (isQuest or questId) then
+      return true
+    end
+  end
+  return false
+end
+
+-- Returns true if an item should NEVER be marked "VENDOR IT" or auto-sold
+-- (Quest items, Consumables like buff food/potions/water/bandages, bags, ammo, keys, tools/reagents).
+local function isProtectedFromVendor(classID, subClassID, quality)
+  if classID == 12 then return true end -- Quest item
+  if classID == 0 then return true end  -- Consumable (buff food, water, potions, elixirs, bandages, scrolls)
+  if classID == 1 or classID == 6 or classID == 11 or classID == 13 then return true end -- Bag, Ammo, Quiver, Key
+  if classID == 15 and (quality or 1) >= 1 and subClassID ~= 0 then return true end -- Misc non-junk (Hearthstone, tools, reagents, pets, mounts)
+  if classID == 9 and (quality or 1) >= 1 then return true end -- Recipes
+  return false
 end
 
 -- Per-item price/DE lookup cache (30s TTL) so bag overlays do zero redundant pcalls
@@ -114,7 +141,7 @@ local function getCachedItemEconomics(itemId, knownQuality)
     return c
   end
 
-  local name, quality = getItemQualityAndName(itemId)
+  local name, quality, classID, subClassID = getItemDetails(itemId)
   if type(knownQuality) == "number" then quality = knownQuality end
 
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
@@ -125,6 +152,8 @@ local function getCachedItemEconomics(itemId, knownQuality)
   c = {
     name = name,
     quality = quality,
+    classID = classID,
+    subClassID = subClassID,
     sellback = sellback,
     ahPrice = ahPrice,
     deValue = deValue,
@@ -143,6 +172,10 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
   local eco = getCachedItemEconomics(itemId, knownQuality)
   local name = eco.name
   local quality = eco.quality
+  local classID = eco.classID
+  local subClassID = eco.subClassID
+  -- Never tag Quest items at all
+  if classID == 12 then return nil end
   local sellback = eco.sellback
   local ahPrice = eco.ahPrice
   local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
@@ -266,8 +299,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
     }
   end
 
-  -- 4. Otherwise: VENDOR IT (if it has vendor sell value)
-  if sellback > 0 then
+  -- 4. Otherwise: VENDOR IT only if it has vendor sell value AND is NOT protected
+  --    (never tell the user to vendor buff food, potions, water, quest items, tools, keys, bags, or recipes!)
+  if sellback > 0 and not isProtectedFromVendor(classID, subClassID, quality) then
     local why = isBound and "Soulbound — sell to NPC"
       or (ahPrice and ahPrice > 0 and ("NPC " .. ns:FormatMoney(sellback) .. " >= AH net " .. ns:FormatMoney(ahNet)))
       or "No AH profit — sell to NPC"
@@ -275,6 +309,7 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
       id = itemId,
       name = name,
       quality = quality,
+      classID = classID,
       count = count,
       verdict = "VENDOR",
       badge = "|cfff3c95fVENDOR IT|r",
@@ -350,7 +385,7 @@ function ns:ScanInventory(includeBank)
   for _, bag in ipairs(getBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
       local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue then
+      if id and count and count > 0 and not hasNoValue and not isBagSlotQuestItem(bag, slot) then
         bagCountTotal = bagCountTotal + 1
         local e = byId[id]
         if e then
@@ -431,11 +466,11 @@ function ns:ScanInventory(includeBank)
   return result
 end
 
--- Safe 1-click sell of grey junk + non-route common vendor-verdict items in BAGS ONLY while at a merchant.
--- Never touches Uncommon+ (green/blue/purple) gear or ProfPlanner route items!
+-- Safe 1-click sell: STRICTLY Poor (grey, quality == 0) junk in BAGS ONLY while at a merchant.
+-- NEVER sells quest items, buff food, potions, drinks, white trade mats, recipes, tools, or green+ gear!
 function ns:SellSafeVendorItems()
   if not (MerchantFrame and MerchantFrame:IsShown()) then
-    ns:Print("Open any NPC vendor first to sell safe vendor items.")
+    ns:Print("Open any NPC vendor first to sell grey junk.")
     return
   end
   local soldSlots = 0
@@ -443,24 +478,27 @@ function ns:SellSafeVendorItems()
   for _, bag in ipairs(getBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
       local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue and (quality == 0 or quality == 1) then
-        local info = ns:AnalyzeItemExit(id, count, bound, quality)
-        if info and info.verdict == "VENDOR" and info.sellback > 0 then
-          if C and C.UseContainerItem then
-            C.UseContainerItem(bag, slot)
-          elseif UseContainerItem then
-            UseContainerItem(bag, slot)
+      if id and count and count > 0 and not hasNoValue and quality == 0 and not isBagSlotQuestItem(bag, slot) then
+        local eco = getCachedItemEconomics(id, quality)
+        if eco.classID ~= 12 and eco.sellback and eco.sellback > 0 then
+          local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil
+          if not ppNeed then
+            if C and C.UseContainerItem then
+              C.UseContainerItem(bag, slot)
+            elseif UseContainerItem then
+              UseContainerItem(bag, slot)
+            end
+            soldSlots = soldSlots + 1
+            estCopper = estCopper + (eco.sellback * count)
           end
-          soldSlots = soldSlots + 1
-          estCopper = estCopper + (info.sellback * count)
         end
       end
     end
   end
   if soldSlots > 0 then
-    ns:Print(string.format("Sold |cff7fd693%d safe vendor stack(s)|r for ~%s (kept all AH-profitable, DE, green+, and ProfPlanner items).", soldSlots, ns:FormatMoney(estCopper)))
+    ns:Print(string.format("Sold |cff7fd693%d grey junk stack(s)|r for ~%s (quest items, food/consumables, white mats & gear untouched).", soldSlots, ns:FormatMoney(estCopper)))
   else
-    ns:Print("No safe grey/white vendor trash found in your bags.")
+    ns:Print("No grey junk found in your bags.")
   end
 end
 
