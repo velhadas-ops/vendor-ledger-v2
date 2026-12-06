@@ -51,7 +51,7 @@ const STRATEGY_META: Record<
   crossHouse: {
     label: "Cross-House",
     short: "Cross-house",
-    desc: "Horde ↔ Blackwater (≥1g)",
+    desc: "Verified Horde ↔ Blackwater",
     icon: DESK_ICONS.cross,
     bar: "bg-[#569bf0]",
     badge: "bg-[#569bf0]/15 text-[#8cc0fb] border-[#569bf0]/35"

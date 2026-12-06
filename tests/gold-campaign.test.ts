@@ -109,7 +109,45 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     demand: 25,
     stockQty: 30,
     stockDays: 1.2,
-    prices: { horde: 200000, alliance: 260000, neutral: 300000 }
+    sellAuctions: 8,
+    saleRate: 0.65,
+    market: 295000,
+    avgSale: 290000,
+    otherFactionHouse: "alliance",
+    otherFactionFloor: 350000,
+    buyerSavings: 50000,
+    sellability: "verified",
+    sellabilityReason: "Alliance saves 5g (goblin relist margin) · 8 BH listings",
+    prices: { horde: 200000, alliance: 350000, neutral: 300000 }
+  };
+
+  const ghostCross: CrossHouseDeal = {
+    id: 99901,
+    name: "Pattern: Trapper's Leather Armor",
+    category: "recipes",
+    icon: "",
+    quality: 1,
+    buyHouse: "horde",
+    sellHouse: "neutral",
+    buy: 1100,
+    resale: 300600,
+    resaleAfterCut: 255510,
+    cutPercent: 15,
+    profit: 254410,
+    roi: 231.28,
+    demand: 20,
+    stockQty: 2,
+    stockDays: 0.1,
+    sellAuctions: 2,
+    saleRate: 0.5,
+    market: 300600,
+    avgSale: 2000,
+    otherFactionHouse: "alliance",
+    otherFactionFloor: 2500,
+    buyerSavings: -298100,
+    sellability: "ghost",
+    sellabilityReason: "Cheaper on Alliance AH (25s) — buyers won't pay more on Blackwater",
+    prices: { horde: 1100, alliance: 2500, neutral: 300600 }
   };
 
   const rev: ReverseOpportunityItem = {
@@ -133,7 +171,7 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
       {
         opportunities: [opp],
         craftingDeals: [craft],
-        crossHouseDeals: [cross],
+        crossHouseDeals: [cross, ghostCross],
         reverseOpportunities: [rev],
         vendors: null
       },
@@ -151,8 +189,9 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     expect(plan.remainingCopper).toBe(7_500_000);
     expect(plan.progressPct).toBe(25);
     expect(plan.plays).toHaveLength(4);
+    expect(plan.plays.some(p => p.itemId === ghostCross.id)).toBe(false);
     expect(plan.breakdown).toHaveLength(4);
-    expect(plan.totalDailyProfit).toBeGreaterThan(250_000); // > 25g/day from these 4 sample plays
+    expect(plan.totalDailyProfit).toBeGreaterThan(200_000); // > 20g/day from these 4 sample plays
     expect(plan.estimatedDays).toBe(Math.ceil(7_500_000 / plan.totalDailyProfit));
   });
 

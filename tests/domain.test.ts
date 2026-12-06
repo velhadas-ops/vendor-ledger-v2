@@ -383,7 +383,71 @@ describe("cross-house arbitrage & lookup", () => {
     const hn = deals.find(d => d.buyHouse === "horde" && d.sellHouse === "neutral");
     expect(hn?.cutPercent).toBe(15);
     expect(hn?.profit).toBe(Math.floor(150000 * 0.85) - 100000);
+    expect(hn?.sellability).toBe("ghost"); // Neutral 15g > Alliance 11g -> Alliance won't pay more on BH
     expect(filterCrossHouseDeals(deals, { route: "horde" }).length).toBeGreaterThan(0);
+    expect(filterCrossHouseDeals(deals, { route: "horde-neutral", hideGhostListings: true })).toHaveLength(0);
+  });
+
+  it("classifies Blackwater ghost traps vs verified real-buyer routes and liquid Horde sells", () => {
+    const h = makeScan(
+      [
+        [9901, "", "", "Pattern: Trapper's Leather Armor", 1, "", 9, 1100, 1200, 1200, 10, 5, 0, 15, 0.5],
+        [9902, "", "", "Enchanted Mageweave Pouch", 1, "", 1, 14200, 15000, 15000, 20, 10, 0, 23.5, 0.45],
+        [9903, "", "", "Ace of Beasts", 3, "", 0, 62000, 65000, 65000, 6, 4, 0, 12, 0.5],
+        [9904, "", "", "Thin Neutral Trade", 1, "", 7, 10000, 10000, 10000, 5, 3, 0, 15, 0.5],
+        [9905, "", "", "Hops", 1, "", 7, 49900, 48000, 48000, 120, 27, 0, 128.9, 0.61]
+      ],
+      { ts: 2000 }
+    );
+    const a = makeScan(
+      [
+        // Alliance has Trapper's Leather Armor for 25s -> Blackwater 30g is a pure ghost trap!
+        [9901, "", "", "Pattern: Trapper's Leather Armor", 1, "", 9, 2500, 2500, 2500, 8, 4, 0, 15, 0.5],
+        // 9902 Enchanted Mageweave Pouch is UNLISTED on Alliance!
+        // 9903 Ace of Beasts is 89.41g on Alliance -> Blackwater 10g saves Alliance 79.41g!
+        [9903, "", "", "Ace of Beasts", 3, "", 0, 894100, 850000, 850000, 4, 3, 0, 12, 0.5],
+        [9904, "", "", "Thin Neutral Trade", 1, "", 7, 30000, 30000, 30000, 5, 3, 0, 15, 0.5]
+      ],
+      { ts: 2000 }
+    );
+    const n = makeScan(
+      [
+        [9901, "", "", "Pattern: Trapper's Leather Armor", 1, "", 9, 300600, 300000, 300000, 2, 2, 0, 15, 0.5],
+        [9902, "", "", "Enchanted Mageweave Pouch", 1, "", 1, 42200, 40000, 40000, 28, 28, 0, 23.5, 0.45],
+        [9903, "", "", "Ace of Beasts", 3, "", 0, 100000, 100000, 100000, 4, 4, 0, 12, 0.5],
+        [9904, "", "", "Thin Neutral Trade", 1, "", 7, 20000, 20000, 20000, 2, 2, 0, 15, 0.5], // Only 2 BH listings -> speculative
+        [9905, "", "", "Hops", 1, "", 7, 100, 100, 100, 40, 5, 0, 128.9, 0.61]
+      ],
+      { ts: 2000 }
+    );
+
+    const deals = buildCrossHouseDeals({ horde: h, alliance: a, neutral: n });
+    const trap = deals.find(d => d.id === 9901 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
+    const pouch = deals.find(d => d.id === 9902 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
+    const ace = deals.find(d => d.id === 9903 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
+    const thin = deals.find(d => d.id === 9904 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
+    const hops = deals.find(d => d.id === 9905 && d.buyHouse === "neutral" && d.sellHouse === "horde")!;
+
+    expect(trap.sellability).toBe("ghost");
+    expect(trap.sellabilityReason).toContain("Cheaper on Alliance AH");
+
+    expect(pouch.sellability).toBe("verified");
+    expect(pouch.otherFactionFloor).toBeNull();
+    expect(pouch.sellabilityReason).toContain("Unlisted on Alliance AH");
+
+    expect(ace.sellability).toBe("verified");
+    expect(ace.buyerSavings).toBe(894100 - 100000);
+    expect(ace.sellabilityReason).toContain("goblin relist margin");
+
+    expect(thin.sellability).toBe("speculative");
+    expect(hops.sellability).toBe("verified");
+
+    const noGhosts = filterCrossHouseDeals(deals, { route: "horde", hideGhostListings: true });
+    expect(noGhosts.some(d => d.id === 9901)).toBe(false);
+    expect(noGhosts.map(d => d.id).sort()).toEqual([9902, 9903, 9904, 9905]);
+
+    const verifiedOnly = filterCrossHouseDeals(deals, { route: "horde", verifiedOnly: true });
+    expect(verifiedOnly.map(d => d.id).sort()).toEqual([9902, 9903, 9905]);
   });
 
   it("searches catalog + three houses and keeps variants separate", () => {

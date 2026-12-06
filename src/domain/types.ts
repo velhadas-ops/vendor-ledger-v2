@@ -137,6 +137,8 @@ export interface ReverseOpportunityItem {
   source: PriceSourceKey;
 }
 
+export type CrossHouseSellability = "verified" | "speculative" | "ghost";
+
 export interface CrossHouseDeal {
   id: number;
   name: string;
@@ -154,6 +156,15 @@ export interface CrossHouseDeal {
   demand: number;
   stockQty: number;
   stockDays: number | null;
+  sellAuctions: number;
+  saleRate: number | null;
+  market: number | null;
+  avgSale: number | null;
+  otherFactionHouse: HouseKey | null;
+  otherFactionFloor: number | null;
+  buyerSavings: number | null;
+  sellability: CrossHouseSellability;
+  sellabilityReason: string;
   prices: Record<HouseKey, number | null>;
 }
 

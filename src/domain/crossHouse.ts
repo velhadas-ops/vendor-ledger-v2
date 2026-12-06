@@ -1,6 +1,12 @@
 import { categoryOf } from "./opportunities.ts";
-import { stockCoverage } from "./money.ts";
-import type { AuctionScan, CrossHouseDeal, HouseKey, HouseScans } from "./types.ts";
+import { copper, stockCoverage } from "./money.ts";
+import type {
+  AuctionScan,
+  CrossHouseDeal,
+  CrossHouseSellability,
+  HouseKey,
+  HouseScans
+} from "./types.ts";
 
 export const CROSS_HOUSES: Readonly<Record<HouseKey, string>> = Object.freeze({
   alliance: "Alliance",
@@ -31,6 +37,10 @@ interface PlainMarketItem {
   floor: number;
   qty: number;
   demand: number;
+  auctions: number;
+  market: number | null;
+  saleRate: number | null;
+  avgSale: number | null;
   icon: string;
   quality: number;
 }
@@ -51,17 +61,204 @@ function plainItems(scan: AuctionScan | undefined): Map<number, PlainMarketItem>
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
     const previous = items.get(id);
     if (previous && previous.floor <= floor) continue;
+    const rawMkt = index.mkt === undefined ? NaN : Number(row[index.mkt]);
+    const rawSaleRate =
+      index.sale_rate === undefined || row[index.sale_rate] == null
+        ? NaN
+        : Number(row[index.sale_rate]);
+    const rawAvgSale = index.avg_sale === undefined ? NaN : Number(row[index.avg_sale]);
     items.set(id, {
       id,
       name: String(row[index.name] || `Item #${id}`),
       floor,
       qty: Math.max(0, Number(row[index.qty]) || 0),
       demand: Math.max(0, Number(row[index.sold_per_day]) || 0),
+      auctions: index.n === undefined ? 0 : Math.max(0, Number(row[index.n]) || 0),
+      market: Number.isFinite(rawMkt) && rawMkt > 0 ? Math.round(rawMkt) : null,
+      saleRate: Number.isFinite(rawSaleRate) && rawSaleRate >= 0 ? rawSaleRate : null,
+      avgSale: Number.isFinite(rawAvgSale) && rawAvgSale > 0 ? Math.round(rawAvgSale) : null,
       icon: index.icon === undefined ? "" : String(row[index.icon] || ""),
       quality: index.q === undefined ? 0 : Number(row[index.q]) || 0
     });
   }
   return items;
+}
+
+interface SellabilityResult {
+  otherFactionHouse: HouseKey | null;
+  otherFactionFloor: number | null;
+  buyerSavings: number | null;
+  sellability: CrossHouseSellability;
+  sellabilityReason: string;
+}
+
+export function evaluateCrossHouseSellability(
+  buyHouse: HouseKey,
+  sellHouse: HouseKey,
+  sellItem: PlainMarketItem,
+  prices: Record<HouseKey, number | null>
+): SellabilityResult {
+  const salePct = sellItem.saleRate !== null ? `${Math.round(sellItem.saleRate * 100)}% sell rate` : null;
+
+  if (sellHouse === "neutral") {
+    const otherFactionHouse: HouseKey = buyHouse === "horde" ? "alliance" : "horde";
+    const otherName = CROSS_HOUSES[otherFactionHouse];
+    const otherFloor = prices[otherFactionHouse];
+    const buyerSavings = otherFloor !== null ? otherFloor - sellItem.floor : null;
+
+    // Ghost / phantom trap checks (why Horde -> Blackwater listings sit unsold forever)
+    if (otherFloor !== null && sellItem.floor > otherFloor * 1.05) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Cheaper on ${otherName} AH (${copper(otherFloor)}) — buyers won't pay more on Blackwater`
+      };
+    }
+    if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 2.5) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Listed ${(sellItem.floor / sellItem.avgSale).toFixed(1)}× above regional avg sale (${copper(sellItem.avgSale)})`
+      };
+    }
+    if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.2) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Spiked ${(sellItem.floor / sellItem.market).toFixed(1)}× above Blackwater market (${copper(sellItem.market)})`
+      };
+    }
+    if (sellItem.auctions > 0 && sellItem.auctions < 2 && sellItem.demand < 10) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Lone Blackwater listing (1 auction) with slow demand (${sellItem.demand.toFixed(1)}/d)`
+      };
+    }
+
+    // Verified real-buyer Blackwater demand
+    const hasBuyerIncentive = otherFloor === null || sellItem.floor <= otherFloor * 1.02;
+    const hasDepth = sellItem.auctions >= 3;
+    const hasVelocity = sellItem.demand >= 8 && (sellItem.saleRate === null || sellItem.saleRate >= 0.35);
+    const priceSane =
+      (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6) &&
+      (sellItem.avgSale === null || sellItem.floor <= sellItem.avgSale * 1.8);
+
+    if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane) {
+      let reason: string;
+      if (otherFloor === null) {
+        reason = `Unlisted on ${otherName} AH · ${sellItem.auctions} BH listings${salePct ? ` · ${salePct}` : ""}`;
+      } else if (sellItem.floor < Math.floor(otherFloor * 0.95)) {
+        reason = `${otherName} saves ${copper(otherFloor - sellItem.floor)} (goblin relist margin) · ${sellItem.auctions} BH listings`;
+      } else if (buyerSavings !== null && buyerSavings > 0) {
+        reason = `${otherName} saves ${copper(buyerSavings)} vs ${otherName} AH · ${sellItem.auctions} BH listings`;
+      } else {
+        reason = `Matches ${otherName} AH floor · ${sellItem.auctions} BH listings${salePct ? ` · ${salePct}` : ""}`;
+      }
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "verified",
+        sellabilityReason: reason
+      };
+    }
+
+    // Speculative / thin neutral trade (real price ceiling, but weak depth or turnover)
+    let reason: string;
+    if (sellItem.auctions > 0 && sellItem.auctions < 3) {
+      reason = `Thin Blackwater depth (${sellItem.auctions} ${sellItem.auctions === 1 ? "listing" : "listings"})`;
+    } else if (sellItem.saleRate !== null && sellItem.saleRate < 0.35) {
+      reason = `Slow sell-through (${Math.round(sellItem.saleRate * 100)}% sale rate)`;
+    } else if (sellItem.demand < 8) {
+      reason = `Low regional demand (${sellItem.demand.toFixed(1)}/d)`;
+    } else if (sellItem.market !== null && sellItem.floor > sellItem.market * 1.6) {
+      reason = `Elevated above Blackwater market (${copper(sellItem.market)})`;
+    } else if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 1.8) {
+      reason = `Above regional avg sale (${copper(sellItem.avgSale)})`;
+    } else {
+      reason = `Narrow discount vs ${otherName} AH — slower Blackwater turnover`;
+    }
+
+    return {
+      otherFactionHouse,
+      otherFactionFloor: otherFloor,
+      buyerSavings,
+      sellability: "speculative",
+      sellabilityReason: reason
+    };
+  }
+
+  // Selling on a main faction AH (Blackwater -> Horde or Blackwater -> Alliance)
+  const destName = CROSS_HOUSES[sellHouse];
+  if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.0) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `${destName} AH spiked ${(sellItem.floor / sellItem.market).toFixed(1)}× above market (${copper(sellItem.market)})`
+    };
+  }
+  if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 2.5) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `Listed ${(sellItem.floor / sellItem.avgSale).toFixed(1)}× above regional avg sale (${copper(sellItem.avgSale)})`
+    };
+  }
+  if (sellItem.auctions > 0 && sellItem.auctions < 2 && sellItem.demand < 5) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `Thin ${destName} AH (1 listing, ${sellItem.demand.toFixed(1)}/d)`
+    };
+  }
+
+  const factionVerified =
+    sellItem.demand >= 8 &&
+    (sellItem.saleRate === null || sellItem.saleRate >= 0.30) &&
+    sellItem.auctions >= 3 &&
+    (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6);
+
+  if (factionVerified) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "verified",
+      sellabilityReason: `Liquid on ${destName} AH · ${sellItem.auctions} listings${salePct ? ` · ${salePct}` : ""}`
+    };
+  }
+
+  const reason =
+    sellItem.auctions > 0 && sellItem.auctions < 3
+      ? `Thin ${destName} depth (${sellItem.auctions} ${sellItem.auctions === 1 ? "listing" : "listings"})`
+      : sellItem.saleRate !== null && sellItem.saleRate < 0.30
+        ? `Lower sell-through (${Math.round(sellItem.saleRate * 100)}% sale rate)`
+        : sellItem.demand < 8
+          ? `Low demand on ${destName} AH (${sellItem.demand.toFixed(1)}/d)`
+          : `Slightly above normal ${destName} market value`;
+
+  return {
+    otherFactionHouse: null,
+    otherFactionFloor: null,
+    buyerSavings: null,
+    sellability: "speculative",
+    sellabilityReason: reason
+  };
 }
 
 export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal[] {
@@ -93,6 +290,7 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
       const profit = resaleAfterCut - buyItem.floor;
       if (profit <= 0) continue;
       const demand = sellItem.demand;
+      const sellabilityInfo = evaluateCrossHouseSellability(buyHouse, sellHouse, sellItem, prices);
       deals.push({
         id,
         name: sellItem.name || buyItem.name,
@@ -110,6 +308,11 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
         demand,
         stockQty: sellItem.qty,
         stockDays: stockCoverage(sellItem.qty, demand),
+        sellAuctions: sellItem.auctions,
+        saleRate: sellItem.saleRate,
+        market: sellItem.market,
+        avgSale: sellItem.avgSale,
+        ...sellabilityInfo,
         prices
       });
     }
@@ -124,10 +327,18 @@ export interface CrossHouseFilterState {
   minRoi?: number | string;
   minDaily?: number | string;
   maxStockDays?: number | string;
+  hideGhostListings?: boolean;
+  verifiedOnly?: boolean;
   sort?: string;
   direction?: "asc" | "desc";
   ignoredIds?: ReadonlySet<number>;
 }
+
+const SELLABILITY_RANK: Record<CrossHouseSellability, number> = {
+  verified: 3,
+  speculative: 2,
+  ghost: 1
+};
 
 export function filterCrossHouseDeals(
   deals: CrossHouseDeal[],
@@ -139,12 +350,15 @@ export function filterCrossHouseDeals(
   const minRoi = Math.max(0, Number(filters.minRoi) || 0);
   const minDaily = Math.max(0, Number(filters.minDaily) || 0);
   const maxStockDays = Number(filters.maxStockDays) > 0 ? Number(filters.maxStockDays) : Infinity;
+  const hideGhostListings = Boolean(filters.hideGhostListings);
+  const verifiedOnly = Boolean(filters.verifiedOnly);
 
   const validSorts = [
     "profit",
     "roi",
     "demand",
     "stockDays",
+    "sellability",
     "name",
     "route",
     "alliance",
@@ -163,6 +377,7 @@ export function filterCrossHouseDeals(
 
   const sortValue = (item: CrossHouseDeal): string | number | null => {
     if (sort === "route") return `${item.buyHouse}-${item.sellHouse}`;
+    if (sort === "sellability") return SELLABILITY_RANK[item.sellability];
     if (sort === "alliance" || sort === "horde" || sort === "neutral") return item.prices[sort];
     return item[sort];
   };
@@ -171,6 +386,8 @@ export function filterCrossHouseDeals(
     .filter(
       item =>
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
+        (!hideGhostListings || item.sellability !== "ghost") &&
+        (!verifiedOnly || item.sellability === "verified") &&
         (route === "all" ||
           (route === "horde" && (item.buyHouse === "horde" || item.sellHouse === "horde")) ||
           `${item.buyHouse}-${item.sellHouse}` === route) &&
@@ -188,6 +405,7 @@ export function filterCrossHouseDeals(
       const compared = typeof left === "string" ? left.localeCompare(String(right)) : left - Number(right);
       return (
         (direction === "asc" ? compared : -compared) ||
+        SELLABILITY_RANK[b.sellability] - SELLABILITY_RANK[a.sellability] ||
         b.profit - a.profit ||
         a.name.localeCompare(b.name) ||
         a.buyHouse.localeCompare(b.buyHouse)

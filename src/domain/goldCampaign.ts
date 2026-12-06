@@ -212,20 +212,25 @@ export function buildGoldCampaign(
     });
   }
 
-  // 3. Cross-House Arbitrage (Horde ↔ Blackwater routes only)
+  // 3. Cross-House Arbitrage (verified real-liquidity Horde ↔ Blackwater routes only — never ghost traps)
   for (const deal of sources.crossHouseDeals) {
     if (ignored?.has(deal.id)) continue;
     if (deal.buyHouse !== "horde" && deal.sellHouse !== "horde") continue;
+    if (deal.sellability !== "verified") continue;
     if (
-      deal.profit < 10000 || // >= 1g profit per unit
+      deal.profit < 3000 || // >= 30s profit per unit on verified liquid routes
       deal.roi < 0.08 ||
       deal.demand < 8 ||
       deal.stockDays === null ||
-      deal.stockDays > 3
+      deal.stockDays > 5
     ) {
       continue;
     }
-    const unitsPerDay = Math.min(2, Math.max(1, Math.floor(deal.demand / 10)));
+    // Selling on Blackwater has much lower volume than Horde AH, so keep neutral volume conservative (1/day)
+    const unitsPerDay =
+      deal.sellHouse === "neutral"
+        ? 1
+        : Math.min(2, Math.max(1, Math.floor(deal.demand / 15)));
     pools.crossHouse.push({
       key: `cross-${deal.id}-${deal.buyHouse}-${deal.sellHouse}`,
       strategy: "crossHouse",
@@ -235,7 +240,7 @@ export function buildGoldCampaign(
       quality: deal.quality,
       category: deal.category,
       actionLabel: `Buy ×${unitsPerDay} ${CROSS_HOUSES[deal.buyHouse]} → Sell ${CROSS_HOUSES[deal.sellHouse]}`,
-      subLabel: `${deal.cutPercent}% selling house cut`,
+      subLabel: `${deal.cutPercent}% cut · ${deal.sellabilityReason}`,
       unitsPerDay,
       unitCost: deal.buy,
       unitProfit: deal.profit,
