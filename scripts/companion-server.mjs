@@ -14,6 +14,7 @@ const assets = new Map([
   ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
   ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],
   ["/auctionator.js", ["auctionator.js", "text/javascript; charset=utf-8"]],
+  ["/cross-house.js", ["cross-house.js", "text/javascript; charset=utf-8"]],
   ["/vendor-items.json", ["vendor-items.json", "application/json; charset=utf-8"]],
   ["/vendor-sell-values.json", ["vendor-sell-values.json", "application/json; charset=utf-8"]]
 ]);

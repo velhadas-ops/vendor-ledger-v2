@@ -1,5 +1,6 @@
 import { buildOpportunities, buildFirstAidBooks, buildReverseOpportunities, filterAndSort, filterReverseOpportunities, tradePicks, planGoldGoal, moneyParts, speedLabel, FAST_SALE_MIN_DAILY, FAST_SALE_MIN_PROFIT, FAST_SALE_MAX_STOCK_DAYS } from "./core.js";
 import { auctionatorToScan } from "./auctionator.js";
+import { buildCrossHouseDeals, filterCrossHouseDeals, CROSS_HOUSES } from "./cross-house.js";
 
 const API = "https://umbralmarket.com/api/forever/v1";
 const LOCAL_COMPANION_URL = "http://127.0.0.1:4173/api/local-scan";
@@ -9,10 +10,18 @@ const state = { query: "", category: "all", minProfit: 0, minDemand: 1, minRoi: 
 const SALES_BAR_FULL = 500;
 const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, minProfit: FAST_SALE_MIN_PROFIT / 10000, maxCost: "", maxStockDays: FAST_SALE_MAX_STOCK_DAYS, sort: "demand" };
 const reverseState = { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" };
+const crossState = { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit" };
 let tradeLimit = 25;
 let reverseLimit = 50;
+let crossLimit = 50;
 let allItems = [];
 let allReverseItems = [];
+let crossDeals = [];
+let crossScans = null;
+let crossLoading = false;
+let crossError = "";
+let crossFetchedAt = 0;
+let pvpSet = null;
 let firstAidItems = [];
 let visibleItems = [];
 let displayLimit = 50;
@@ -35,15 +44,18 @@ let currentView = "opportunities";
 
 function updateMetrics() {
   const reverse = currentView === "reverse";
-  $("metric-matches-label").textContent = reverse ? "REVERSE FLIPS" : "PROFITABLE MATCHES";
-  $("metric-matches").textContent = !activeScan ? "—" : (reverse ? allReverseItems.length : allItems.length).toLocaleString();
-  $("metric-matches-sub").textContent = reverse ? "AH buyout below vendor sellback" : "Vendor items above cost";
-  $("metric-catalog-label").textContent = reverse ? "SELLBACK CATALOG" : "VENDOR CATALOG";
-  $("metric-catalog").textContent = reverse ? sellbacks ? Object.keys(sellbacks.values).length.toLocaleString() : "—" : vendors ? Object.keys(vendors).length.toLocaleString() : "—";
-  $("metric-catalog-sub").textContent = reverse ? "Verified WoW Forever sell values" : "WoW Forever item prices";
-  $("metric-cut-label").textContent = reverse ? "VENDOR SALE CUT" : "AUCTION HOUSE CUT";
-  $("metric-cut-value").firstChild.textContent = reverse ? "0" : "5";
-  $("metric-cut-sub").textContent = reverse ? "No AH cut on vendor sales" : "Already removed from profit";
+  const cross = currentView === "cross";
+  $("metric-matches-label").textContent = cross ? "PROFITABLE ROUTES" : reverse ? "REVERSE FLIPS" : "PROFITABLE MATCHES";
+  $("metric-matches").textContent = cross ? crossScans ? crossDeals.length.toLocaleString() : "—" : !activeScan ? "—" : (reverse ? allReverseItems.length : allItems.length).toLocaleString();
+  $("metric-matches-sub").textContent = cross ? "Before deposits and travel" : reverse ? "AH buyout below vendor sellback" : "Vendor items above cost";
+  $("metric-catalog-label").textContent = cross ? "HOUSES COMPARED" : reverse ? "SELLBACK CATALOG" : "VENDOR CATALOG";
+  $("metric-catalog").textContent = cross ? crossScans ? "3" : "—" : reverse ? sellbacks ? Object.keys(sellbacks.values).length.toLocaleString() : "—" : vendors ? Object.keys(vendors).length.toLocaleString() : "—";
+  $("metric-catalog-sub").textContent = cross ? "Alliance · Horde · Blackwater" : reverse ? "Verified WoW Forever sell values" : "WoW Forever item prices";
+  $("metric-scanned").textContent = cross ? crossScans ? Object.values(crossScans).reduce((total, scan) => total + scan.rows.length, 0).toLocaleString() : "—" : activeScan ? activeScan.rows.length.toLocaleString() : "—";
+  $("metric-scanned-sub").textContent = cross ? "Rows across three houses" : "Item and variant rows";
+  $("metric-cut-label").textContent = cross ? "RESALE HOUSE CUT" : reverse ? "VENDOR SALE CUT" : "AUCTION HOUSE CUT";
+  $("metric-cut-value").firstChild.textContent = cross ? "5 / 15" : reverse ? "0" : "5";
+  $("metric-cut-sub").textContent = cross ? "Faction / Blackwater (assumed)" : reverse ? "No AH cut on vendor sales" : "Already removed from profit";
 }
 
 function setStatus(message, kind = "") {
@@ -133,8 +145,11 @@ async function loadMarket() {
     if (scan.region !== "eu" || scan.faction !== "horde" || scan.set !== pvp.set || scan.house !== pvp.houses.horde) {
       throw new Error("Auction feed does not match EU PvP Horde.");
     }
+    pvpSet = pvp;
+    if (crossScans && crossScans.horde.ts !== scan.ts) { crossScans = null; crossDeals = []; }
     onlineScan = scan;
     showSource();
+    if (currentView === "cross") loadCrossHouse();
   } catch (error) {
     if (source === "api") {
       setStatus("Feed unavailable", "error");
@@ -146,6 +161,40 @@ async function loadMarket() {
   } finally {
     loading = false;
     $("refresh").disabled = false;
+  }
+}
+
+async function loadCrossHouse() {
+  if (!pvpSet || !onlineScan || crossLoading) return;
+  if (crossScans && crossScans.horde.ts === onlineScan.ts && Date.now() - crossFetchedAt < 55 * 60 * 1000) {
+    renderCross();
+    return;
+  }
+  crossLoading = true;
+  crossError = "";
+  renderCross();
+  try {
+    const set = pvpSet;
+    const [alliance, neutral] = await Promise.all(["alliance", "neutral"].map(faction =>
+      getJSON(`${API}/items?region=eu&set=${encodeURIComponent(set.set)}&faction=${faction}`)
+    ));
+    const horde = onlineScan;
+    for (const [faction, scan] of Object.entries({ alliance, horde, neutral })) {
+      if (scan.region !== "eu" || scan.set !== set.set || scan.faction !== faction || scan.house !== set.houses[faction]) {
+        throw new Error(`${faction} scan does not match EU PvP.`);
+      }
+    }
+    crossScans = { alliance, horde, neutral };
+    crossDeals = buildCrossHouseDeals(crossScans);
+    crossFetchedAt = Date.now();
+  } catch (error) {
+    crossScans = null;
+    crossDeals = [];
+    crossError = error.message;
+  } finally {
+    crossLoading = false;
+    renderCross();
+    updateMetrics();
   }
 }
 
@@ -240,11 +289,15 @@ function roiPercent(ratio) {
   return `${percent.toLocaleString(undefined, { maximumFractionDigits: percent < 1 ? 2 : percent < 100 ? 1 : 0 })}%`;
 }
 
+function stockDaysText(days) {
+  return days > 0 && days < 0.1 ? "<0.1" : days.toLocaleString(undefined, { maximumFractionDigits: 1 });
+}
+
 function stockSpeed(item) {
   const badge = document.createElement("span");
   badge.className = `stock-speed ${item.stockDays === null ? "unknown" : item.stockDays <= 1 ? "fast" : item.stockDays <= 3 ? "steady" : "slow"}`;
   badge.textContent = item.stockDays === null ? "Stock speed unknown" :
-    `≈${item.stockDays.toLocaleString(undefined, { maximumFractionDigits: 1 })}d stock · ${speedLabel(item.stockDays)}`;
+    `${item.stockDays < 0.1 ? "" : "≈"}${stockDaysText(item.stockDays)}d stock · ${speedLabel(item.stockDays)}`;
   const stockBasis = item.stockSource === "local-peak" ? "Auctionator's highest observed quantity that day" : "current online listed units";
   badge.title = item.stockDays === null ? "A stock estimate needs both listed quantity and estimated daily sales." :
     `${item.stockQty.toLocaleString()} ${stockBasis} ÷ ${item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 })} TSM estimated daily sales for an average house. This is a market speed proxy, not a measured sale time.`;
@@ -360,6 +413,7 @@ function render() {
   $("more").hidden = subset.length >= visibleItems.length;
   renderTrade();
   renderReverse();
+  renderCross();
   renderGoal();
 }
 
@@ -488,6 +542,104 @@ function renderReverse() {
   $("reverse-more").hidden = picks.length <= reverseLimit;
 }
 
+function renderCross() {
+  const status = $("cross-status");
+  if (currentView === "cross") $("refresh").lastChild.textContent = " Refresh all houses";
+  if (crossLoading) {
+    status.textContent = "Comparing the three EU PvP auction houses…";
+    status.className = "notice";
+  } else if (crossError) {
+    status.textContent = `Cross-house prices are unavailable: ${crossError}. Refresh market to retry.`;
+    status.className = "notice error";
+  } else if (crossScans) {
+    const oldest = Math.min(...Object.values(crossScans).map(scan => Number(scan.ts) || 0));
+    const ageMinutes = Math.round((Date.now() - oldest * 1000) / 60000);
+    status.textContent = ageMinutes > 150
+      ? `The oldest house scan is ${ageMinutes} minutes old. Check all three prices in game before trading.`
+      : "Three online houses compared. Profit includes the selling cut and excludes the listing deposit.";
+    status.className = ageMinutes > 150 ? "notice warning" : "notice";
+    $("cross-scan-times").textContent = Object.entries(crossScans).map(([house, scan]) =>
+      `${CROSS_HOUSES[house]} ${new Date(scan.ts * 1000).toLocaleString()}`
+    ).join(" · ");
+  } else {
+    status.textContent = "Waiting for the three online auction scans…";
+    status.className = "notice";
+  }
+  if (currentView === "cross") setStatus(crossError ? "Cross-house feed unavailable" : crossLoading ? "Comparing three houses" : crossScans ? "Cross-house data ready" : "Waiting for auction feed", crossError ? "error" : "");
+  if (currentView === "cross") $("scan-time").textContent = crossScans
+    ? `Oldest house snapshot: ${new Date(Math.min(...Object.values(crossScans).map(scan => Number(scan.ts))) * 1000).toLocaleString()}`
+    : "Waiting for three-house snapshots";
+  const picks = filterCrossHouseDeals(crossDeals, crossState);
+  $("cross-count").textContent = `${picks.length.toLocaleString()} matching · ${crossDeals.length.toLocaleString()} profitable routes`;
+  for (const button of $("cross-routes").querySelectorAll("button[data-cross-route]")) {
+    const active = button.dataset.crossRoute === crossState.route;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  for (const button of $("cross-ranks").querySelectorAll("button[data-cross-sort]")) {
+    const active = button.dataset.crossSort === crossState.sort;
+    button.classList.toggle("active", active);
+    button.setAttribute("aria-pressed", String(active));
+  }
+  const results = $("cross-results");
+  results.replaceChildren();
+  if (!picks.length) {
+    const row = document.createElement("tr");
+    cell(row, !crossScans ? "Waiting for all three online auction houses." : "No cross-house routes match these filters. Lower the thresholds or try another direction.", "loading-cell").colSpan = 7;
+    results.append(row);
+  }
+  for (const [index, item] of picks.slice(0, crossLimit).entries()) {
+    const row = document.createElement("tr");
+    const itemWrap = document.createElement("div");
+    itemWrap.className = "trade-item";
+    const rank = document.createElement("span");
+    rank.className = "trade-rank";
+    rank.textContent = String(index + 1).padStart(2, "0");
+    itemWrap.append(rank, itemCell(item));
+    cell(row, itemWrap);
+    const prices = document.createElement("div");
+    prices.className = "cross-prices";
+    for (const [house, label] of Object.entries(CROSS_HOUSES)) {
+      const chip = document.createElement("span");
+      chip.className = `cross-price${house === item.buyHouse ? " buy" : house === item.sellHouse ? " sell" : ""}`;
+      const name = document.createElement("b");
+      name.textContent = label;
+      chip.append(name, item.prices[house] === null ? document.createTextNode("—") : money(item.prices[house]));
+      prices.append(chip);
+    }
+    cell(row, prices);
+    const route = document.createElement("div");
+    route.className = "cross-route";
+    route.textContent = `${CROSS_HOUSES[item.buyHouse]} → ${CROSS_HOUSES[item.sellHouse]}`;
+    const routeNote = document.createElement("small");
+    routeNote.textContent = item.buyHouse === "alliance" || item.sellHouse === "alliance"
+      ? `Alliance character needed · ${item.cutPercent}% cut`
+      : `Sell cut ${item.cutPercent}%`;
+    route.append(routeNote);
+    cell(row, route);
+    const profit = cell(row, money(item.profit, "+"), "num trade-profit");
+    const profitNote = document.createElement("span");
+    profitNote.className = "item-meta";
+    profitNote.textContent = "Before deposit";
+    profit.append(profitNote);
+    cell(row, roiPercent(item.roi), "num reverse-roi");
+    const sales = cell(row, "", "num trade-sales");
+    const salesNumber = document.createElement("span");
+    salesNumber.className = "trade-sales-number";
+    salesNumber.textContent = item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—";
+    sales.append(salesNumber, stockSpeed(item));
+    const button = document.createElement("button");
+    button.className = "trade-action";
+    button.type = "button";
+    button.textContent = "Details ↗";
+    button.setAttribute("aria-label", `Cross-house details for ${item.name}, ${CROSS_HOUSES[item.buyHouse]} to ${CROSS_HOUSES[item.sellHouse]}`);
+    button.addEventListener("click", () => openCrossItem(item));
+    cell(row, button);
+    results.append(row);
+  }
+  $("cross-more").hidden = picks.length <= crossLimit;
+}
+
 function renderGoal() {
   const amount = $("goal-amount").value;
   const budget = $("goal-budget").value;
@@ -586,28 +738,37 @@ function renderGoal() {
 }
 
 function selectView(view) {
+  const wasCross = currentView === "cross";
   currentView = view;
   const trade = view === "trade";
   const reverse = view === "reverse";
+  const cross = view === "cross";
   const goal = view === "goal";
-  $("opportunities-view").hidden = trade || reverse || goal;
+  $("opportunities-view").hidden = trade || reverse || cross || goal;
   $("trade-view").hidden = !trade;
   $("reverse-flips").hidden = !reverse;
+  $("cross-house").hidden = !cross;
   $("gold-goal").hidden = !goal;
-  $("view-opportunities").classList.toggle("active", !trade && !reverse && !goal);
+  document.querySelector(".source-panel").hidden = cross;
+  $("notice").hidden = cross;
+  $("view-opportunities").classList.toggle("active", !trade && !reverse && !cross && !goal);
   $("view-trade").classList.toggle("active", trade);
   $("view-reverse").classList.toggle("active", reverse);
+  $("view-cross").classList.toggle("active", cross);
   $("view-goal").classList.toggle("active", goal);
-  $("view-opportunities").setAttribute("aria-selected", String(!trade && !reverse && !goal));
+  $("view-opportunities").setAttribute("aria-selected", String(!trade && !reverse && !cross && !goal));
   $("view-trade").setAttribute("aria-selected", String(trade));
   $("view-reverse").setAttribute("aria-selected", String(reverse));
+  $("view-cross").setAttribute("aria-selected", String(cross));
   $("view-goal").setAttribute("aria-selected", String(goal));
-  $("view-eyebrow").textContent = reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
-  $("view-title").textContent = reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
-  $("view-description").textContent = reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
-  $("market-note").textContent = reverse ? "Reverse profits use vendor sellback minus AH buyout per unit. Check the full listing and stack before buying." : "Check stock and deposit in game before listing. Sales are a TSM regional average per auction house, not observed on this realm.";
-  $("export").hidden = trade || reverse || goal;
-  for (const link of document.querySelectorAll(".rail-link")) link.classList.toggle("active", link.getAttribute("href") === (reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities"));
+  $("view-eyebrow").textContent = cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
+  $("view-title").textContent = cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
+  $("view-description").textContent = cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
+  $("market-note").textContent = cross ? "Cross-house uses the online scans for all three houses. Profit is after the destination cut, before deposit and travel." : reverse ? "Reverse profits use vendor sellback minus AH buyout per unit. Check the full listing and stack before buying." : "Check stock and deposit in game before listing. Sales are a TSM regional average per auction house, not observed on this realm.";
+  $("export").hidden = trade || reverse || cross || goal;
+  for (const link of document.querySelectorAll(".rail-link")) link.classList.toggle("active", link.getAttribute("href") === (cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities"));
+  if (cross) { renderCross(); loadCrossHouse(); }
+  else if (wasCross) showSource();
   updateMetrics();
 }
 
@@ -643,7 +804,7 @@ function openItem(item, tradeAction = false) {
     stat("Profit after 5% cut", item.profit === null ? "Unavailable" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), item.profit > 0),
     stat("TSM estimated sales / day · average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
     stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString()),
-    stat("Est. days of stock · speed proxy", item.stockDays === null ? "Unavailable" : `${item.stockDays.toLocaleString(undefined, { maximumFractionDigits: 1 })} days · ${speedLabel(item.stockDays)}`),
+    stat("Est. days of stock · speed proxy", item.stockDays === null ? "Unavailable" : `${stockDaysText(item.stockDays)} days · ${speedLabel(item.stockDays)}`),
     stat(item.source === "local" ? "API market value" : "Market value", item.market ? money(item.market) : "Unavailable")
   );
   const note = document.createElement("p");
@@ -724,6 +885,52 @@ function openReverseItem(item) {
   $("item-dialog").showModal();
 }
 
+function openCrossItem(item) {
+  const content = $("dialog-content");
+  content.replaceChildren();
+  const top = document.createElement("div");
+  top.className = "dialog-top";
+  const title = document.createElement("div");
+  const heading = document.createElement("h2");
+  heading.textContent = item.name;
+  const subtitle = document.createElement("p");
+  subtitle.textContent = `Item #${item.id} · EU PvP · ${CROSS_HOUSES[item.buyHouse]} → ${CROSS_HOUSES[item.sellHouse]}`;
+  title.append(heading, subtitle);
+  top.append(icon(item), title);
+  const stats = document.createElement("div");
+  stats.className = "dialog-stats";
+  for (const [house, label] of Object.entries(CROSS_HOUSES)) {
+    stats.append(stat(`${label} AH floor / unit`, item.prices[house] === null ? "No listing" : money(item.prices[house])));
+  }
+  stats.append(
+    stat(`Buy on ${CROSS_HOUSES[item.buyHouse]}`, money(item.buy)),
+    stat(`Sell on ${CROSS_HOUSES[item.sellHouse]} · after ${item.cutPercent}% cut`, money(item.resaleAfterCut)),
+    stat("Profit / unit · before deposit", money(item.profit, "+"), true),
+    stat("Return on buyout · before deposit", roiPercent(item.roi)),
+    stat("Est. sales / day · regional average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
+    stat("Destination stock · speed proxy", item.stockDays === null ? "Unavailable" : `${item.stockQty.toLocaleString()} listed · ${stockDaysText(item.stockDays)} days`)
+  );
+  const note = document.createElement("p");
+  note.className = "dialog-note";
+  note.textContent = "Prices are hourly snapshots and show the cheapest per-unit listing, which may contain only one unit. Deposit, travel, resale price changes, and unsold listings can erase the margin. Sales per day are a regional estimate, not confirmed sales on this realm. Check the exact listing, house access, and deposit in game before moving one unit at a time.";
+  const links = document.createElement("div");
+  links.className = "dialog-links";
+  for (const [label, href] of [
+    ["View three-house prices", `https://umbralmarket.com/forever/item/${item.id}`],
+    ["Compare with Booty Bay Broker", "https://bootybaybroker.com/forever/arbitrage?region=eu&realm=camwow-eu4-realm-2-pvp"],
+    ["View item on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`]
+  ]) {
+    const link = document.createElement("a");
+    link.textContent = label;
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    links.append(link);
+  }
+  content.append(top, stats, note, links);
+  $("item-dialog").showModal();
+}
+
 function exportCSV() {
   const headers = ["item_id", "item", "category", "price_source", "source_saved_at", "vendor_cost_copper", "ah_floor_copper", "profit_after_cut_copper", "roi_percent", "estimated_sales_per_day_average_house", "theoretical_profit_copper_per_day", "units_listed_or_daily_max", "wowhead_url"];
   const safe = value => {
@@ -740,19 +947,24 @@ function exportCSV() {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-$("refresh").addEventListener("click", () => source === "local" ? pollLocal() : loadMarket());
+$("refresh").addEventListener("click", () => {
+  if (currentView === "cross") crossFetchedAt = 0;
+  return currentView === "cross" || source === "api" ? loadMarket() : pollLocal();
+});
 $("source-api").addEventListener("click", () => { sourceChosen = true; source = "api"; showSource(); if (!onlineScan) loadMarket(); });
 $("source-local").addEventListener("click", () => { sourceChosen = true; source = "local"; showSource(); pollLocal(); });
 $("export").addEventListener("click", exportCSV);
 $("view-opportunities").addEventListener("click", () => { selectView("opportunities"); history.replaceState(null, "", "#opportunities"); });
 $("view-trade").addEventListener("click", () => { selectView("trade"); history.replaceState(null, "", "#trade-now"); });
 $("view-reverse").addEventListener("click", () => { selectView("reverse"); history.replaceState(null, "", "#reverse-flips"); });
+$("view-cross").addEventListener("click", () => { selectView("cross"); history.replaceState(null, "", "#cross-house"); });
 $("view-goal").addEventListener("click", () => { selectView("goal"); history.replaceState(null, "", "#gold-goal"); });
 document.querySelector('.rail-link[href="#opportunities"]').addEventListener("click", () => selectView("opportunities"));
 document.querySelector('.rail-link[href="#trade-now"]').addEventListener("click", () => selectView("trade"));
 document.querySelector('.rail-link[href="#reverse-flips"]').addEventListener("click", () => selectView("reverse"));
+document.querySelector('.rail-link[href="#cross-house"]').addEventListener("click", () => selectView("cross"));
 document.querySelector('.rail-link[href="#gold-goal"]').addEventListener("click", () => selectView("goal"));
-window.addEventListener("hashchange", () => { if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#reverse-flips") selectView("reverse"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
+window.addEventListener("hashchange", () => { if (location.hash === "#trade-now") selectView("trade"); else if (location.hash === "#reverse-flips") selectView("reverse"); else if (location.hash === "#cross-house") selectView("cross"); else if (location.hash === "#gold-goal") selectView("goal"); else if (location.hash === "#opportunities") selectView("opportunities"); });
 $("goal-form").addEventListener("submit", event => { event.preventDefault(); renderGoal(); });
 for (const id of ["goal-name", "goal-amount", "goal-budget"]) $(id).addEventListener("input", renderGoal);
 for (const [id, key] of [["trade-search", "query"], ["trade-min-sales", "minSales"], ["trade-min-profit", "minProfit"], ["trade-max-cost", "maxCost"], ["trade-max-stock-days", "maxStockDays"]]) {
@@ -820,6 +1032,30 @@ $("reverse-reset").addEventListener("click", () => {
   renderReverse();
 });
 $("reverse-more").addEventListener("click", () => { reverseLimit += 50; renderReverse(); });
+for (const [id, key] of [["cross-search", "query"], ["cross-min-profit", "minProfit"], ["cross-min-roi", "minRoi"], ["cross-min-daily", "minDaily"], ["cross-max-stock-days", "maxStockDays"]]) {
+  $(id).addEventListener("input", event => { crossState[key] = event.target.value; crossLimit = 50; renderCross(); });
+}
+$("cross-routes").addEventListener("click", event => {
+  const button = event.target.closest("button[data-cross-route]");
+  if (!button) return;
+  crossState.route = button.dataset.crossRoute;
+  crossLimit = 50;
+  renderCross();
+});
+$("cross-ranks").addEventListener("click", event => {
+  const button = event.target.closest("button[data-cross-sort]");
+  if (!button) return;
+  crossState.sort = button.dataset.crossSort;
+  crossLimit = 50;
+  renderCross();
+});
+$("cross-reset").addEventListener("click", () => {
+  Object.assign(crossState, { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit" });
+  for (const [id, value] of [["cross-search", ""], ["cross-min-profit", "1"], ["cross-min-roi", "5"], ["cross-min-daily", "10"], ["cross-max-stock-days", "3"]]) $(id).value = value;
+  crossLimit = 50;
+  renderCross();
+});
+$("cross-more").addEventListener("click", () => { crossLimit += 50; renderCross(); });
 $("search").addEventListener("input", event => { state.query = event.target.value; displayLimit = 50; render(); });
 $("min-profit").addEventListener("input", event => { state.minProfit = event.target.value; displayLimit = 50; render(); });
 $("min-demand").addEventListener("input", event => { state.minDemand = event.target.value; displayLimit = 50; render(); });
@@ -869,7 +1105,7 @@ document.querySelector(".market-sidebar").addEventListener("click", event => {
   if (view) {
     const target = view.dataset.sideView;
     selectView(target);
-    history.replaceState(null, "", target === "goal" ? "#gold-goal" : target === "reverse" ? "#reverse-flips" : "#trade-now");
+    history.replaceState(null, "", target === "goal" ? "#gold-goal" : target === "reverse" ? "#reverse-flips" : target === "cross" ? "#cross-house" : "#trade-now");
     document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
@@ -886,4 +1122,5 @@ setInterval(() => { if (runningLocally || source === "local" && localConnected) 
 document.addEventListener("visibilitychange", () => { if (!document.hidden && (runningLocally || source === "local" && localConnected)) pollLocal(); });
 if (location.hash === "#trade-now") selectView("trade");
 else if (location.hash === "#reverse-flips") selectView("reverse");
+else if (location.hash === "#cross-house") selectView("cross");
 else if (location.hash === "#gold-goal") selectView("goal");
