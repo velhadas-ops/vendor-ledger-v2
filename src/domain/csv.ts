@@ -26,3 +26,36 @@ export function buildAuctionatorSearchList(listName: string, itemNames: string[]
   const escaped = unique.map(name => `"${name.replaceAll('"', "")}"`);
   return `${listName}^${escaped.join("^")}`;
 }
+
+export interface AuctionatorShoppingEntry {
+  name: string;
+  maxPriceCopper?: number | null;
+  quantity?: number | null;
+}
+
+/**
+ * Generates an Auctionator Shopping List import string with exact item matching,
+ * optional max buyout price cap (in copper, converted to Auctionator's gold float),
+ * and optional target quantity matching Auctionator.Search.ReconstituteAdvancedSearch.
+ */
+export function buildAuctionatorCappedShoppingList(
+  listName: string,
+  entries: AuctionatorShoppingEntry[]
+): string {
+  const seen = new Set<string>();
+  const terms: string[] = [];
+  for (const entry of entries) {
+    const clean = entry.name.trim().replaceAll('"', "").replaceAll(";", "").replaceAll("^", "");
+    if (!clean || seen.has(clean)) continue;
+    seen.add(clean);
+    const maxGold =
+      entry.maxPriceCopper != null && entry.maxPriceCopper > 0
+        ? String(Number((entry.maxPriceCopper / 10000).toFixed(4)))
+        : "";
+    const qty =
+      entry.quantity != null && entry.quantity > 0 ? String(Math.floor(entry.quantity)) : "";
+    // Fields: query;cat;minIlvl;maxIlvl;minLvl;maxLvl;minCraft;maxCraft;minPrice;maxPrice;quality;tier;exp;qty
+    terms.push(`"${clean}";;;;;;;;;${maxGold};;#;;${qty}`);
+  }
+  return `${listName}^${terms.join("^")}`;
+}

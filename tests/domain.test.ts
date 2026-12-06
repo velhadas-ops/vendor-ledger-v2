@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { buildAuctionatorCappedShoppingList } from "../src/domain/csv.ts";
 import {
   AH_CUT,
   buildFirstAidBooks,
@@ -733,5 +734,16 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(orgLoop.vendorCount).toBe(3);
     expect(orgLoop.waypointMacro.split("\n")).toHaveLength(3);
     expect(orgLoop.coolingCount).toBe(1);
+  });
+
+  it("builds Auctionator capped shopping list import strings with exact maxPrice (gold) and quantity", () => {
+    const str = buildAuctionatorCappedShoppingList("VL AH to Vendor Buy", [
+      { name: "Ichor of Undeath", maxPriceCopper: 399, quantity: 200 },
+      { name: "Citrine", maxPriceCopper: 799, quantity: 40 },
+      { name: "Ichor of Undeath", maxPriceCopper: 399, quantity: 10 } // deduped
+    ]);
+    expect(str).toBe(
+      'VL AH to Vendor Buy^"Ichor of Undeath";;;;;;;;;0.0399;;#;;200^"Citrine";;;;;;;;;0.0799;;#;;40'
+    );
   });
 });

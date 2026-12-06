@@ -1,6 +1,18 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
-import { ChevronDown, Download, ExternalLink, EyeOff, RotateCcw, Search, Star } from "lucide-react";
-import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import {
+  Check,
+  ChevronDown,
+  Download,
+  ExternalLink,
+  EyeOff,
+  RotateCcw,
+  Search,
+  ShoppingCart,
+  Star,
+  Trash2,
+  X
+} from "lucide-react";
+import { buildAuctionatorCappedShoppingList, downloadCsv } from "../domain/csv.ts";
 import { roiPercent } from "../domain/money.ts";
 import { filterReverseOpportunities } from "../domain/opportunities.ts";
 import type { ReverseOpportunityItem } from "../domain/types.ts";
@@ -38,6 +50,8 @@ export function ReverseFlipsView({
   const [direction, setDirection] = useSessionState<"asc" | "desc">("reverse:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  // Persisted shopping basket: maps itemId -> chosen quantity
+  const [basket, setBasket] = useSessionState<Record<number, number>>("reverse:basket", {});
 
   const filtered = useMemo(
     () =>
@@ -76,11 +90,97 @@ export function ReverseFlipsView({
   const totalPool = filtered.reduce((acc, i) => acc + i.profit, 0);
   const totalStackPool = filtered.reduce((acc, i) => acc + i.totalProfit, 0);
   const visible = filtered.slice(0, limit);
+
+  const itemsById = useMemo(() => new Map(items.map(i => [i.id, i])), [items]);
+
+  const basketEntries = useMemo(() => {
+    const out: {
+      item: ReverseOpportunityItem;
+      qty: number;
+      buyCost: number;
+      goldBack: number;
+      netProfit: number;
+    }[] = [];
+    for (const [rawId, rawQty] of Object.entries(basket)) {
+      const id = Number(rawId);
+      const item = itemsById.get(id);
+      if (!item) continue;
+      const qty = Math.max(1, Math.min(item.qty, Math.floor(Number(rawQty) || 1)));
+      out.push({
+        item,
+        qty,
+        buyCost: item.ah * qty,
+        goldBack: item.sell * qty,
+        netProfit: item.profit * qty
+      });
+    }
+    return out.sort((a, b) => b.netProfit - a.netProfit);
+  }, [basket, itemsById]);
+
+  const basketTotals = useMemo(() => {
+    let units = 0;
+    let buyCost = 0;
+    let goldBack = 0;
+    let netProfit = 0;
+    for (const e of basketEntries) {
+      units += e.qty;
+      buyCost += e.buyCost;
+      goldBack += e.goldBack;
+      netProfit += e.netProfit;
+    }
+    const roi = buyCost > 0 ? netProfit / buyCost : 0;
+    return { count: basketEntries.length, units, buyCost, goldBack, netProfit, roi };
+  }, [basketEntries]);
+
+  const toggleBasketItem = (item: ReverseOpportunityItem) => {
+    setBasket(prev => {
+      const next = { ...prev };
+      if (next[item.id] !== undefined) {
+        delete next[item.id];
+      } else {
+        next[item.id] = item.qty;
+      }
+      return next;
+    });
+  };
+
+  const setBasketQty = (id: number, raw: number, maxQty: number) => {
+    const clamped = Math.max(1, Math.min(maxQty, Math.floor(raw) || 1));
+    setBasket(prev => ({ ...prev, [id]: clamped }));
+  };
+
+  const selectTopN = (n: number) => {
+    const next: Record<number, number> = {};
+    for (const it of filtered.slice(0, n)) {
+      next[it.id] = it.qty;
+    }
+    setBasket(next);
+  };
+
+  const clearBasket = () => setBasket({});
+
+  const basketShoppingList = useMemo(
+    () =>
+      buildAuctionatorCappedShoppingList(
+        "VL AH to Vendor Buy",
+        basketEntries.map(e => ({
+          name: e.item.name,
+          maxPriceCopper: Math.max(1, e.item.sell - 1),
+          quantity: e.qty
+        }))
+      ),
+    [basketEntries]
+  );
+
   const snipeShoppingList = useMemo(
     () =>
-      buildAuctionatorSearchList(
+      buildAuctionatorCappedShoppingList(
         "AH to Vendor Snipes",
-        filtered.slice(0, 25).map(i => i.name)
+        filtered.slice(0, 25).map(i => ({
+          name: i.name,
+          maxPriceCopper: Math.max(1, i.sell - 1),
+          quantity: i.qty
+        }))
       ),
     [filtered]
   );
@@ -96,8 +196,16 @@ export function ReverseFlipsView({
         accentRgba="rgba(240,154,98,0.12)"
         actions={
           <>
-            {filtered.length > 0 && (
-              <CopyButton text={snipeShoppingList} label="Copy top 25 for Auctionator" size="sm" />
+            {basketTotals.count > 0 ? (
+              <CopyButton
+                text={basketShoppingList}
+                label={`Copy list (${basketTotals.count}) for Auctionator`}
+                size="sm"
+              />
+            ) : (
+              filtered.length > 0 && (
+                <CopyButton text={snipeShoppingList} label="Copy top 25 for Auctionator" size="sm" />
+              )
             )}
             <button
               type="button"
@@ -168,6 +276,159 @@ export function ReverseFlipsView({
         ))}
       </div>
 
+      {/* Interactive Shopping List & Profit Calculator */}
+      <section
+        className={`fv-panel overflow-hidden ${
+          basketTotals.count > 0 ? "border-[rgba(243,201,95,0.35)]" : ""
+        }`}
+      >
+        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(168,186,206,0.12)]">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-8 h-8 rounded-[8px] bg-[#f3c95f]/12 border border-[#f3c95f]/30 flex items-center justify-center shrink-0">
+              <ShoppingCart className="w-4 h-4 text-[#f3c95f]" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="font-ui text-[13.5px] font-bold text-[#f1efe9]">
+                  Shopping List
+                </span>
+                {basketTotals.count > 0 ? (
+                  <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-semibold bg-[#f3c95f]/15 text-[#ffdf8e] border border-[#f3c95f]/35 tabular">
+                    {basketTotals.count} item{basketTotals.count === 1 ? "" : "s"} · {basketTotals.units.toLocaleString()} units
+                  </span>
+                ) : (
+                  <span className="text-xs text-[#909aa8]">
+                    Select items below to calculate total AH cost, gold back from vendor, and export a price-capped Auctionator buy list
+                  </span>
+                )}
+              </div>
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            {basketTotals.count === 0 ? (
+              <button
+                type="button"
+                disabled={!filtered.length}
+                onClick={() => selectTopN(5)}
+                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Check className="w-3.5 h-3.5 text-[#8fd494]" />
+                Select top 5
+              </button>
+            ) : (
+              <>
+                <CopyButton
+                  text={basketShoppingList}
+                  label={`Copy for Auctionator (${basketTotals.count})`}
+                  size="sm"
+                />
+                <button
+                  type="button"
+                  onClick={clearBasket}
+                  className="fv-btn-ghost h-8 px-2.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1 text-[#909aa8] hover:text-[#f07a62] cursor-pointer"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                  Clear
+                </button>
+              </>
+            )}
+          </div>
+        </div>
+
+        {basketTotals.count > 0 && (
+          <div className="p-4 space-y-3">
+            <div className="fv-stat-strip grid-cols-1 sm:grid-cols-3">
+              <div className="fv-stat-cell px-4 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL BUY COST (AH)</div>
+                <div className="mt-1"><Money value={basketTotals.buyCost} size="lg" /></div>
+                <div className="text-[11px] text-[#667080]">At current floor · capped below vendor</div>
+              </div>
+              <div className="fv-stat-cell px-4 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL GOLD BACK (VENDOR)</div>
+                <div className="mt-1"><Money value={basketTotals.goldBack} size="lg" tone="gold" /></div>
+                <div className="text-[11px] text-[#667080]">Instant 0%-cut payout at any NPC</div>
+              </div>
+              <div className="fv-stat-cell px-4 py-2.5">
+                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8fd494]">TOTAL NET PROFIT</div>
+                <div className="mt-1 flex items-baseline gap-2">
+                  <Money value={basketTotals.netProfit} size="lg" sign="+" tone="positive" />
+                  <span className="text-xs font-bold text-[#8fd494] tabular">+{roiPercent(basketTotals.roi)}</span>
+                </div>
+                <div className="text-[11px] text-[#667080]">Auctionator import caps every item &lt; vendor price</div>
+              </div>
+            </div>
+
+            <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
+              {basketEntries.map(({ item, qty, buyCost, goldBack, netProfit }) => (
+                <div
+                  key={item.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)] text-xs"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                    <ItemIcon icon={item.icon} quality={item.quality} category={item.category} size="sm" />
+                    <div className="min-w-0">
+                      <div className={`font-ui font-semibold truncate ${rarityTextClass(item.quality)}`}>
+                        {item.name}
+                      </div>
+                      <div className="text-[10.5px] text-[#667080] tabular">
+                        Buy &lt; <Money value={item.sell} size="sm" tone="muted" /> · +{roiPercent(item.roi)} ROI
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[11px] text-[#909aa8]">Qty</span>
+                    <input
+                      type="number"
+                      min={1}
+                      max={item.qty}
+                      value={qty}
+                      onChange={e => setBasketQty(item.id, Number(e.target.value), item.qty)}
+                      className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] text-right tabular focus:outline-none"
+                    />
+                    {qty < item.qty && (
+                      <button
+                        type="button"
+                        onClick={() => setBasketQty(item.id, item.qty, item.qty)}
+                        className="px-1.5 h-7 rounded-[5px] text-[10.5px] font-semibold bg-[#171c24] text-[#909aa8] hover:text-[#ffdf8e] border border-[rgba(168,186,206,0.18)] cursor-pointer"
+                        title={`Set to max listed (${item.qty})`}
+                      >
+                        Max
+                      </button>
+                    )}
+                  </div>
+
+                  <div className="flex items-center gap-3 tabular text-right">
+                    <div>
+                      <div className="text-[10px] text-[#667080]">Buy</div>
+                      <Money value={buyCost} size="sm" />
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#667080]">Back</div>
+                      <Money value={goldBack} size="sm" tone="gold" />
+                    </div>
+                    <div className="min-w-[78px]">
+                      <div className="text-[10px] text-[#8fd494]">Profit</div>
+                      <Money value={netProfit} size="sm" sign="+" tone="positive" />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => toggleBasketItem(item)}
+                      title="Remove from shopping list"
+                      aria-label={`Remove ${item.name}`}
+                      className="p-1 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+      </section>
+
       <section className="fv-panel overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
           <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
@@ -225,10 +486,14 @@ export function ReverseFlipsView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[740px]">
+          <table className="w-full border-collapse min-w-[790px]">
             <thead>
               <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-3 text-left">
+                <th className="py-3 pl-4 pr-1 text-left w-[42px]">
+                  <span className="sr-only">Select</span>
+                  <ShoppingCart className="w-3.5 h-3.5 text-[#909aa8]" />
+                </th>
+                <th className="py-3 pl-2 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
@@ -267,20 +532,40 @@ export function ReverseFlipsView({
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
+                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
                     No Horde AH listings are below verified vendor sellback values in this scan.
                   </td>
                 </tr>
               ) : (
                 visible.map(item => {
                   const open = expandedId === item.id;
+                  const selected = basket[item.id] !== undefined;
                   return (
                     <Fragment key={item.id}>
                       <tr
                         onClick={() => setExpandedId(open ? null : item.id)}
-                        className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                        className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${
+                          selected ? "bg-[#f3c95f]/[0.05]" : ""
+                        }`}
                       >
-                        <td className="py-2.5 pl-4 pr-3">
+                        <td
+                          className="py-2.5 pl-4 pr-1 align-middle"
+                          onClick={e => e.stopPropagation()}
+                        >
+                          <button
+                            type="button"
+                            onClick={() => toggleBasketItem(item)}
+                            aria-label={selected ? `Remove ${item.name} from shopping list` : `Add ${item.name} to shopping list`}
+                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center cursor-pointer transition-colors ${
+                              selected
+                                ? "bg-[#f3c95f] border-[#f3c95f] text-[#0c0f14]"
+                                : "bg-[#12161e] border-[rgba(168,186,206,0.28)] hover:border-[#f3c95f]/70"
+                            }`}
+                          >
+                            {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                          </button>
+                        </td>
+                        <td className="py-2.5 pl-2 pr-3">
                           <div
                             data-item-id={item.id}
                             data-item-name={item.name}
@@ -322,7 +607,7 @@ export function ReverseFlipsView({
                       </tr>
                       {open && (
                         <tr>
-                          <td colSpan={7} className="p-0">
+                          <td colSpan={8} className="p-0">
                             <div className="fv-det px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
                               <p className="text-[#c5cbd6] max-w-xl">
                                 Verify the cheapest listing’s exact stack size and buyout in game — the AH feed reports the lowest per-unit floor, not every listing’s price.
