@@ -1345,6 +1345,11 @@ function ns:RefreshUI()
   end
 end
 
+function ns:OpenBagsFiltered(filterKey)
+  bagFilter = filterKey or "ALL"
+  ns:OpenTab("bags")
+end
+
 function ns:OpenTab(key)
   activeTab = key
   if ns.mainFrame then

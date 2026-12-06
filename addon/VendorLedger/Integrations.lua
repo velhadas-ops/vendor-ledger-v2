@@ -145,53 +145,79 @@ local function buildSearchTerm(api, name, maxPrice, quantity)
   return '"' .. cleaned .. '"'
 end
 
--- Push a named Shopping List into Auctionator (auto-searches immediately if AH is open!).
+-- Run an instant Auctionator search when at the AH (uses temporary MultiSearchAdvanced
+-- so we never clutter the user's saved Shopping Lists sidebar!), or saves a named list
+-- if clicked while away from the AH.
 function ns:PushAuctionatorList(listName, entries)
   local api = getAuctionatorV1()
-  if not api or not api.CreateShoppingList then
-    ns:Print("|cfff07a62Auctionator v1 Shopping List API not found.|r Make sure Auctionator is enabled.")
+  if not api then
+    ns:Print("|cfff07a62Auctionator v1 API not found.|r Make sure Auctionator is enabled.")
     return false, 0
   end
+
+  local advancedTerms = {}
   local searchStrings = {}
   local seen = {}
   for _, e in ipairs(entries or {}) do
     local name = e.name or (e.id and ns:GetItemNameSafe(e.id))
-    if name and not seen[name] then
-      seen[name] = true
-      local str = buildSearchTerm(api, name, e.maxPrice, e.quantity)
-      if str then
-        table.insert(searchStrings, str)
+    if type(name) == "string" and name ~= "" then
+      local cleaned = name:gsub('["%;%^]', "")
+      if cleaned ~= "" and not seen[cleaned] then
+        seen[cleaned] = true
+        local term = {
+          searchString = cleaned,
+          isExact = true,
+          categoryKey = ""
+        }
+        if type(e.maxPrice) == "number" and e.maxPrice > 0 then
+          term.maxPrice = math.floor(e.maxPrice)
+        end
+        if type(e.quantity) == "number" and e.quantity > 0 then
+          term.quantity = math.floor(e.quantity)
+        end
+        table.insert(advancedTerms, term)
+        local str = buildSearchTerm(api, cleaned, e.maxPrice, e.quantity)
+        if str then table.insert(searchStrings, str) end
       end
     end
   end
-  if #searchStrings == 0 then
-    ns:Print("Nothing to send to Auctionator for |cfff3c95f" .. tostring(listName) .. "|r.")
-    return false, 0
-  end
-  local ok, err = pcall(api.CreateShoppingList, ns.ADDON_NAME, listName, searchStrings)
-  if not ok then
-    ns:Print("|cfff07a62Auctionator rejected list:|r " .. tostring(err))
+
+  if #advancedTerms == 0 then
+    ns:Print("Nothing to search in Auctionator for |cfff3c95f" .. tostring(listName) .. "|r.")
     return false, 0
   end
 
-  if ns:IsAuctionHouseOpen() and AuctionatorTabs_Shopping and AuctionatorTabs_Shopping.Click then
+  -- Clean up legacy permanent "VL: Rare Spawns" clutter if present
+  if Auctionator and Auctionator.Shopping and Auctionator.Shopping.ListManager then
     pcall(function()
-      AuctionatorTabs_Shopping:Click()
-      if Auctionator.Shopping and Auctionator.Shopping.ListManager and Auctionator.EventBus then
-        local list = Auctionator.Shopping.ListManager:GetByName(listName)
-        if list and Auctionator.Shopping.Tab and Auctionator.Shopping.Tab.Events and Auctionator.Shopping.Tab.Events.ListSearchRequested then
-          Auctionator.EventBus
-            :RegisterSource(ns.PushAuctionatorList, "VendorLedger Shopping Search")
-            :Fire(ns.PushAuctionatorList, Auctionator.Shopping.Tab.Events.ListSearchRequested, list)
-            :UnregisterSource(ns.PushAuctionatorList)
-        end
+      if Auctionator.Shopping.ListManager:GetIndexForName("VL: Rare Spawns") then
+        Auctionator.Shopping.ListManager:Delete("VL: Rare Spawns")
       end
     end)
-    ns:Print(string.format("Started Auctionator search |cfff3c95f%s|r (%d items).", listName, #searchStrings))
-  else
-    ns:Print(string.format("Saved Auctionator shopping list |cfff3c95f%s|r (%d items). Open the AH -> Shopping tab to run it.", listName, #searchStrings))
   end
-  return true, #searchStrings
+
+  -- At the AH: use clean temporary MultiSearchAdvanced (no permanent sidebar clutter!)
+  if ns:IsAuctionHouseOpen() and type(api.MultiSearchAdvanced) == "function" then
+    local ok, err = pcall(api.MultiSearchAdvanced, ns.ADDON_NAME, advancedTerms)
+    if ok then
+      ns:Print(string.format("Searching |cfff3c95f%s|r (%d items — temporary search, no list clutter).", listName, #advancedTerms))
+      return true, #advancedTerms
+    else
+      ns:Print("|cfff07a62Auctionator search error:|r " .. tostring(err))
+    end
+  end
+
+  -- Away from AH: save as a Shopping List so it's ready when you walk to the AH
+  if type(api.CreateShoppingList) == "function" then
+    local ok, err = pcall(api.CreateShoppingList, ns.ADDON_NAME, listName, searchStrings)
+    if not ok then
+      ns:Print("|cfff07a62Auctionator rejected list:|r " .. tostring(err))
+      return false, 0
+    end
+    ns:Print(string.format("Saved Auctionator list |cfff3c95f%s|r (%d items). Open the AH -> Shopping tab to run it.", listName, #searchStrings))
+    return true, #searchStrings
+  end
+  return false, 0
 end
 
 -- Instant AH -> Vendor Sellback Sniper (0% AH cut: buy off AH, vendor right away!).
@@ -240,7 +266,8 @@ function ns:ScanSellbackSnipes(maxAgeDays, limit)
 end
 
 function ns:SendSellbacksToAuctionator()
-  local snipes = ns:ScanSellbackSnipes(1, 30)
+  -- Cap to top 15 best instant sellbacks so the AH search finishes fast
+  local snipes = ns:ScanSellbackSnipes(1, 15)
   if #snipes == 0 then
     ns:Print("No fresh AH -> Vendor sellback snipes found. Run an |cfff3c95fAuctionator Full Scan|r first.")
     return
@@ -625,7 +652,7 @@ local function ensureAHQuickBar()
 
   if not ahBar then
     ahBar = CreateFrame("Frame", "VendorLedgerAHBar", parent, "BackdropTemplate")
-    ahBar:SetSize(470, 32)
+    ahBar:SetSize(412, 32)
     ahBar:SetBackdrop({
       bgFile = "Interface\\Buttons\\WHITE8X8",
       edgeFile = "Interface\\Buttons\\WHITE8X8",
@@ -639,7 +666,7 @@ local function ensureAHQuickBar()
     lbl:SetPoint("LEFT", 10, 0)
     lbl:SetText("|cfff3c95fVendor Ledger|r")
 
-    local function makeAHBtn(text, width, anchorTo, xOff, onClick)
+    local function makeAHBtn(text, width, anchorTo, xOff, onClick, tipTitle, tipDesc)
       local b = CreateFrame("Button", nil, ahBar, "BackdropTemplate")
       b:SetSize(width, 22)
       b:SetPoint("LEFT", anchorTo, "RIGHT", xOff, 0)
@@ -654,24 +681,50 @@ local function ensureAHQuickBar()
       local t = b:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
       t:SetPoint("CENTER")
       t:SetText(text)
-      b:SetScript("OnEnter", function(self) self:SetBackdropBorderColor(0.95, 0.79, 0.37, 0.9) end)
-      b:SetScript("OnLeave", function(self) self:SetBackdropBorderColor(0.66, 0.73, 0.81, 0.30) end)
+      b:SetScript("OnEnter", function(self)
+        self:SetBackdropBorderColor(0.95, 0.79, 0.37, 0.9)
+        if tipTitle then
+          GameTooltip:SetOwner(self, "ANCHOR_TOP")
+          GameTooltip:AddLine("|cfff3c95f" .. tipTitle .. "|r")
+          GameTooltip:AddLine(tipDesc, 1, 1, 1, true)
+          GameTooltip:Show()
+        end
+      end)
+      b:SetScript("OnLeave", function(self)
+        self:SetBackdropBorderColor(0.66, 0.73, 0.81, 0.30)
+        GameTooltip:Hide()
+      end)
       b:SetScript("OnClick", onClick)
       return b
     end
 
-    local b1 = makeAHBtn("|cff7fd693Snipe Sellbacks|r", 112, lbl, 10, function()
-      ns:SendSellbacksToAuctionator()
-    end)
-    local b2 = makeAHBtn("|cff7ec8e3ProfPlanner Mats|r", 118, b1, 6, function()
-      ns:SendProfPlannerMatsToAuctionator(ns.selectedProfRouteId, ns.selectedProfScope)
-    end)
-    local b3 = makeAHBtn("Rare AH", 66, b2, 6, function()
-      ns:SendRareSpawnsToAuctionator()
-    end)
-    makeAHBtn("Open /vl", 64, b3, 6, function()
-      ns:OpenTab("prof")
-    end)
+    local b1 = makeAHBtn(
+      "|cff7fd693Snipe Sellbacks|r", 112, lbl, 10,
+      function() ns:SendSellbacksToAuctionator() end,
+      "Instant 0%-Cut Sellback Sniper",
+      "Searches ONLY items listed cheaper than NPC vendor sellback. Buy them and sell straight to any vendor for instant profit!"
+    )
+    local b2 = makeAHBtn(
+      "|cfff3c95fSell Bag Profits|r", 108, b1, 6,
+      function()
+        if AuctionatorTabs_Selling and AuctionatorTabs_Selling.Click then
+          pcall(AuctionatorTabs_Selling.Click, AuctionatorTabs_Selling)
+        end
+        if ns.OpenBagsFiltered then
+          ns:OpenBagsFiltered("AH")
+        else
+          ns:OpenTab("bags")
+        end
+      end,
+      "Sell Your Profitable Bag Items",
+      "Switches to Auctionator Selling tab and opens your Bag & Bank list filtered to items that make more gold on AH than at NPC vendors."
+    )
+    makeAHBtn(
+      "Open /vl", 68, b2, 6,
+      function() ns:ToggleUI() end,
+      "Open Vendor Ledger",
+      "Open the full dashboard: Bag & Bank analyzer, ProfPlanner shopping, Rare Vendor /way routes, Vendor Flips, and Gold Goal."
+    )
   end
 
   ahBar:SetParent(parent)
