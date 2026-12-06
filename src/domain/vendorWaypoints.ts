@@ -1,7 +1,7 @@
 import { VENDOR_NPCS } from "../data/vendor-npcs.js";
 import type { VendorCatalog, VendorRoute, WaypointInfo } from "./types.ts";
 
-// Verified Horde / neutral vendor coordinates for WoW Forever (checked against Azeroth Wiki NPC maps).
+// Verified Horde / neutral vendor coordinates for WoW Forever (checked against ClassicDB / Azeroth Wiki NPC maps).
 export const VERIFIED_LOCATIONS: Readonly<Record<number, { name: string; zone: string; x: number; y: number }>> = Object.freeze({
   4558: { name: "Lauren Newcomb", zone: "Undercity", x: 63.8, y: 38.0 },
   3027: { name: "Naal Mistrunner", zone: "Thunder Bluff", x: 51.0, y: 52.3 },
@@ -9,7 +9,17 @@ export const VERIFIED_LOCATIONS: Readonly<Record<number, { name: string; zone: s
   8145: { name: "Sheendra Tallgrass", zone: "Feralas", x: 74.5, y: 42.7 },
   13476: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", x: 36.5, y: 30.4 },
   15419: { name: "Kania", zone: "Silithus", x: 52.0, y: 39.7 },
-  3364: { name: "Borya", zone: "Orgrimmar", x: 63.1, y: 51.4 }
+  3364: { name: "Borya", zone: "Orgrimmar", x: 63.1, y: 51.4 },
+  3368: { name: "Borstan", zone: "Orgrimmar", x: 56.2, y: 61.6 },
+  3323: { name: "Horthus", zone: "Orgrimmar", x: 45.4, y: 56.5 },
+  3405: { name: "Zeal'aya", zone: "Orgrimmar", x: 55.0, y: 39.4 },
+  3333: { name: "Shankys", zone: "Orgrimmar", x: 70.0, y: 29.8 },
+  6929: { name: "Innkeeper Gryshka", zone: "Orgrimmar", x: 54.1, y: 68.4 },
+  3482: { name: "Tari'qa", zone: "The Barrens", x: 52.0, y: 30.0 },
+  5594: { name: "Alchemist Pestlezugg", zone: "Tanaris", x: 50.9, y: 27.0 },
+  2821: { name: "Keena", zone: "Arathi Highlands", x: 73.0, y: 34.0 },
+  2664: { name: "Kelsey Yance", zone: "Stranglethorn Vale", x: 42.8, y: 74.3 },
+  3556: { name: "Andrew Hilbert", zone: "Silverpine Forest", x: 43.2, y: 40.6 }
 });
 
 export const GOLD_GOAL_VENDOR_ROUTES: Readonly<Record<number, VendorRoute>> = Object.freeze({
@@ -17,14 +27,37 @@ export const GOLD_GOAL_VENDOR_ROUTES: Readonly<Record<number, VendorRoute>> = Ob
   195: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
   210: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
   714: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  3771: { name: "Borstan", zone: "Orgrimmar", npc: 3368 },
+  3682: { name: "Keena", zone: "Arathi Highlands", npc: 2821 },
+  5486: { name: "Tari'qa", zone: "The Barrens", npc: 3482 },
+  5488: { name: "Tari'qa", zone: "The Barrens", npc: 3482 },
   6328: { name: "Naal Mistrunner", zone: "Thunder Bluff", npc: 3027 },
+  6330: { name: "Naal Mistrunner", zone: "Thunder Bluff", npc: 3027 },
+  6892: { name: "Andrew Hilbert", zone: "Silverpine Forest", npc: 3556 },
+  9303: { name: "Alchemist Pestlezugg", zone: "Tanaris", npc: 5594 },
   13939: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
+  13941: { name: "Kelsey Yance", zone: "Stranglethorn Vale", npc: 2664 },
   13945: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
   13948: { name: "Sheendra Tallgrass", zone: "Feralas", npc: 8145 },
   16112: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
   16113: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
+  17020: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17021: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17026: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17028: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17029: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17030: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17031: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17032: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17034: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17035: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17036: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17037: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17038: { name: "Horthus", zone: "Orgrimmar", npc: 3323 },
+  17062: { name: "Shankys", zone: "Orgrimmar", npc: 3333 },
   20754: { name: "Kania", zone: "Silithus", npc: 15419 },
   20755: { name: "Kania", zone: "Silithus", npc: 15419 },
+  22250: { name: "Zeal'aya", zone: "Orgrimmar", npc: 3405 },
   215369: { name: "Borya", zone: "Orgrimmar", npc: 3364 }
 });
 

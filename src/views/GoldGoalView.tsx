@@ -28,6 +28,7 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
+import { VendorBadge } from "../components/VendorBadge.tsx";
 import { DESK_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface GoldGoalViewProps {
@@ -1104,7 +1105,17 @@ export function GoldGoalView({
                                       </span>
                                     </div>
                                     <div className="text-[11.5px] text-[#c5cbd6] mt-0.5">{play.actionLabel}</div>
-                                    <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
+                                    {play.strategy === "vendor" ? (
+                                      <div className="mt-1">
+                                        <VendorBadge
+                                          item={{ id: play.itemId, vendorNpc: play.vendorNpc }}
+                                          vendors={vendors}
+                                          compact
+                                        />
+                                      </div>
+                                    ) : (
+                                      <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
+                                    )}
                                   </div>
                                 </div>
                               </td>
