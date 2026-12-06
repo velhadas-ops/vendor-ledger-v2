@@ -835,7 +835,9 @@ export function App() {
                 houseFloors={market.houseFloors}
                 hideSpikes={prefs.hideSpikes}
                 hideAllianceVendors={prefs.hideAllianceVendors}
+                watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
                 goalState={prefs.goldGoal}
                 onUpdateGoal={updateGoldGoal}

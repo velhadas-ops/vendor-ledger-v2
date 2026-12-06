@@ -89,6 +89,7 @@ export function SniperView({
   const [rareIncludeUnlisted, setRareIncludeUnlisted] = useSessionState("sniper:rareUnlisted", false);
   const [rareSort, setRareSort] = useSessionState<RareSortKey>("sniper:rareSort", "profit");
   const [rareDir, setRareDir] = useSessionState<"asc" | "desc">("sniper:rareDir", "desc");
+  const [expandedRareId, setExpandedRareId] = useState<number | null>(null);
 
   const filtered = useMemo(
     () =>
@@ -539,131 +540,225 @@ export function SniperView({
                         DEMAND {rareSort === "demand" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 pl-2 pr-4 text-right w-[115px]">TOOLS</th>
+                    <th className="py-3 pl-2 pr-2 text-right w-[115px]">TOOLS</th>
+                    <th className="py-3 pl-1 pr-3 w-8" />
                   </tr>
                 </thead>
                 <tbody>
                   {!filteredRare.length ? (
                     <tr>
-                      <td colSpan={7} className="py-14 text-center text-sm text-[#909aa8]">
+                      <td colSpan={8} className="py-14 text-center text-sm text-[#909aa8]">
                         No rare vendor spawns match your current filters. Lower Min profit or switch to All hubs.
                       </td>
                     </tr>
                   ) : (
                     filteredRare.map(row => {
                       const watched = watchlistSet.has(row.id);
+                      const open = expandedRareId === row.id;
                       return (
-                        <tr key={row.id} className="fv-row">
-                          <td className="py-2.5 pl-4 pr-2 align-middle">
-                            <div
-                              data-item-id={row.id}
-                              data-item-name={row.name}
-                              data-item-quality={row.quality}
-                              data-item-icon={row.icon}
-                              className="flex items-center gap-3 min-w-0"
-                            >
-                              <ItemIcon icon={row.icon} quality={row.quality} category="recipes" />
-                              <div className="min-w-0">
-                                <div className="flex items-center gap-1.5 flex-wrap">
-                                  <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(row.quality)}`}>
-                                    {row.name}
-                                  </span>
-                                  <span
-                                    title="Limited-supply vendor item on a respawn timer — buy immediately whenever you see it in stock"
-                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#e8a25a]/15 text-[#f3bd7e] border border-[#e8a25a]/35"
-                                  >
-                                    {row.stockNote}
-                                  </span>
+                        <Fragment key={row.id}>
+                          <tr
+                            onClick={() => setExpandedRareId(open ? null : row.id)}
+                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                          >
+                            <td className="py-2.5 pl-4 pr-2 align-middle">
+                              <div
+                                data-item-id={row.id}
+                                data-item-name={row.name}
+                                data-item-quality={row.quality}
+                                data-item-icon={row.icon}
+                                className="flex items-center gap-3 min-w-0"
+                              >
+                                <ItemIcon icon={row.icon} quality={row.quality} category="recipes" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-1.5 flex-wrap">
+                                    <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(row.quality)}`}>
+                                      {row.name}
+                                    </span>
+                                    <span
+                                      title="Limited-supply vendor item on a respawn timer — buy immediately whenever you see it in stock"
+                                      className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#e8a25a]/15 text-[#f3bd7e] border border-[#e8a25a]/35"
+                                    >
+                                      {row.stockNote}
+                                    </span>
+                                  </div>
+                                  <div className="text-[11px] text-[#667080] mt-0.5">{row.profession}</div>
                                 </div>
-                                <div className="text-[11px] text-[#667080] mt-0.5">{row.profession}</div>
                               </div>
-                            </div>
-                          </td>
+                            </td>
 
-                          <td className="py-2.5 px-2.5 align-middle">
-                            <div className="flex items-center flex-wrap gap-1.5 text-[12px]">
-                              <a
-                                href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="inline-flex items-center gap-1 text-[#c9a36b] hover:text-[#ffdf8e] hover:underline font-medium"
-                              >
-                                <MapPin className="w-3 h-3 shrink-0 text-[#8f6a3d]" />
-                                <span>
-                                  {row.vendorName} · {row.zone}
+                            <td className="py-2.5 px-2.5 align-middle">
+                              <div className="flex items-center flex-wrap gap-1.5 text-[12px]">
+                                <a
+                                  href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  onClick={e => e.stopPropagation()}
+                                  className="inline-flex items-center gap-1 text-[#c9a36b] hover:text-[#ffdf8e] hover:underline font-medium"
+                                >
+                                  <MapPin className="w-3 h-3 shrink-0 text-[#8f6a3d]" />
+                                  <span>
+                                    {row.vendorName} · {row.zone}
+                                  </span>
+                                  <ExternalLink className="w-2.5 h-2.5 opacity-70" />
+                                </a>
+                                <CopyButton text={row.waypoint} label="/way" title={row.waypoint} />
+                              </div>
+                            </td>
+
+                            <td className="py-2.5 px-2.5 text-right align-middle">
+                              <Money value={row.vendorCost} size="sm" />
+                            </td>
+
+                            <td className="py-2.5 px-2.5 text-right align-middle">
+                              {row.listed ? (
+                                <div>
+                                  <Money value={row.floor} size="sm" tone="gold" />
+                                  <div className="text-[10.5px] text-[#667080] tabular">{row.qty} listed</div>
+                                </div>
+                              ) : (
+                                <span
+                                  title="Zero listings currently on EU PvP Horde AH — open market"
+                                  className="inline-block px-2 py-0.5 rounded-[5px] text-[10.5px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35"
+                                >
+                                  0 on AH
                                 </span>
-                                <ExternalLink className="w-2.5 h-2.5 opacity-70" />
-                              </a>
-                              <CopyButton text={row.waypoint} label="/way" title={row.waypoint} />
-                            </div>
-                          </td>
+                              )}
+                            </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle">
-                            <Money value={row.vendorCost} size="sm" />
-                          </td>
+                            <td className="py-2.5 px-2.5 text-right align-middle">
+                              {row.profit !== null ? (
+                                <ProfitCell profit={row.profit} roi={row.roi} />
+                              ) : (
+                                <span className="text-xs text-[#667080]">Open market</span>
+                              )}
+                            </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle">
-                            {row.listed ? (
-                              <div>
-                                <Money value={row.floor} size="sm" tone="gold" />
-                                <div className="text-[10.5px] text-[#667080] tabular">{row.qty} listed</div>
+                            <td className="py-2.5 px-2.5 text-right align-middle">
+                              <StockSpeed demand={row.demand} stockDays={row.stockDays} stockQty={row.qty} saleRate={row.saleRate} />
+                            </td>
+
+                            <td
+                              className="py-2.5 pl-2 pr-2 text-right align-middle"
+                              onClick={e => e.stopPropagation()}
+                            >
+                              <div className="inline-flex items-center justify-end gap-1">
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleWatchlist(row.id)}
+                                  title={watched ? "Remove from Watchlist" : "Add to Watchlist & set price alert"}
+                                  className={`p-1.5 rounded-[5px] cursor-pointer ${
+                                    watched
+                                      ? "text-[#f3c95f] bg-[#f3c95f]/12"
+                                      : "text-[#667080] hover:text-[#ffdf8e] hover:bg-white/5"
+                                  }`}
+                                >
+                                  <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
+                                </button>
+                                <a
+                                  href={`https://umbralmarket.com/forever/item/${row.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
+                                  title="Check on Umbral Market"
+                                >
+                                  AH <ExternalLink className="w-2.5 h-2.5" />
+                                </a>
+                                <button
+                                  type="button"
+                                  onClick={() => onToggleIgnored(row.id)}
+                                  title="Hide this item"
+                                  className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                >
+                                  <EyeOff className="w-3.5 h-3.5" />
+                                </button>
                               </div>
-                            ) : (
-                              <span
-                                title="Zero listings currently on EU PvP Horde AH — open market"
-                                className="inline-block px-2 py-0.5 rounded-[5px] text-[10.5px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35"
-                              >
-                                0 on AH
-                              </span>
-                            )}
-                          </td>
+                            </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle">
-                            {row.profit !== null ? (
-                              <ProfitCell profit={row.profit} roi={row.roi} />
-                            ) : (
-                              <span className="text-xs text-[#667080]">Open market</span>
-                            )}
-                          </td>
-
-                          <td className="py-2.5 px-2.5 text-right align-middle">
-                            <StockSpeed demand={row.demand} stockDays={row.stockDays} stockQty={row.qty} saleRate={row.saleRate} />
-                          </td>
-
-                          <td className="py-2.5 pl-2 pr-4 text-right align-middle">
-                            <div className="inline-flex items-center justify-end gap-1">
-                              <button
-                                type="button"
-                                onClick={() => onToggleWatchlist(row.id)}
-                                title={watched ? "Remove from Watchlist" : "Add to Watchlist & set price alert"}
-                                className={`p-1.5 rounded-[5px] cursor-pointer ${
-                                  watched
-                                    ? "text-[#f3c95f] bg-[#f3c95f]/12"
-                                    : "text-[#667080] hover:text-[#ffdf8e] hover:bg-white/5"
+                            <td className="py-2.5 pl-1 pr-3 text-right align-middle">
+                              <ChevronDown
+                                className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                                  open ? "rotate-180 text-[#f3c95f]" : ""
                                 }`}
-                              >
-                                <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
-                              </button>
-                              <a
-                                href={`https://umbralmarket.com/forever/item/${row.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
-                                title="Check on Umbral Market"
-                              >
-                                AH <ExternalLink className="w-2.5 h-2.5" />
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() => onToggleIgnored(row.id)}
-                                title="Hide this item"
-                                className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
-                              >
-                                <EyeOff className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
+                              />
+                            </td>
+                          </tr>
+
+                          {open && (
+                            <tr>
+                              <td colSpan={8} className="p-0">
+                                <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Vendor Spawn</div>
+                                      <div className="mt-1 font-semibold text-[#ffdf8e]">{row.vendorName}</div>
+                                      <div className="text-[10.5px] text-[#667080] mt-0.5">
+                                        {row.zone} ({row.x.toFixed(1)}, {row.y.toFixed(1)}) · {row.stockNote}
+                                      </div>
+                                    </div>
+                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Vendor Cost</div>
+                                      <div className="mt-1"><Money value={row.vendorCost} size="sm" /></div>
+                                      <div className="text-[10.5px] text-[#667080] mt-0.5">Base {row.baseCost !== row.vendorCost ? "−10% Honored" : "NPC price"}</div>
+                                    </div>
+                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Horde AH Resale (−5%)</div>
+                                      <div className="mt-1"><Money value={row.netResale} size="sm" tone="gold" /></div>
+                                      <div className="text-[10.5px] text-[#667080] mt-0.5">
+                                        {row.listed ? `${row.qty} listed · ${row.profession}` : "0 listed on Horde AH"}
+                                      </div>
+                                    </div>
+                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(143,212,148,0.22)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Net Profit / Snipe</div>
+                                      <div className="mt-1">
+                                        {row.profit !== null ? (
+                                          <Money value={row.profit} sign="+" tone="positive" size="sm" />
+                                        ) : (
+                                          <span className="text-[#9ee0ad] font-semibold">Open market</span>
+                                        )}
+                                      </div>
+                                      <div className="text-[10.5px] text-[#667080] mt-0.5">Item #{row.id}</div>
+                                    </div>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                    <code className="px-2.5 py-1 rounded-[6px] bg-[#0c0f14] border border-[rgba(168,186,206,0.14)] text-[11px] text-[#ffdf8e] font-mono">
+                                      {row.waypoint}
+                                    </code>
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <CopyButton text={row.waypoint} label="Copy /way" size="sm" />
+                                      <CopyButton text={row.name} label="Copy name" size="sm" />
+                                      <a
+                                        href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                      >
+                                        Vendor Map <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <a
+                                        href={`https://www.wowhead.com/forever/item=${row.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                      >
+                                        Wowhead <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <a
+                                        href={`https://umbralmarket.com/forever/item/${row.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                      >
+                                        Umbral <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
                       );
                     })
                   )}

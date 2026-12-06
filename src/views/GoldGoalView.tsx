@@ -1,5 +1,5 @@
-import { useDeferredValue, useMemo, useState } from "react";
-import { Check, Compass, ExternalLink, EyeOff, Plus, RefreshCw, RotateCcw, Sparkles, TrendingUp, User, X } from "lucide-react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
+import { Check, ChevronDown, Compass, ExternalLink, EyeOff, Plus, RefreshCw, RotateCcw, Sparkles, Star, TrendingUp, User, X } from "lucide-react";
 import { buildAuctionatorSearchList } from "../domain/csv.ts";
 import { CRAFTING_PROFESSIONS } from "../domain/crafting.ts";
 import {
@@ -41,7 +41,9 @@ interface GoldGoalViewProps {
   houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
+  watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
+  onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
   goalState: GoldGoalState;
   onUpdateGoal: (patch: Partial<GoldGoalState>) => void;
@@ -173,7 +175,9 @@ export function GoldGoalView({
   houseFloors,
   hideSpikes,
   hideAllianceVendors,
+  watchlistSet,
   ignoredSet,
+  onToggleWatchlist,
   onToggleIgnored,
   goalState,
   onUpdateGoal,
@@ -192,6 +196,15 @@ export function GoldGoalView({
   onRefreshPrices
 }: GoldGoalViewProps) {
   const [strategyFilter, setStrategyFilter] = useState<CampaignStrategy | "all">("all");
+  const [expandedPlayKey, setExpandedPlayKey] = useState<string | null>(null);
+
+  const craftByKey = useMemo(() => {
+    const map = new Map<string, CraftingDeal>();
+    for (const d of craftingDeals) {
+      map.set(`craft-${d.profession}-${d.spell ?? d.recipeId ?? d.id}`, d);
+    }
+    return map;
+  }, [craftingDeals]);
 
   const deferredTarget = useDeferredValue(goalState.targetGold);
   const deferredCurrent = useDeferredValue(goalState.currentGold);
@@ -1057,151 +1070,287 @@ export function GoldGoalView({
                           <th className="py-2.5 px-3 text-right w-[140px]">DAILY PROFIT</th>
                           <th className="py-2.5 px-3 text-right w-[120px]">SPEED / CD</th>
                           <th className="py-2.5 pl-2 pr-4 text-right w-[185px]">TOOLS</th>
+                          <th className="py-2.5 pl-1 pr-3 w-8" />
                         </tr>
                       </thead>
                       <tbody>
                         {group.plays.map(play => {
                           const checked = goalCheckedSet.has(play.key);
+                          const open = expandedPlayKey === play.key;
                           const buyTag = marketSourceTag(play.buySource);
                           const sellTag = marketSourceTag(play.sellSource);
+                          const floors = houseFloors.get(play.itemId);
+                          const craftDeal = play.strategy === "crafting" ? craftByKey.get(play.key) : undefined;
+                          const watched = watchlistSet.has(play.itemId);
                           const rowAhList =
                             play.shoppingTerms.length > 0
                               ? buildAuctionatorSearchList(play.name, play.shoppingTerms)
                               : "";
                           return (
-                            <tr key={play.key} className={`fv-row ${checked ? "opacity-45" : ""}`}>
-                              <td className="py-2.5 pl-4 pr-2 text-center align-middle">
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleGoalChecked(play.key)}
-                                  aria-label={`Mark ${play.name} done`}
-                                  className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
-                                    checked
-                                      ? "bg-[#7fd693] border-[#7fd693] text-[#0b0d11]"
-                                      : "bg-[#0c0f14] border-[rgba(168,186,206,0.3)] hover:border-[#f3c95f]"
-                                  }`}
+                            <Fragment key={play.key}>
+                              <tr
+                                onClick={() => setExpandedPlayKey(open ? null : play.key)}
+                                className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${checked ? "opacity-45" : ""}`}
+                              >
+                                <td
+                                  className="py-2.5 pl-4 pr-2 text-center align-middle"
+                                  onClick={e => e.stopPropagation()}
                                 >
-                                  {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
-                                </button>
-                              </td>
-
-                              <td className="py-2.5 px-3 align-middle">
-                                <div
-                                  data-item-id={play.itemId}
-                                  data-item-name={play.name}
-                                  data-item-quality={play.quality}
-                                  data-item-icon={play.icon}
-                                  className="flex items-center gap-3 min-w-0"
-                                >
-                                  <ItemIcon icon={play.icon} quality={play.quality} category={play.category} />
-                                  <div className="min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span
-                                        className={`font-ui text-[13.5px] font-semibold leading-snug ${
-                                          checked ? "line-through" : ""
-                                        } ${rarityTextClass(play.quality)}`}
-                                      >
-                                        {play.name}
-                                      </span>
-                                    </div>
-                                    <div className="text-[11.5px] text-[#c5cbd6] mt-0.5">{play.actionLabel}</div>
-                                    {play.strategy === "vendor" ? (
-                                      <div className="mt-1">
-                                        <VendorBadge
-                                          item={{ id: play.itemId, vendorNpc: play.vendorNpc }}
-                                          vendors={vendors}
-                                          compact
-                                        />
-                                      </div>
-                                    ) : (
-                                      <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
-                                    )}
-                                  </div>
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 text-right align-middle">
-                                <div className="flex flex-col items-end gap-1">
-                                  <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
-                                      {play.strategy === "crafting" ? "Mats" : "Buy"}
-                                    </span>
-                                    <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${buyTag.cls}`}>
-                                      {buyTag.label}
-                                    </span>
-                                    <Money value={play.unitCost} size="sm" />
-                                  </div>
-                                  <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                    <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
-                                      {play.strategy === "sniper" ? "Relist" : "Sell"}
-                                    </span>
-                                    <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${sellTag.cls}`}>
-                                      {sellTag.label}
-                                    </span>
-                                    <Money value={play.unitSell || null} size="sm" tone="gold" />
-                                  </div>
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 text-right align-middle">
-                                <Money value={play.dailySpend} />
-                                <div className="text-[10.5px] text-[#667080] mt-0.5 tabular">
-                                  {play.cooldownHours ? "per craft" : `${play.unitsPerDay}× / day`}
-                                </div>
-                              </td>
-
-                              <td className="py-2.5 px-3 text-right align-middle">
-                                <ProfitCell profit={play.dailyProfit} roi={play.roi} />
-                              </td>
-
-                              <td className="py-2.5 px-3 text-right align-middle">
-                                {play.cooldownHours ? (
-                                  <div className="flex flex-col items-end">
-                                    <span className="text-xs font-bold text-[#eea08e]">
-                                      {play.cooldownHours % 24 === 0 ? `${play.cooldownHours / 24}d cooldown` : `${play.cooldownHours}h CD`}
-                                    </span>
-                                    <span className="text-[10.5px] text-[#667080]">amortized / day</span>
-                                  </div>
-                                ) : play.stockDays === 0 ? (
-                                  <div className="flex flex-col items-end">
-                                    <span className="text-xs font-bold text-[#7fd693]">Instant</span>
-                                    <span className="text-[10.5px] text-[#667080]">0% vendor sale</span>
-                                  </div>
-                                ) : (
-                                  <StockSpeed demand={play.demand} stockDays={play.stockDays} />
-                                )}
-                              </td>
-
-                              <td className="py-2.5 pl-2 pr-4 text-right align-middle">
-                                <div className="inline-flex items-center justify-end gap-1.5">
-                                  {play.waypointCommand ? (
-                                    <CopyButton text={play.waypointCommand} label="/way" />
-                                  ) : rowAhList ? (
-                                    <CopyButton
-                                      text={rowAhList}
-                                      label={play.strategy === "crafting" ? "AH mats" : "AH list"}
-                                    />
-                                  ) : null}
-                                  <a
-                                    href={`https://umbralmarket.com/forever/item/${play.itemId}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
-                                    title="Check on Umbral Market"
-                                  >
-                                    AH <ExternalLink className="w-2.5 h-2.5" />
-                                  </a>
                                   <button
                                     type="button"
-                                    onClick={() => onToggleIgnored(play.itemId)}
-                                    title="Skip this item and replace with next best play"
-                                    className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                    onClick={() => onToggleGoalChecked(play.key)}
+                                    aria-label={`Mark ${play.name} done`}
+                                    className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
+                                      checked
+                                        ? "bg-[#7fd693] border-[#7fd693] text-[#0b0d11]"
+                                        : "bg-[#0c0f14] border-[rgba(168,186,206,0.3)] hover:border-[#f3c95f]"
+                                    }`}
                                   >
-                                    <EyeOff className="w-3.5 h-3.5" />
+                                    {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
                                   </button>
-                                </div>
-                              </td>
-                            </tr>
+                                </td>
+
+                                <td className="py-2.5 px-3 align-middle">
+                                  <div
+                                    data-item-id={play.itemId}
+                                    data-item-name={play.name}
+                                    data-item-quality={play.quality}
+                                    data-item-icon={play.icon}
+                                    className="flex items-center gap-3 min-w-0"
+                                  >
+                                    <ItemIcon icon={play.icon} quality={play.quality} category={play.category} />
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span
+                                          className={`font-ui text-[13.5px] font-semibold leading-snug ${
+                                            checked ? "line-through" : ""
+                                          } ${rarityTextClass(play.quality)}`}
+                                        >
+                                          {play.name}
+                                        </span>
+                                      </div>
+                                      <div className="text-[11.5px] text-[#c5cbd6] mt-0.5">{play.actionLabel}</div>
+                                      {play.strategy === "vendor" ? (
+                                        <div className="mt-1">
+                                          <VendorBadge
+                                            item={{ id: play.itemId, vendorNpc: play.vendorNpc }}
+                                            vendors={vendors}
+                                            compact
+                                          />
+                                        </div>
+                                      ) : (
+                                        <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td className="py-2.5 px-3 text-right align-middle">
+                                  <div className="flex flex-col items-end gap-1">
+                                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                        {play.strategy === "crafting" ? "Mats" : "Buy"}
+                                      </span>
+                                      <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${buyTag.cls}`}>
+                                        {buyTag.label}
+                                      </span>
+                                      <Money value={play.unitCost} size="sm" />
+                                    </div>
+                                    <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
+                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                        {play.strategy === "sniper" ? "Relist" : "Sell"}
+                                      </span>
+                                      <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-semibold leading-tight ${sellTag.cls}`}>
+                                        {sellTag.label}
+                                      </span>
+                                      <Money value={play.unitSell || null} size="sm" tone="gold" />
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td className="py-2.5 px-3 text-right align-middle">
+                                  <Money value={play.dailySpend} />
+                                  <div className="text-[10.5px] text-[#667080] mt-0.5 tabular">
+                                    {play.cooldownHours ? "per craft" : `${play.unitsPerDay}× / day`}
+                                  </div>
+                                </td>
+
+                                <td className="py-2.5 px-3 text-right align-middle">
+                                  <ProfitCell profit={play.dailyProfit} roi={play.roi} />
+                                </td>
+
+                                <td className="py-2.5 px-3 text-right align-middle">
+                                  {play.cooldownHours ? (
+                                    <div className="flex flex-col items-end">
+                                      <span className="text-xs font-bold text-[#eea08e]">
+                                        {play.cooldownHours % 24 === 0 ? `${play.cooldownHours / 24}d cooldown` : `${play.cooldownHours}h CD`}
+                                      </span>
+                                      <span className="text-[10.5px] text-[#667080]">amortized / day</span>
+                                    </div>
+                                  ) : play.stockDays === 0 ? (
+                                    <div className="flex flex-col items-end">
+                                      <span className="text-xs font-bold text-[#7fd693]">Instant</span>
+                                      <span className="text-[10.5px] text-[#667080]">0% vendor sale</span>
+                                    </div>
+                                  ) : (
+                                    <StockSpeed demand={play.demand} stockDays={play.stockDays} />
+                                  )}
+                                </td>
+
+                                <td
+                                  className="py-2.5 pl-2 pr-2 text-right align-middle"
+                                  onClick={e => e.stopPropagation()}
+                                >
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    {play.waypointCommand ? (
+                                      <CopyButton text={play.waypointCommand} label="/way" />
+                                    ) : rowAhList ? (
+                                      <CopyButton
+                                        text={rowAhList}
+                                        label={play.strategy === "crafting" ? "AH mats" : "AH list"}
+                                      />
+                                    ) : null}
+                                    <a
+                                      href={`https://umbralmarket.com/forever/item/${play.itemId}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
+                                      title="Check on Umbral Market"
+                                    >
+                                      AH <ExternalLink className="w-2.5 h-2.5" />
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleIgnored(play.itemId)}
+                                      title="Skip this item and replace with next best play"
+                                      className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                    >
+                                      <EyeOff className="w-3.5 h-3.5" />
+                                    </button>
+                                  </div>
+                                </td>
+
+                                <td className="py-2.5 pl-1 pr-3 text-right align-middle">
+                                  <ChevronDown
+                                    className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                                      open ? "rotate-180 text-[#f3c95f]" : ""
+                                    }`}
+                                  />
+                                </td>
+                              </tr>
+
+                              {open && (
+                                <tr>
+                                  <td colSpan={8} className="p-0">
+                                    <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                                      <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+                                        <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Unit Profit</div>
+                                          <div className="mt-1">
+                                            <Money value={play.unitProfit} sign="+" tone="positive" size="sm" />
+                                          </div>
+                                          <div className="text-[10.5px] text-[#667080] mt-0.5">
+                                            {play.cooldownHours ? "per cooldown craft" : `${play.unitsPerDay}× daily cap`}
+                                          </div>
+                                        </div>
+                                        <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,80,63,0.22)]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#f49d90]">Horde AH Floor</div>
+                                          <div className="mt-1">
+                                            <Money value={floors?.horde ?? null} size="sm" />
+                                          </div>
+                                          <div className="text-[10.5px] text-[#667080] mt-0.5">Live EU PvP Horde</div>
+                                        </div>
+                                        <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(243,201,95,0.22)]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#ffdf8e]">Blackwater AH</div>
+                                          <div className="mt-1">
+                                            <Money value={floors?.neutral ?? null} size="sm" />
+                                          </div>
+                                          <div className="text-[10.5px] text-[#667080] mt-0.5">Neutral reference</div>
+                                        </div>
+                                        <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(86,155,240,0.22)]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#8cc0fb]">Alliance AH</div>
+                                          <div className="mt-1">
+                                            <Money value={floors?.alliance ?? null} size="sm" tone="muted" />
+                                          </div>
+                                          <div className="text-[10.5px] text-[#667080] mt-0.5">Cross-faction ceiling</div>
+                                        </div>
+                                      </div>
+
+                                      {craftDeal && craftDeal.materials.length > 0 && (
+                                        <div className="p-3 rounded-[8px] bg-[#0c0f14]/80 border border-[rgba(168,186,206,0.12)] space-y-1.5">
+                                          <div className="text-[10px] font-bold uppercase tracking-wider text-[#c9a36b]">
+                                            Crafting Reagents ({craftDeal.yieldQty > 1 ? `yields ×${craftDeal.yieldQty}` : "1× craft"})
+                                          </div>
+                                          <div className="flex flex-wrap gap-2">
+                                            {craftDeal.materials.map((m, idx) => (
+                                              <span
+                                                key={`${m.id}-${idx}`}
+                                                data-item-id={m.id}
+                                                data-item-name={m.name}
+                                                data-item-icon={m.icon}
+                                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[6px] bg-[#141a23] border border-[rgba(168,186,206,0.14)] text-[11px]"
+                                              >
+                                                <span className="font-bold text-[#ffdf8e] tabular">{m.quantity}×</span>
+                                                <span className="text-[#f1efe9]">{m.name}</span>
+                                                <Money value={m.subtotal} size="sm" />
+                                                <span className={`text-[9.5px] font-semibold uppercase ${m.priceSource === "vendor" ? "text-[#9ee0ad]" : "text-[#f49d90]"}`}>
+                                                  {m.priceSource === "vendor" ? "Vendor" : "AH"}
+                                                </span>
+                                              </span>
+                                            ))}
+                                          </div>
+                                        </div>
+                                      )}
+
+                                      <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                        <div className="text-[11.5px] text-[#909aa8]">
+                                          Item #{play.itemId} · {play.subLabel}
+                                        </div>
+                                        <div className="flex flex-wrap items-center gap-2">
+                                          <CopyButton text={play.name} label="Copy name" size="sm" />
+                                          {rowAhList && (
+                                            <CopyButton
+                                              text={rowAhList}
+                                              label={play.strategy === "crafting" ? "Copy AH mats" : "Copy AH list"}
+                                              size="sm"
+                                            />
+                                          )}
+                                          {play.waypointCommand && (
+                                            <CopyButton text={play.waypointCommand} label="Copy /way" size="sm" />
+                                          )}
+                                          <a
+                                            href={`https://umbralmarket.com/forever/item/${play.itemId}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                          >
+                                            Umbral <ExternalLink className="w-3 h-3" />
+                                          </a>
+                                          <a
+                                            href={`https://www.wowhead.com/forever/item=${play.itemId}`}
+                                            target="_blank"
+                                            rel="noopener noreferrer"
+                                            className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                          >
+                                            Wowhead <ExternalLink className="w-3 h-3" />
+                                          </a>
+                                          <button
+                                            type="button"
+                                            onClick={() => onToggleWatchlist(play.itemId)}
+                                            className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                              watched ? "fv-pill-active" : "fv-btn-ghost"
+                                            }`}
+                                          >
+                                            <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
+                                            {watched ? "Watched" : "Watch"}
+                                          </button>
+                                        </div>
+                                      </div>
+                                    </div>
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
                           );
                         })}
                       </tbody>
