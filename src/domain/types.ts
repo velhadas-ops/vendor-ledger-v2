@@ -156,6 +156,8 @@ export interface CrossHouseDeal {
   demand: number;
   stockQty: number;
   stockDays: number | null;
+  buyQty: number;
+  buyAuctions: number;
   sellAuctions: number;
   saleRate: number | null;
   market: number | null;

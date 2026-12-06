@@ -274,12 +274,12 @@ export function CrossHouseView({
             <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "Waiting for scans"}</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BH GHOST TRAPS</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">GHOST / SPIKE TRAPS</div>
             <div className={`text-[21px] font-bold mt-0.5 tabular ${routeStats.ghost > 0 ? "text-[#f59582]" : "text-[#909aa8]"}`}>
               {routeStats.ghost.toLocaleString()}
             </div>
             <div className="text-[11px] text-[#667080]">
-              {hideGhostListings ? "Blocked (overpriced vs faction)" : "Visible in table"}
+              {hideGhostListings ? "Blocked (overpriced / spiked)" : "Visible in table"}
             </div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
@@ -329,7 +329,7 @@ export function CrossHouseView({
             }`}
           >
             <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Hide BH ghost traps</span>
+            <span>Hide ghost traps</span>
             {routeStats.ghost > 0 && (
               <span className="px-1.5 py-0.5 rounded bg-black/30 text-[10.5px] tabular">
                 {routeStats.ghost}
@@ -608,6 +608,14 @@ export function CrossHouseView({
                                     <div className="mt-1"><Money value={deal.profit} sign="+" tone="positive" /></div>
                                   </div>
                                   <div>
+                                    <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
+                                      Buy stock ({CROSS_HOUSES[deal.buyHouse]})
+                                    </div>
+                                    <div className="mt-1 font-semibold text-[#f1efe9] tabular">
+                                      {deal.buyAuctions} auctions · {deal.buyQty.toLocaleString()} qty
+                                    </div>
+                                  </div>
+                                  <div>
                                     <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Dest. depth</div>
                                     <div className="mt-1 font-semibold text-[#f1efe9] tabular">
                                       {deal.sellAuctions} auctions · {deal.stockQty.toLocaleString()} qty
@@ -621,10 +629,12 @@ export function CrossHouseView({
                                       </div>
                                     </div>
                                   )}
-                                  {deal.avgSale !== null && (
+                                  {deal.market !== null && (
                                     <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Regional avg sale</div>
-                                      <div className="mt-1"><Money value={deal.avgSale} size="sm" /></div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
+                                        {CROSS_HOUSES[deal.sellHouse]} market
+                                      </div>
+                                      <div className="mt-1"><Money value={deal.market} size="sm" /></div>
                                     </div>
                                   )}
                                 </div>

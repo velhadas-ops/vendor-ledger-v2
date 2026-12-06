@@ -116,15 +116,6 @@ export function evaluateCrossHouseSellability(
         sellabilityReason: `Cheaper on ${otherName} AH (${copper(otherFloor)}) — buyers won't pay more on Blackwater`
       };
     }
-    if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 2.5) {
-      return {
-        otherFactionHouse,
-        otherFactionFloor: otherFloor,
-        buyerSavings,
-        sellability: "ghost",
-        sellabilityReason: `Listed ${(sellItem.floor / sellItem.avgSale).toFixed(1)}× above regional avg sale (${copper(sellItem.avgSale)})`
-      };
-    }
     if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.2) {
       return {
         otherFactionHouse,
@@ -148,9 +139,7 @@ export function evaluateCrossHouseSellability(
     const hasBuyerIncentive = otherFloor === null || sellItem.floor <= otherFloor * 1.02;
     const hasDepth = sellItem.auctions >= 3;
     const hasVelocity = sellItem.demand >= 8 && (sellItem.saleRate === null || sellItem.saleRate >= 0.35);
-    const priceSane =
-      (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6) &&
-      (sellItem.avgSale === null || sellItem.floor <= sellItem.avgSale * 1.8);
+    const priceSane = sellItem.market === null || sellItem.floor <= sellItem.market * 1.6;
 
     if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane) {
       let reason: string;
@@ -182,8 +171,6 @@ export function evaluateCrossHouseSellability(
       reason = `Low regional demand (${sellItem.demand.toFixed(1)}/d)`;
     } else if (sellItem.market !== null && sellItem.floor > sellItem.market * 1.6) {
       reason = `Elevated above Blackwater market (${copper(sellItem.market)})`;
-    } else if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 1.8) {
-      reason = `Above regional avg sale (${copper(sellItem.avgSale)})`;
     } else {
       reason = `Narrow discount vs ${otherName} AH — slower Blackwater turnover`;
     }
@@ -208,15 +195,6 @@ export function evaluateCrossHouseSellability(
       sellabilityReason: `${destName} AH spiked ${(sellItem.floor / sellItem.market).toFixed(1)}× above market (${copper(sellItem.market)})`
     };
   }
-  if (sellItem.avgSale !== null && sellItem.floor > sellItem.avgSale * 2.5) {
-    return {
-      otherFactionHouse: null,
-      otherFactionFloor: null,
-      buyerSavings: null,
-      sellability: "ghost",
-      sellabilityReason: `Listed ${(sellItem.floor / sellItem.avgSale).toFixed(1)}× above regional avg sale (${copper(sellItem.avgSale)})`
-    };
-  }
   if (sellItem.auctions > 0 && sellItem.auctions < 2 && sellItem.demand < 5) {
     return {
       otherFactionHouse: null,
@@ -228,7 +206,7 @@ export function evaluateCrossHouseSellability(
   }
 
   const factionVerified =
-    sellItem.demand >= 8 &&
+    sellItem.demand >= 5 &&
     (sellItem.saleRate === null || sellItem.saleRate >= 0.30) &&
     sellItem.auctions >= 3 &&
     (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6);
@@ -248,7 +226,7 @@ export function evaluateCrossHouseSellability(
       ? `Thin ${destName} depth (${sellItem.auctions} ${sellItem.auctions === 1 ? "listing" : "listings"})`
       : sellItem.saleRate !== null && sellItem.saleRate < 0.30
         ? `Lower sell-through (${Math.round(sellItem.saleRate * 100)}% sale rate)`
-        : sellItem.demand < 8
+        : sellItem.demand < 5
           ? `Low demand on ${destName} AH (${sellItem.demand.toFixed(1)}/d)`
           : `Slightly above normal ${destName} market value`;
 
@@ -308,6 +286,8 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
         demand,
         stockQty: sellItem.qty,
         stockDays: stockCoverage(sellItem.qty, demand),
+        buyQty: buyItem.qty,
+        buyAuctions: buyItem.auctions,
         sellAuctions: sellItem.auctions,
         saleRate: sellItem.saleRate,
         market: sellItem.market,

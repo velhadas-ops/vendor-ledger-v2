@@ -450,6 +450,34 @@ describe("cross-house arbitrage & lookup", () => {
     expect(verifiedOnly.map(d => d.id).sort()).toEqual([9902, 9903, 9905]);
   });
 
+  it("does not falsely block Forever EU PvP Blackwater->Horde trades when legacy avg_sale is tiny", () => {
+    const fieldsWithAvg = [...FIELDS, "avg_sale"];
+    const h = makeScan(
+      [
+        // Hops sells for 4.99g on Forever EU PvP Horde (mkt 4.99g, 27 auctions, 128.9/d) even though legacy avg_sale is 12c!
+        [1274, "", "", "Hops", 1, "", 7, 49907, 49907, 49907, 69, 27, 0, 128.9, 0.605, 12],
+        [13287, "", "", "Pattern: Raptor Hide Harness", 1, "", 9, 199000, 199000, 199000, 20, 20, 0, 7.06, 0.543, 14800]
+      ],
+      { ts: 3000, fields: fieldsWithAvg }
+    );
+    const a = makeScan([], { ts: 3000, fields: fieldsWithAvg });
+    const n = makeScan(
+      [
+        [1274, "", "", "Hops", 1, "", 7, 89, 89, 89, 39, 7, 0, 128.9, 0.605, 12],
+        [13287, "", "", "Pattern: Raptor Hide Harness", 1, "", 9, 139300, 139300, 139300, 2, 2, 0, 7.06, 0.543, 14800]
+      ],
+      { ts: 3000, fields: fieldsWithAvg }
+    );
+    const deals = buildCrossHouseDeals({ horde: h, alliance: a, neutral: n });
+    const filtered = filterCrossHouseDeals(deals, {
+      route: "neutral-horde",
+      hideGhostListings: true,
+      verifiedOnly: true
+    });
+    expect(filtered.map(d => d.id).sort()).toEqual([1274, 13287]);
+    expect(filtered.find(d => d.id === 1274)?.buyQty).toBe(39);
+  });
+
   it("searches catalog + three houses and keeps variants separate", () => {
     const h = makeScan([
       [14342, "", "", "Mooncloth", 1, "", 7, 100000, 100000, 100000, 5, 2, 0, 20, 0.7],

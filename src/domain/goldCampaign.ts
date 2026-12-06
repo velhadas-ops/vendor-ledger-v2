@@ -217,10 +217,11 @@ export function buildGoldCampaign(
     if (ignored?.has(deal.id)) continue;
     if (deal.buyHouse !== "horde" && deal.sellHouse !== "horde") continue;
     if (deal.sellability !== "verified") continue;
+    const minDemand = deal.sellHouse === "neutral" ? 8 : 5;
     if (
       deal.profit < 3000 || // >= 30s profit per unit on verified liquid routes
       deal.roi < 0.08 ||
-      deal.demand < 8 ||
+      deal.demand < minDemand ||
       deal.stockDays === null ||
       deal.stockDays > 5
     ) {
