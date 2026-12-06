@@ -13,7 +13,9 @@
     "companion": "node scripts/companion-server.mjs",
     "start": "node scripts/companion-server.mjs",
     "update:sellbacks": "node scripts/update-sellbacks.mjs",
-    "update:vendor-npcs": "node scripts/update-vendor-npcs.mjs"
+    "update:vendor-npcs": "node scripts/update-vendor-npcs.mjs",
+    "addon:data": "node scripts/build-addon-data.mjs",
+    "addon:install": "node scripts/build-addon-data.mjs && node scripts/install-addon.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

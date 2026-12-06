@@ -1,0 +1,428 @@
+local ADDON_NAME, ns = ...
+ns.ADDON_NAME = ADDON_NAME
+ns.VERSION = "2.0.0"
+
+local GOLD_COLOR = "|cffffd100"
+local SILVER_COLOR = "|cffc7c7cf"
+local COPPER_COLOR = "|cffeda55f"
+local GREEN = "|cff7fd693"
+local RED = "|cfff07a62"
+local MUTED = "|cff909aa8"
+local AMBER = "|cfff3c95f"
+
+function ns:Print(msg)
+  DEFAULT_CHAT_FRAME:AddMessage(AMBER .. "[Vendor Ledger]|r " .. tostring(msg))
+end
+
+function ns:FormatMoney(copper, withSign)
+  if copper == nil then
+    return MUTED .. "—|r"
+  end
+  local n = math.floor(tonumber(copper) or 0)
+  local sign = ""
+  if n < 0 then
+    sign = RED .. "-|r"
+    n = -n
+  elseif withSign and n > 0 then
+    sign = GREEN .. "+|r"
+  end
+  local g = math.floor(n / 10000)
+  local s = math.floor((n % 10000) / 100)
+  local c = n % 100
+  local parts = {}
+  if g > 0 then
+    table.insert(parts, g .. GOLD_COLOR .. "g|r")
+  end
+  if s > 0 or g > 0 then
+    if g > 0 and s < 10 then
+      table.insert(parts, "0" .. s .. SILVER_COLOR .. "s|r")
+    else
+      table.insert(parts, s .. SILVER_COLOR .. "s|r")
+    end
+  end
+  if g == 0 and (c > 0 or #parts == 0) then
+    table.insert(parts, c .. COPPER_COLOR .. "c|r")
+  end
+  return sign .. table.concat(parts, " ")
+end
+
+function ns:EffectiveVendorCost(baseCopper)
+  local cost = tonumber(baseCopper) or 0
+  if VendorLedgerDB and VendorLedgerDB.honored then
+    return math.floor(cost * 0.9 + 0.5)
+  end
+  return cost
+end
+
+-- Live AH price lookup: Auctionator primary, TSM fallback (zero external companion required).
+function ns:GetAHPrice(itemId)
+  if type(itemId) ~= "number" or itemId <= 0 then
+    return nil, nil
+  end
+  if Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
+    local ok, price = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON_NAME, itemId)
+    if ok and type(price) == "number" and price > 0 then
+      return price, "Auctionator"
+    end
+  end
+  if TSM_API and TSM_API.GetCustomPriceValue then
+    local ok, price = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. tostring(itemId))
+    if ok and type(price) == "number" and price > 0 then
+      return price, "TSM"
+    end
+  end
+  return nil, nil
+end
+
+function ns:GetPriceSourceName()
+  if Auctionator and Auctionator.API and Auctionator.API.v1 then
+    return "Auctionator"
+  end
+  if TSM_API and TSM_API.GetCustomPriceValue then
+    return "TSM"
+  end
+  return "No AH addon"
+end
+
+function ns:GetItemSellPrice(itemId)
+  if C_Item and C_Item.GetItemInfo then
+    local _, _, _, _, _, _, _, _, _, _, sellPrice = C_Item.GetItemInfo(itemId)
+    if type(sellPrice) == "number" and sellPrice > 0 then
+      return sellPrice
+    end
+  elseif GetItemInfo then
+    local _, _, _, _, _, _, _, _, _, _, sellPrice = GetItemInfo(itemId)
+    if type(sellPrice) == "number" and sellPrice > 0 then
+      return sellPrice
+    end
+  end
+  return nil
+end
+
+function ns:GetItemIcon(itemId)
+  if C_Item and C_Item.GetItemIconByID then
+    local icon = C_Item.GetItemIconByID(itemId)
+    if icon then return icon end
+  elseif GetItemIcon then
+    local icon = GetItemIcon(itemId)
+    if icon then return icon end
+  end
+  return "Interface\\Icons\\INV_Misc_QuestionMark"
+end
+
+-- Extract numeric NPC ID from WoW Classic / Forever Creature GUID.
+function ns:GetNpcIdFromGUID(guid)
+  if type(guid) ~= "string" then return nil end
+  local _, _, _, _, _, npcId = strsplit("-", guid)
+  return tonumber(npcId)
+end
+
+-- Native WoW map pin + TomTom support + chat /way output.
+function ns:SetWaypoint(zone, x, y, label, mapId)
+  if not x or not y then
+    self:Print("No verified coordinates for " .. tostring(label or "vendor") .. ".")
+    return
+  end
+  local resolvedMap = mapId or (ns.Data and ns.Data.ZoneMapIDs and ns.Data.ZoneMapIDs[zone]) or 0
+  local title = tostring(label or zone or "Vendor")
+  local pinned = false
+
+  if TomTom and TomTom.AddWaypoint and resolvedMap > 0 then
+    pcall(TomTom.AddWaypoint, TomTom, resolvedMap, x / 100, y / 100, {
+      title = title,
+      persistent = false,
+      minimap = true,
+      world = true
+    })
+    pinned = true
+  end
+
+  if C_Map and C_Map.SetUserWaypoint and resolvedMap > 0 then
+    local canPin = (not C_Map.CanSetUserWaypointOnMap) or C_Map.CanSetUserWaypointOnMap(resolvedMap)
+    if canPin then
+      local ok = pcall(function()
+        local point = nil
+        if UiMapPoint and UiMapPoint.CreateFromCoordinates then
+          point = UiMapPoint.CreateFromCoordinates(resolvedMap, x / 100, y / 100)
+        elseif UiMapPoint and UiMapPoint.CreateFromVector2D and CreateVector2D then
+          point = UiMapPoint.CreateFromVector2D(resolvedMap, CreateVector2D(x / 100, y / 100))
+        end
+        if point then
+          C_Map.SetUserWaypoint(point)
+          if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+            C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+          end
+          pinned = true
+        end
+      end)
+      if not ok then pinned = false end
+    end
+  end
+
+  local wayLine = string.format("/way %s %.1f %.1f %s", tostring(zone), x, y, title)
+  if pinned then
+    self:Print("Map pin set: " .. GREEN .. title .. "|r (" .. tostring(zone) .. " " .. string.format("%.1f, %.1f", x, y) .. ")")
+  else
+    self:Print(wayLine)
+  end
+end
+
+function ns:PinHubLoop(hubName)
+  local seen = {}
+  local vendors = {}
+  for _, r in ipairs(ns.Data.RareSpawns) do
+    if r.hub == hubName and not seen[r.npcId] then
+      seen[r.npcId] = true
+      table.insert(vendors, r)
+    end
+  end
+  if #vendors == 0 then
+    self:Print("No rare vendors found for hub: " .. tostring(hubName))
+    return
+  end
+  self:Print(AMBER .. hubName .. " Rare Vendor Loop (" .. #vendors .. " vendors):|r")
+  for idx, v in ipairs(vendors) do
+    if TomTom and TomTom.AddWaypoint and v.mapId and v.mapId > 0 then
+      pcall(TomTom.AddWaypoint, TomTom, v.mapId, v.x / 100, v.y / 100, {
+        title = v.vendor .. " (Rare Spawn)",
+        persistent = false,
+        minimap = true,
+        world = true
+      })
+    elseif idx == 1 and C_Map and C_Map.SetUserWaypoint and v.mapId and v.mapId > 0 then
+      local canPin = (not C_Map.CanSetUserWaypointOnMap) or C_Map.CanSetUserWaypointOnMap(v.mapId)
+      if canPin then
+        pcall(function()
+          local point = nil
+          if UiMapPoint and UiMapPoint.CreateFromCoordinates then
+            point = UiMapPoint.CreateFromCoordinates(v.mapId, v.x / 100, v.y / 100)
+          elseif UiMapPoint and UiMapPoint.CreateFromVector2D and CreateVector2D then
+            point = UiMapPoint.CreateFromVector2D(v.mapId, CreateVector2D(v.x / 100, v.y / 100))
+          end
+          if point then
+            C_Map.SetUserWaypoint(point)
+            if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
+              C_SuperTrack.SetSuperTrackedUserWaypoint(true)
+            end
+          end
+        end)
+      end
+    end
+    DEFAULT_CHAT_FRAME:AddMessage(
+      string.format("  %d. |cfff3c95f%s|r — %s (%.1f, %.1f)  |cff909aa8/way %s %.1f %.1f %s|r",
+        idx, v.vendor, v.zone, v.x, v.y, v.zone, v.x, v.y, v.vendor)
+    )
+  end
+end
+
+-- Rare vendor respawn timer evaluation (matches web app rules).
+function ns:GetRareTimer(spawn)
+  local checks = VendorLedgerDB and VendorLedgerDB.rareChecks or {}
+  local entry = checks[spawn.id]
+  local minM = spawn.minM or 30
+  local maxM = spawn.maxM or 60
+  if not entry or not entry.at then
+    return "ready", "Ready to check", string.format("~%d-%dm respawn", minM, maxM), 0
+  end
+  local now = time()
+  local elapsed = math.max(0, now - entry.at)
+  local elapsedMin = math.floor(elapsed / 60)
+
+  if entry.status == "bought" then
+    local minSec = minM * 60
+    if elapsed < minSec then
+      local remMin = math.max(1, math.ceil((minSec - elapsed) / 60))
+      return "cooling", "Respawn ~" .. remMin .. "m", "Bought " .. elapsedMin .. "m ago", minSec - elapsed
+    end
+    return "open", "Window open!", "Bought " .. elapsedMin .. "m ago", 0
+  end
+
+  local recheckSec = 20 * 60
+  if elapsed < recheckSec then
+    local remMin = math.max(1, math.ceil((recheckSec - elapsed) / 60))
+    return "empty", "Empty " .. elapsedMin .. "m ago", "Recheck in ~" .. remMin .. "m", recheckSec - elapsed
+  end
+  return "open", "Recheck now", "Empty " .. elapsedMin .. "m ago", 0
+end
+
+function ns:SetRareCheck(itemId, status)
+  VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
+  if not status then
+    VendorLedgerDB.rareChecks[itemId] = nil
+  else
+    VendorLedgerDB.rareChecks[itemId] = { status = status, at = time() }
+  end
+  if ns.RefreshUI then ns:RefreshUI() end
+end
+
+-- Character professions snapshot (Classic Era / Forever SkillLines API).
+function ns:GetPlayerProfessions()
+  local profs = {}
+  local knownNames = {
+    Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true,
+    Leatherworking = true, Tailoring = true, Cooking = true, ["First Aid"] = true, Mining = true
+  }
+  if GetNumSkillLines and GetSkillLineInfo then
+    for i = 1, GetNumSkillLines() do
+      local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
+      if not isHeader and name and knownNames[name] then
+        table.insert(profs, { name = name, rank = rank or 0, maxRank = maxRank or 300 })
+      end
+    end
+  elseif GetProfessions and GetProfessionInfo then
+    local p1, p2, _, _, cooking, firstAid = GetProfessions()
+    for _, idx in ipairs({ p1, p2, cooking, firstAid }) do
+      if idx then
+        local name, _, rank, maxRank = GetProfessionInfo(idx)
+        if name and knownNames[name] then
+          table.insert(profs, { name = name, rank = rank or 0, maxRank = maxRank or 300 })
+        end
+      end
+    end
+  end
+  return profs
+end
+
+-- Cooldown check (reads live spell cooldown when known, falls back to manual DB).
+function ns:GetCooldownStatus(cd)
+  local remaining = 0
+  local source = "manual"
+  if cd.spellId and IsSpellKnown and IsSpellKnown(cd.spellId) then
+    local start, duration
+    if C_Spell and C_Spell.GetSpellCooldown then
+      local info = C_Spell.GetSpellCooldown(cd.spellId)
+      if info then start, duration = info.startTime, info.duration end
+    elseif GetSpellCooldown then
+      start, duration = GetSpellCooldown(cd.spellId)
+    end
+    if start and duration and duration > 60 then
+      local rem = (start + duration) - GetTime()
+      if rem > 0 then
+        remaining = math.floor(rem)
+        source = "live"
+      end
+    end
+  end
+  if remaining == 0 and VendorLedgerCharDB and VendorLedgerCharDB.cooldowns then
+    local usedAt = VendorLedgerCharDB.cooldowns[cd.key]
+    if usedAt then
+      local rem = (usedAt + cd.hours * 3600) - time()
+      if rem > 0 then
+        remaining = rem
+      end
+    end
+  end
+  return remaining, source
+end
+
+function ns:FormatDuration(seconds)
+  if not seconds or seconds <= 0 then
+    return GREEN .. "Ready|r"
+  end
+  local h = math.floor(seconds / 3600)
+  local m = math.floor((seconds % 3600) / 60)
+  if h >= 24 then
+    local d = math.floor(h / 24)
+    return string.format("%s%dd %dh|r", AMBER, d, h % 24)
+  elseif h > 0 then
+    return string.format("%s%dh %dm|r", AMBER, h, m)
+  else
+    return string.format("%s%dm|r", AMBER, math.max(1, m))
+  end
+end
+
+-- Today's realized gold tracking.
+local function todayKey()
+  return date("%Y-%m-%d")
+end
+
+local function updateTodayMoney()
+  if not VendorLedgerCharDB then return end
+  local cur = GetMoney() or 0
+  local day = todayKey()
+  if VendorLedgerCharDB.todayKey ~= day then
+    VendorLedgerCharDB.todayKey = day
+    VendorLedgerCharDB.todayStartMoney = cur
+    VendorLedgerCharDB.lastMoney = cur
+    VendorLedgerCharDB.earnedToday = 0
+  else
+    local prev = VendorLedgerCharDB.lastMoney or cur
+    local delta = cur - prev
+    if delta > 0 then
+      VendorLedgerCharDB.earnedToday = (VendorLedgerCharDB.earnedToday or 0) + delta
+    end
+    VendorLedgerCharDB.lastMoney = cur
+  end
+end
+
+local initFrame = CreateFrame("Frame")
+initFrame:RegisterEvent("ADDON_LOADED")
+initFrame:RegisterEvent("PLAYER_ENTERING_WORLD")
+initFrame:RegisterEvent("PLAYER_MONEY")
+
+initFrame:SetScript("OnEvent", function(_, event, arg1)
+  if event == "ADDON_LOADED" and arg1 == ADDON_NAME then
+    VendorLedgerDB = VendorLedgerDB or {}
+    if VendorLedgerDB.honored == nil then VendorLedgerDB.honored = false end
+    if VendorLedgerDB.goalGold == nil then VendorLedgerDB.goalGold = 1000 end
+    if VendorLedgerDB.goalTitle == nil then VendorLedgerDB.goalTitle = "100% Epic Mount" end
+    if VendorLedgerDB.minimapAngle == nil then VendorLedgerDB.minimapAngle = 215 end
+    if VendorLedgerDB.minFlipCopper == nil then VendorLedgerDB.minFlipCopper = 500 end
+    if VendorLedgerDB.soundAlert == nil then VendorLedgerDB.soundAlert = true end
+    VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
+
+    VendorLedgerCharDB = VendorLedgerCharDB or {}
+    VendorLedgerCharDB.cooldowns = VendorLedgerCharDB.cooldowns or {}
+    ns:InitTooltips()
+    ns:InitMerchant()
+    ns:InitUI()
+    ns:InitMinimap()
+  elseif event == "PLAYER_ENTERING_WORLD" then
+    updateTodayMoney()
+    if ns.RefreshUI then ns:RefreshUI() end
+  elseif event == "PLAYER_MONEY" then
+    updateTodayMoney()
+    if ns.mainFrame and ns.mainFrame:IsShown() and ns.RefreshUI then
+      ns:RefreshUI()
+    end
+  end
+end)
+
+-- Slash commands
+SLASH_VENDORLEDGER1 = "/vl"
+SLASH_VENDORLEDGER2 = "/vendorledger"
+SlashCmdList["VENDORLEDGER"] = function(msg)
+  local cmd, rest = (msg or ""):match("^%s*(%S*)%s*(.-)%s*$")
+  cmd = (cmd or ""):lower()
+  if cmd == "" or cmd == "toggle" then
+    ns:ToggleUI()
+  elseif cmd == "rare" or cmd == "sniper" then
+    ns:OpenTab("rare")
+  elseif cmd == "flips" or cmd == "vendor" then
+    ns:OpenTab("flips")
+  elseif cmd == "goal" then
+    ns:OpenTab("goal")
+  elseif cmd == "cd" or cmd == "cooldowns" then
+    ns:OpenTab("cooldowns")
+  elseif cmd == "way" then
+    local map = {
+      org = "Orgrimmar", orgrimmar = "Orgrimmar",
+      uc = "Undercity", undercity = "Undercity",
+      bb = "Booty Bay", booty = "Booty Bay",
+      everlook = "Everlook", win = "Everlook",
+      moonglade = "Moonglade", moon = "Moonglade"
+    }
+    local hub = map[(rest or ""):lower()]
+    if hub then
+      ns:PinHubLoop(hub)
+    else
+      ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
+    end
+  else
+    ns:Print("Commands: /vl (toggle) · /vl rare · /vl flips · /vl goal · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
+  end
+end
+
+function VendorLedger_OnAddonCompartmentClick()
+  ns:ToggleUI()
+end

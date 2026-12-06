@@ -1,0 +1,18 @@
+## Interface: 16001, 16002, 11508, 11509
+## Title: |cfff3c95fVendor Ledger|r
+## Notes: Standalone Horde gold-making ledger: limited-stock rare vendor alerts & respawn timers, live Auctionator/TSM tooltip profits, vendor flip highlighter, and Gold Goal tracker.
+## Author: Vendor Ledger
+## Version: 2.0.0
+## IconTexture: Interface\Icons\INV_Misc_Coin_01
+## Category: Auctions
+## OptionalDeps: Auctionator, TradeSkillMaster, TomTom
+## SavedVariables: VendorLedgerDB
+## SavedVariablesPerCharacter: VendorLedgerCharDB
+## AddonCompartmentFunc: VendorLedger_OnAddonCompartmentClick
+
+Data.lua
+Core.lua
+Tooltips.lua
+Merchant.lua
+UI.lua
+Minimap.lua
