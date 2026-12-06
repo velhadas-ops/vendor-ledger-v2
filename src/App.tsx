@@ -105,7 +105,8 @@ export function App() {
     setProfessionSkill,
     updateGoldGoal,
     setPriceAlert,
-    setCooldownUsed
+    setCooldownUsed,
+    setRareVendorCheck
   } = useTraderPrefs();
 
   const market = useMarketData(prefs.honoredDiscount);
@@ -751,11 +752,14 @@ export function App() {
               <SniperView
                 deals={sniperDeals}
                 rareVendorSpawns={rareVendorSpawns}
+                rareVendorChecks={prefs.rareVendorChecks}
+                nowMs={nowMs}
                 loading={market.loading}
                 watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
                 onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
+                onSetRareVendorCheck={setRareVendorCheck}
               />
             )}
 

@@ -15,7 +15,11 @@ import {
 } from "lucide-react";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import {
+  buildHubWaypointLoops,
+  evaluateRareVendorTimer,
   filterRareVendorSpawns,
+  type RareVendorCheckEntry,
+  type RareVendorCheckStatus,
   type RareVendorFilterState,
   type RareVendorHub,
   type RareVendorSpawnRow
@@ -31,17 +35,19 @@ import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
-import { StockSpeed } from "../components/StockSpeed.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
   deals: SniperDeal[];
   rareVendorSpawns: RareVendorSpawnRow[];
+  rareVendorChecks: Readonly<Record<number, RareVendorCheckEntry>>;
+  nowMs: number;
   loading: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
+  onSetRareVendorCheck: (itemId: number, status: RareVendorCheckStatus | null, atMs?: number) => void;
 }
 
 type SortKey = NonNullable<SniperFilterState["sort"]>;
@@ -62,11 +68,14 @@ const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
 export function SniperView({
   deals,
   rareVendorSpawns,
+  rareVendorChecks,
+  nowMs,
   loading,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
-  onToggleIgnored
+  onToggleIgnored,
+  onSetRareVendorCheck
 }: SniperViewProps) {
   const [mode, setMode] = useSessionState<SniperMode>("sniper:mode", "gear");
   const [segment, setSegment] = useSessionState<SegmentKey>("sniper:segment", "all");
@@ -173,6 +182,11 @@ export function SniperView({
         ignoredIds: ignoredSet
       }),
     [rareVendorSpawns, rareHub, deferredRareQuery, rareMinProfit, rareIncludeUnlisted, rareSort, rareDir, ignoredSet]
+  );
+
+  const hubLoops = useMemo(
+    () => buildHubWaypointLoops(rareVendorSpawns, rareVendorChecks, nowMs, ignoredSet),
+    [rareVendorSpawns, rareVendorChecks, nowMs, ignoredSet]
   );
 
   const rareStats = useMemo(() => {
@@ -423,6 +437,86 @@ export function SniperView({
 
       {mode === "vendors" ? (
         <>
+          {/* Quick Hub /way Snipe Loops */}
+          <section className="fv-panel p-4 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="fv-diamond-head font-ui text-[13.5px] font-semibold text-[#ffdf8e]">
+                  Quick Hub /way Loops
+                </span>
+                <span className="text-xs text-[#667080]">
+                  Paste once in-game whenever you arrive at a hub to pin every rare vendor there
+                </span>
+              </div>
+              {Object.keys(rareVendorChecks).length > 0 && (
+                <span className="text-[11px] font-semibold text-[#9ee0ad]">
+                  {Object.keys(rareVendorChecks).length} timer{Object.keys(rareVendorChecks).length === 1 ? "" : "s"} tracked
+                </span>
+              )}
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+              {hubLoops.map(loop => {
+                const selected = rareHub === loop.hub;
+                return (
+                  <div
+                    key={loop.hub}
+                    className={`p-3 rounded-[9px] border transition-colors flex flex-col justify-between gap-2 ${
+                      selected
+                        ? "bg-[#1a2634] border-[rgba(243,201,95,0.48)]"
+                        : "bg-[#0e1218] border-[rgba(168,186,206,0.13)] hover:border-[rgba(168,186,206,0.28)]"
+                    }`}
+                  >
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setRareHub(selected ? "all" : loop.hub)}
+                          className="font-ui text-[13px] font-bold text-[#f3f1eb] hover:text-[#ffdf8e] cursor-pointer text-left truncate"
+                          title={`Filter table to ${loop.hub}`}
+                        >
+                          {loop.hub}
+                        </button>
+                        <span className="px-1.5 py-[1px] rounded text-[10px] font-semibold bg-[#171d27] text-[#c9a36b] border border-[rgba(210,173,104,0.28)] whitespace-nowrap">
+                          {loop.vendorCount} {loop.vendorCount === 1 ? "vendor" : "vendors"}
+                        </span>
+                      </div>
+                      <div
+                        className="text-[11px] text-[#909aa8] truncate"
+                        title={loop.vendorNames.join(", ")}
+                      >
+                        {loop.vendorNames.join(", ")}
+                      </div>
+                      {loop.bestProfit !== null && loop.bestProfit > 0 && (
+                        <div className="text-[10.5px] text-[#667080] inline-flex items-center gap-1">
+                          <span>Top</span>
+                          <Money value={loop.bestProfit} sign="+" tone="positive" size="sm" />
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[rgba(168,186,206,0.1)]">
+                      <span
+                        className={`text-[10.5px] font-semibold ${
+                          loop.coolingCount > 0 ? "text-[#ffdf8e]" : "text-[#8fd494]"
+                        }`}
+                      >
+                        {loop.coolingCount > 0
+                          ? `${loop.coolingCount} on timer`
+                          : `${loop.recipeCount} to check`}
+                      </span>
+                      <CopyButton
+                        text={loop.waypointMacro}
+                        label="/way loop"
+                        title={loop.waypointMacro}
+                      />
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+
           {/* Hub Filter Pills */}
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
@@ -489,7 +583,7 @@ export function SniperView({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[900px]">
+              <table className="w-full border-collapse min-w-[980px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-2 text-left">
@@ -497,32 +591,28 @@ export function SniperView({
                         RARE RECIPE / ITEM {rareSort === "name" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-left w-[250px]">
+                    <th className="py-3 px-2.5 text-left w-[225px]">
                       <button type="button" onClick={() => toggleRareSort("zone")} className="hover:text-[#ffdf8e] cursor-pointer">
                         VENDOR &amp; /WAY {rareSort === "zone" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[110px]">
+                    <th className="py-3 px-2.5 text-right w-[100px]">
                       <button type="button" onClick={() => toggleRareSort("vendorCost")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        VENDOR BUY {rareSort === "vendorCost" ? (rareDir === "asc" ? "↑" : "↓") : ""}
+                        BUY {rareSort === "vendorCost" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[124px]">
+                    <th className="py-3 px-2.5 text-right w-[118px]">
                       <button type="button" onClick={() => toggleRareSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
                         HORDE AH {rareSort === "floor" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[140px]">
+                    <th className="py-3 px-2.5 text-right w-[132px]">
                       <button type="button" onClick={() => toggleRareSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
                         NET PROFIT {rareSort === "profit" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[124px]">
-                      <button type="button" onClick={() => toggleRareSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        DEMAND {rareSort === "demand" ? (rareDir === "asc" ? "↑" : "↓") : ""}
-                      </button>
-                    </th>
-                    <th className="py-3 pl-2 pr-2 text-right w-[115px]">TOOLS</th>
+                    <th className="py-3 px-2.5 text-right w-[155px]">RESPAWN / CHECK</th>
+                    <th className="py-3 pl-2 pr-2 text-right w-[108px]">TOOLS</th>
                     <th className="py-3 pl-1 pr-3 w-8" />
                   </tr>
                 </thead>
@@ -537,11 +627,15 @@ export function SniperView({
                     filteredRare.map(row => {
                       const watched = watchlistSet.has(row.id);
                       const open = expandedRareId === row.id;
+                      const checkEntry = rareVendorChecks[row.id];
+                      const timer = evaluateRareVendorTimer(row, checkEntry, nowMs);
                       return (
                         <Fragment key={row.id}>
                           <tr
                             onClick={() => setExpandedRareId(open ? null : row.id)}
-                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${
+                              timer.phase === "cooling" || timer.phase === "checked-recently" ? "opacity-75" : ""
+                            }`}
                           >
                             <td className="py-2.5 pl-4 pr-2 align-middle">
                               <div
@@ -564,7 +658,10 @@ export function SniperView({
                                       {row.stockNote}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-[#667080] mt-0.5">{row.profession}</div>
+                                  <div className="text-[11px] text-[#667080] mt-0.5">
+                                    {row.profession}
+                                    {row.demand > 0 ? ` · ≈${row.demand.toFixed(1)}/d` : ""}
+                                  </div>
                                 </div>
                               </div>
                             </td>
@@ -616,8 +713,54 @@ export function SniperView({
                               )}
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle">
-                              <StockSpeed demand={row.demand} stockDays={row.stockDays} stockQty={row.qty} saleRate={row.saleRate} />
+                            <td
+                              className="py-2.5 px-2.5 text-right align-middle"
+                              onClick={e => e.stopPropagation()}
+                            >
+                              <div className="flex flex-col items-end gap-1" title={timer.detail}>
+                                <span
+                                  className={`text-[11px] font-semibold tabular ${
+                                    timer.phase === "window-open"
+                                      ? "text-[#8fd494]"
+                                      : timer.phase === "cooling"
+                                        ? "text-[#ffdf8e]"
+                                        : timer.phase === "checked-recently"
+                                          ? "text-[#909aa8]"
+                                          : "text-[#667080]"
+                                  }`}
+                                >
+                                  {timer.label}
+                                </span>
+                                <div className="inline-flex items-center gap-1">
+                                  <button
+                                    type="button"
+                                    onClick={() => onSetRareVendorCheck(row.id, "bought", Date.now())}
+                                    className="px-1.5 h-[22px] rounded-[5px] text-[10.5px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35 hover:bg-[#8fd494]/24 cursor-pointer"
+                                    title={`Mark bought now — starts ~${timer.minMinutes}–${timer.maxMinutes}m respawn timer`}
+                                  >
+                                    Bought
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onSetRareVendorCheck(row.id, "empty", Date.now())}
+                                    className="px-1.5 h-[22px] rounded-[5px] text-[10.5px] font-semibold bg-[#171c24] text-[#909aa8] border border-[rgba(168,186,206,0.2)] hover:text-[#f1efe9] cursor-pointer"
+                                    title="Mark checked empty — reminds you to recheck in ~20m"
+                                  >
+                                    Empty
+                                  </button>
+                                  {checkEntry && (
+                                    <button
+                                      type="button"
+                                      onClick={() => onSetRareVendorCheck(row.id, null)}
+                                      className="p-0.5 text-[#667080] hover:text-[#ffdf8e] cursor-pointer"
+                                      title="Clear timer"
+                                      aria-label={`Reset timer for ${row.name}`}
+                                    >
+                                      <RotateCcw className="w-3 h-3" />
+                                    </button>
+                                  )}
+                                </div>
+                              </div>
                             </td>
 
                             <td
@@ -691,15 +834,9 @@ export function SniperView({
                                       </div>
                                     </div>
                                     <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(143,212,148,0.22)]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Net Profit / Snipe</div>
-                                      <div className="mt-1">
-                                        {row.profit !== null ? (
-                                          <Money value={row.profit} sign="+" tone="positive" size="sm" />
-                                        ) : (
-                                          <span className="text-[#9ee0ad] font-semibold">Open market</span>
-                                        )}
-                                      </div>
-                                      <div className="text-[10.5px] text-[#667080] mt-0.5">Item #{row.id}</div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Respawn Status</div>
+                                      <div className="mt-1 font-semibold text-[#f1efe9]">{timer.label}</div>
+                                      <div className="text-[10.5px] text-[#667080] mt-0.5">{timer.detail}</div>
                                     </div>
                                   </div>
 

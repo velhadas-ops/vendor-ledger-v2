@@ -669,6 +669,184 @@ export function buildRareVendorSpawns(
   );
 }
 
+export type RareVendorCheckStatus = "bought" | "empty";
+
+export interface RareVendorCheckEntry {
+  status: RareVendorCheckStatus;
+  atMs: number;
+}
+
+export interface RareVendorTimerState {
+  phase: "untracked" | "cooling" | "checked-recently" | "window-open";
+  label: string;
+  detail: string;
+  remainingMs: number;
+  elapsedMs: number;
+  minMinutes: number;
+  maxMinutes: number;
+}
+
+export interface HubWaypointLoop {
+  hub: Exclude<RareVendorHub, "Other">;
+  vendorCount: number;
+  vendorNames: string[];
+  recipeCount: number;
+  profitableCount: number;
+  bestProfit: number | null;
+  waypointMacro: string;
+  readyCount: number;
+  coolingCount: number;
+  nextReadyInMs: number | null;
+}
+
+export function respawnWindowFor(def: Pick<RareVendorSpawnDef, "hub">): { minMinutes: number; maxMinutes: number } {
+  if (def.hub === "Orgrimmar" || def.hub === "Undercity") {
+    return { minMinutes: 30, maxMinutes: 60 };
+  }
+  return { minMinutes: 45, maxMinutes: 90 };
+}
+
+function formatShortMinutes(ms: number): string {
+  const mins = Math.max(1, Math.ceil(ms / 60_000));
+  if (mins >= 60) {
+    const h = Math.floor(mins / 60);
+    const m = mins % 60;
+    return m > 0 ? `${h}h ${m}m` : `${h}h`;
+  }
+  return `${mins}m`;
+}
+
+export function evaluateRareVendorTimer(
+  def: Pick<RareVendorSpawnDef, "hub">,
+  entry: RareVendorCheckEntry | null | undefined,
+  nowMs: number
+): RareVendorTimerState {
+  const { minMinutes, maxMinutes } = respawnWindowFor(def);
+  if (!entry || !Number.isFinite(entry.atMs) || entry.atMs <= 0) {
+    return {
+      phase: "untracked",
+      label: "Ready to check",
+      detail: `Limited stock · ~${minMinutes}–${maxMinutes}m respawn window`,
+      remainingMs: 0,
+      elapsedMs: 0,
+      minMinutes,
+      maxMinutes
+    };
+  }
+
+  const elapsedMs = Math.max(0, nowMs - entry.atMs);
+  const elapsedMin = Math.floor(elapsedMs / 60_000);
+  const elapsedLabel = elapsedMin < 1 ? "just now" : `${formatShortMinutes(elapsedMs)} ago`;
+
+  if (entry.status === "bought") {
+    const minMs = minMinutes * 60_000;
+    if (elapsedMs < minMs) {
+      const remainingMs = minMs - elapsedMs;
+      return {
+        phase: "cooling",
+        label: `Respawn ~${formatShortMinutes(remainingMs)}`,
+        detail: `Bought ${elapsedLabel} · ~${minMinutes}–${maxMinutes}m respawn window`,
+        remainingMs,
+        elapsedMs,
+        minMinutes,
+        maxMinutes
+      };
+    }
+    return {
+      phase: "window-open",
+      label: "Window open!",
+      detail: `Bought ${elapsedLabel} · respawn window (~${minMinutes}–${maxMinutes}m) is active`,
+      remainingMs: 0,
+      elapsedMs,
+      minMinutes,
+      maxMinutes
+    };
+  }
+
+  // status === "empty" (checked vendor and it was sold out)
+  const recheckMs = 20 * 60_000;
+  if (elapsedMs < recheckMs) {
+    const remainingMs = recheckMs - elapsedMs;
+    return {
+      phase: "checked-recently",
+      label: `Empty ${elapsedLabel}`,
+      detail: `Checked sold out ${elapsedLabel} · recheck in ~${formatShortMinutes(remainingMs)}`,
+      remainingMs,
+      elapsedMs,
+      minMinutes,
+      maxMinutes
+    };
+  }
+
+  return {
+    phase: "window-open",
+    label: "Recheck now",
+    detail: `Last seen empty ${elapsedLabel} · worth checking again`,
+    remainingMs: 0,
+    elapsedMs,
+    minMinutes,
+    maxMinutes
+  };
+}
+
+const HUB_LOOP_ORDER: readonly Exclude<RareVendorHub, "Other">[] = [
+  "Orgrimmar",
+  "Undercity",
+  "Booty Bay",
+  "Everlook",
+  "Moonglade"
+];
+
+export function buildHubWaypointLoops(
+  rows: RareVendorSpawnRow[],
+  checks: Readonly<Record<number, RareVendorCheckEntry>>,
+  nowMs: number,
+  ignoredIds?: ReadonlySet<number>
+): HubWaypointLoop[] {
+  return HUB_LOOP_ORDER.map(hub => {
+    const hubRows = rows.filter(r => r.hub === hub && !ignoredIds?.has(r.id));
+    const uniqueVendors = new Map<number, { name: string; waypoint: string }>();
+    let profitableCount = 0;
+    let bestProfit: number | null = null;
+    let readyCount = 0;
+    let coolingCount = 0;
+    let nextReadyInMs: number | null = null;
+
+    for (const r of hubRows) {
+      if (!uniqueVendors.has(r.npcId)) {
+        uniqueVendors.set(r.npcId, { name: r.vendorName, waypoint: r.waypoint });
+      }
+      if ((r.profit ?? 0) >= 5000) profitableCount++;
+      if (r.profit !== null && (bestProfit === null || r.profit > bestProfit)) {
+        bestProfit = r.profit;
+      }
+      const timer = evaluateRareVendorTimer(r, checks[r.id], nowMs);
+      if (timer.phase === "untracked" || timer.phase === "window-open") {
+        readyCount++;
+      } else {
+        coolingCount++;
+        if (nextReadyInMs === null || timer.remainingMs < nextReadyInMs) {
+          nextReadyInMs = timer.remainingMs;
+        }
+      }
+    }
+
+    const vendorList = [...uniqueVendors.values()];
+    return {
+      hub,
+      vendorCount: vendorList.length,
+      vendorNames: vendorList.map(v => v.name),
+      recipeCount: hubRows.length,
+      profitableCount,
+      bestProfit,
+      waypointMacro: vendorList.map(v => v.waypoint).join("\n"),
+      readyCount,
+      coolingCount,
+      nextReadyInMs
+    };
+  }).filter(h => h.vendorCount > 0);
+}
+
 export function filterRareVendorSpawns(
   rows: RareVendorSpawnRow[],
   filters: RareVendorFilterState = {}

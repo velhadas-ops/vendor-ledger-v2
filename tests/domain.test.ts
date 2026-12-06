@@ -29,7 +29,12 @@ import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
 import { buildForeverFallbackTooltip } from "../src/domain/itemTooltip.ts";
 import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
-import { buildRareVendorSpawns, filterRareVendorSpawns } from "../src/domain/rareVendors.ts";
+import {
+  buildHubWaypointLoops,
+  buildRareVendorSpawns,
+  evaluateRareVendorTimer,
+  filterRareVendorSpawns
+} from "../src/domain/rareVendors.ts";
 import { buildSniperDeals, filterSniperDeals } from "../src/domain/sniper.ts";
 import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
@@ -711,5 +716,22 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
 
     const orgOnly = filterRareVendorSpawns(rows, { hub: "Orgrimmar", minProfitGold: 1, includeUnlisted: false });
     expect(orgOnly.map(r => r.id)).toEqual([215369]);
+
+    const now = 1_700_000_000_000;
+    const bought10mAgo = evaluateRareVendorTimer(invoker, { status: "bought", atMs: now - 10 * 60_000 }, now);
+    expect(bought10mAgo.phase).toBe("cooling");
+    expect(bought10mAgo.label).toContain("20m");
+
+    const bought35mAgo = evaluateRareVendorTimer(invoker, { status: "bought", atMs: now - 35 * 60_000 }, now);
+    expect(bought35mAgo.phase).toBe("window-open");
+
+    const empty5mAgo = evaluateRareVendorTimer(supDef, { status: "empty", atMs: now - 5 * 60_000 }, now);
+    expect(empty5mAgo.phase).toBe("checked-recently");
+
+    const loops = buildHubWaypointLoops(rows, { 215369: { status: "bought", atMs: now - 10 * 60_000 } }, now);
+    const orgLoop = loops.find(l => l.hub === "Orgrimmar")!;
+    expect(orgLoop.vendorCount).toBe(3);
+    expect(orgLoop.waypointMacro.split("\n")).toHaveLength(3);
+    expect(orgLoop.coolingCount).toBe(1);
   });
 });

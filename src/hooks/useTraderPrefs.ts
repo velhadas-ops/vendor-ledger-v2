@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { CampaignStrategy } from "../domain/goldCampaign.ts";
 import type { PriceAlertRule } from "../domain/priceAlerts.ts";
+import type { RareVendorCheckEntry, RareVendorCheckStatus } from "../domain/rareVendors.ts";
 import type { CraftingProfession } from "../domain/types.ts";
 
 const STORAGE_KEY = "vendor-ledger-v2:prefs";
@@ -27,6 +28,7 @@ export interface TraderPrefs {
   myProfessions: Partial<Record<CraftingProfession, number>>;
   priceAlerts: Record<number, PriceAlertRule>;
   cooldownUsedAt: Record<string, number>;
+  rareVendorChecks: Record<number, RareVendorCheckEntry>;
   goldGoal: GoldGoalState;
 }
 
@@ -58,6 +60,7 @@ const DEFAULT_PREFS: TraderPrefs = {
   myProfessions: {},
   priceAlerts: {},
   cooldownUsedAt: {},
+  rareVendorChecks: {},
   goldGoal: DEFAULT_GOLD_GOAL
 };
 
@@ -78,6 +81,10 @@ function loadPrefs(): TraderPrefs {
       myProfessions: parsed.myProfessions && typeof parsed.myProfessions === "object" ? parsed.myProfessions : {},
       priceAlerts: parsed.priceAlerts && typeof parsed.priceAlerts === "object" ? parsed.priceAlerts : {},
       cooldownUsedAt: parsed.cooldownUsedAt && typeof parsed.cooldownUsedAt === "object" ? parsed.cooldownUsedAt : {},
+      rareVendorChecks:
+        parsed.rareVendorChecks && typeof parsed.rareVendorChecks === "object"
+          ? parsed.rareVendorChecks
+          : {},
       goldGoal: gg
         ? {
             objective: typeof gg.objective === "string" ? gg.objective : DEFAULT_GOLD_GOAL.objective,
@@ -202,6 +209,18 @@ export function useTraderPrefs() {
     });
   }, []);
 
+  const setRareVendorCheck = useCallback(
+    (itemId: number, status: RareVendorCheckStatus | null, atMs: number = Date.now()) => {
+      setPrefs(p => {
+        const next = { ...p.rareVendorChecks };
+        if (!status) delete next[itemId];
+        else next[itemId] = { status, atMs };
+        return { ...p, rareVendorChecks: next };
+      });
+    },
+    []
+  );
+
   return {
     prefs,
     watchlistSet: new Set(prefs.watchlistIds),
@@ -219,6 +238,7 @@ export function useTraderPrefs() {
     setProfessionSkill,
     updateGoldGoal,
     setPriceAlert,
-    setCooldownUsed
+    setCooldownUsed,
+    setRareVendorCheck
   };
 }
