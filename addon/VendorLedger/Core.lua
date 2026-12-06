@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.0.0"
+ns.VERSION = "2.1.0"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"
@@ -404,23 +404,13 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
   elseif cmd == "bags" or cmd == "bag" or cmd == "bank" or cmd == "inv" then
     ns:OpenTab("bags")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
-    VendorLedgerDB.bagOverlays = not VendorLedgerDB.bagOverlays
+    VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
     if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
     if ns.RefreshUI then ns:RefreshUI() end
     ns:Print("Bag & Bank item badges: " .. (VendorLedgerDB.bagOverlays and "|cff7fd693ON|r" or "|cfff07a62OFF|r"))
-  elseif cmd == "prof" or cmd == "ah" then
-    ns:OpenTab("prof")
-  elseif cmd == "snipe" or cmd == "sellback" then
-    ns:SendSellbacksToAuctionator()
-  elseif cmd == "mats" then
-    ns:SendProfPlannerMatsToAuctionator(ns.selectedProfRouteId, ns.selectedProfScope)
   elseif cmd == "rare" or cmd == "sniper" then
     ns:OpenTab("rare")
-  elseif cmd == "flips" or cmd == "vendor" then
-    ns:OpenTab("flips")
-  elseif cmd == "goal" then
-    ns:OpenTab("goal")
-  elseif cmd == "cd" or cmd == "cooldowns" then
+  elseif cmd == "cd" or cmd == "cooldowns" or cmd == "goal" then
     ns:OpenTab("cooldowns")
   elseif cmd == "way" then
     local map = {
@@ -437,7 +427,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl · /vl bags · /vl prof · /vl snipe · /vl mats · /vl rare · /vl flips · /vl goal · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl bags · /vl badges · /vl rare · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
   end
 end
 
