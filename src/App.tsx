@@ -15,6 +15,7 @@ import {
   Target,
   X
 } from "lucide-react";
+import { CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
@@ -154,7 +155,7 @@ export function App() {
       id: "crafting",
       label: "Crafting profits",
       sub: "8 professions · vendor mats",
-      count: market.recipeData?.recipes.length,
+      count: market.recipeData?.recipes.filter(r => r.profession in CRAFTING_PROFESSIONS).length,
       icon: Hammer,
       highlight: true
     },

@@ -43,6 +43,7 @@ export function useMarketData(honoredDiscount: boolean) {
   const runningLocally =
     typeof window !== "undefined" &&
     (location.hostname === "127.0.0.1" || location.hostname === "localhost");
+  const servedByCompanion = typeof window !== "undefined" && runningLocally && location.port === "4173";
 
   const [source, setSourceState] = useState<PriceSourceKey>("api");
   const sourceChosenRef = useRef(false);
@@ -73,8 +74,25 @@ export function useMarketData(honoredDiscount: boolean) {
       : "Connect the local companion on your PC to use saved Auctionator scans."
   );
 
+  // Refs keep async callbacks 100% stable and avoid re-triggering mount effects
+  const vendorsRef = useRef<VendorCatalog | null>(null);
+  const sellbacksRef = useRef<SellbackCatalog | null>(null);
+  const itemCatalogRef = useRef<ItemCatalog | null>(null);
+  const recipeDataRef = useRef<CraftingRecipeFeed | null>(null);
+  const pvpSetRef = useRef<HouseIndexSet | null>(null);
+  const onlineScanRef = useRef<AuctionScan | null>(null);
+  const houseScansRef = useRef<HouseScans | null>(null);
   const localVersionRef = useRef<string | null>(null);
+
+  vendorsRef.current = vendors;
+  sellbacksRef.current = sellbacks;
+  itemCatalogRef.current = itemCatalog;
+  recipeDataRef.current = recipeData;
+  pvpSetRef.current = pvpSet;
+  onlineScanRef.current = onlineScan;
+  houseScansRef.current = houseScans;
   localVersionRef.current = localVersion;
+
   const checkingLocalRef = useRef(false);
   const loadingMarketRef = useRef(false);
   const crossLoadingRef = useRef(false);
@@ -88,10 +106,10 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const loadCrossHouse = useCallback(
     async (setOverride?: HouseIndexSet | null, hordeOverride?: AuctionScan | null, force = false) => {
-      const targetSet = setOverride ?? pvpSet;
-      const horde = hordeOverride ?? onlineScan;
+      const targetSet = setOverride ?? pvpSetRef.current;
+      const horde = hordeOverride ?? onlineScanRef.current;
       if (!targetSet || !horde || crossLoadingRef.current) return;
-      if (!force && houseScans && houseScans.horde.ts === horde.ts) return;
+      if (!force && houseScansRef.current && houseScansRef.current.horde.ts === horde.ts) return;
 
       crossLoadingRef.current = true;
       setCrossLoading(true);
@@ -122,11 +140,11 @@ export function useMarketData(honoredDiscount: boolean) {
         setCrossLoading(false);
       }
     },
-    [pvpSet, onlineScan, houseScans]
+    []
   );
 
   const loadRecipes = useCallback(async () => {
-    if (recipeLoadingRef.current || recipeData) return;
+    if (recipeLoadingRef.current || recipeDataRef.current) return;
     recipeLoadingRef.current = true;
     setRecipeLoading(true);
     setRecipeError("");
@@ -140,33 +158,42 @@ export function useMarketData(honoredDiscount: boolean) {
       recipeLoadingRef.current = false;
       setRecipeLoading(false);
     }
-  }, [recipeData]);
+  }, []);
 
   const loadStaticCatalogs = useCallback(async () => {
     const tasks: Promise<void>[] = [];
-    if (!vendors) {
+    if (!vendorsRef.current) {
       tasks.push(
         fetchJson<VendorCatalog>("/vendor-items.json")
-          .then(setVendors)
+          .then(data => {
+            vendorsRef.current = data;
+            setVendors(data);
+          })
           .catch(() => {})
       );
     }
-    if (!sellbacks) {
+    if (!sellbacksRef.current) {
       tasks.push(
         fetchJson<SellbackCatalog>("/vendor-sell-values.json")
-          .then(setSellbacks)
+          .then(data => {
+            sellbacksRef.current = data;
+            setSellbacks(data);
+          })
           .catch(() => {})
       );
     }
-    if (!itemCatalog) {
+    if (!itemCatalogRef.current) {
       tasks.push(
         fetchJson<ItemCatalog>("/item-catalog.json")
-          .then(setItemCatalog)
+          .then(data => {
+            itemCatalogRef.current = data;
+            setItemCatalog(data);
+          })
           .catch(() => {})
       );
     }
     await Promise.all(tasks);
-  }, [vendors, sellbacks, itemCatalog]);
+  }, []);
 
   const loadMarket = useCallback(
     async (forceCross = false) => {
@@ -204,12 +231,16 @@ export function useMarketData(honoredDiscount: boolean) {
     [loadStaticCatalogs, loadCrossHouse]
   );
 
+  const companionEndpoint = useCallback(
+    (path: string) => (servedByCompanion ? path : `${LOCAL_BASE}${path}`),
+    [servedByCompanion]
+  );
+
   const pollLocal = useCallback(async () => {
     if (checkingLocalRef.current) return;
     checkingLocalRef.current = true;
     try {
-      const endpoint = runningLocally ? "/api/local-scan" : `${LOCAL_BASE}/api/local-scan`;
-      const url = new URL(endpoint, location.href);
+      const url = new URL(companionEndpoint("/api/local-scan"), location.href);
       if (localVersionRef.current) url.searchParams.set("version", localVersionRef.current);
       const response = await fetch(url, { cache: "no-store" });
       if (response.status === 304) {
@@ -238,7 +269,7 @@ export function useMarketData(honoredDiscount: boolean) {
       setLocalStatus(
         `${parsed.latestCount.toLocaleString()} prices · observed ${localObservationDate(parsed.latestDay).toLocaleDateString()} · file saved ${new Date(payload.fileModified).toLocaleTimeString()}`
       );
-      if (!sourceChosenRef.current && runningLocally) {
+      if (!sourceChosenRef.current && servedByCompanion) {
         setSourceState("local");
       }
     } catch {
@@ -251,9 +282,9 @@ export function useMarketData(honoredDiscount: boolean) {
     } finally {
       checkingLocalRef.current = false;
     }
-  }, [runningLocally]);
+  }, [companionEndpoint, runningLocally, servedByCompanion]);
 
-  // Initial load + hourly online refresh
+  // Initial load + hourly online refresh (runs strictly once on mount)
   useEffect(() => {
     void loadMarket();
     void loadRecipes();
@@ -267,31 +298,31 @@ export function useMarketData(honoredDiscount: boolean) {
     return () => clearInterval(hourly);
   }, [loadMarket, loadRecipes, pollLocal, runningLocally]);
 
-  // Local companion SSE + fallback polling when local mode active or running locally
+  // Open SSE push stream only once companion is verified online
   useEffect(() => {
-    if (!runningLocally && source !== "local") return;
-    void pollLocal();
-
+    if (!companionOnline) return;
     let sse: EventSource | null = null;
     try {
-      const sseUrl = runningLocally ? "/api/events" : `${LOCAL_BASE}/api/events`;
-      sse = new EventSource(sseUrl);
+      sse = new EventSource(companionEndpoint("/api/events"));
       sse.addEventListener("scan", () => {
         void pollLocal();
       });
     } catch {
       // Fallback to interval polling below.
     }
+    return () => {
+      sse?.close();
+    };
+  }, [companionOnline, companionEndpoint, pollLocal]);
 
+  // Periodic local scan poll when user selects local source or runs from companion
+  useEffect(() => {
+    if (!servedByCompanion && source !== "local") return;
     const interval = setInterval(() => {
       if (!document.hidden) void pollLocal();
     }, 10_000);
-
-    return () => {
-      sse?.close();
-      clearInterval(interval);
-    };
-  }, [runningLocally, source, pollLocal]);
+    return () => clearInterval(interval);
+  }, [servedByCompanion, source, pollLocal]);
 
   const localScan = useMemo(
     () => (localParsed && localModified ? auctionatorToScan(localParsed, onlineScan, localModified) : null),
