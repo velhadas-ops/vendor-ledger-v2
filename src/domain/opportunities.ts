@@ -1,5 +1,9 @@
 import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
-import { GOLD_GOAL_VENDOR_ROUTES, isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
+import {
+  GOLD_GOAL_VENDOR_ROUTES,
+  isLikelyAllianceOnlyVendor,
+  isLimitedStockVendorItem
+} from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
   GoldGoalPlan,
@@ -99,6 +103,7 @@ export function buildFirstAidBooks(
         vendorNpc: Number(vendor.npc) || null,
         vendorCount: Number(vendor.npccount) || null,
         allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, book.id),
+        limitedStock: isLimitedStockVendorItem(book.id),
         anomaly: detectPriceAnomaly(floor, market, median, change24)
       }
     ];
@@ -186,6 +191,7 @@ export function buildOpportunities(
       vendorNpc: Number(vendor.npc) || null,
       vendorCount: Number(vendor.npccount) || null,
       allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, id),
+      limitedStock: isLimitedStockVendorItem(id),
       anomaly: detectPriceAnomaly(floor, market, median, change24)
     });
   }
@@ -206,6 +212,7 @@ export interface OpportunityFilterState {
   includeLosses?: boolean;
   hideSpikes?: boolean;
   hideAllianceVendors?: boolean;
+  hideLimitedStock?: boolean;
   ignoredIds?: ReadonlySet<number>;
 }
 
@@ -223,6 +230,7 @@ export function filterAndSort(items: OpportunityItem[], state: OpportunityFilter
       (!state.ignoredIds || !state.ignoredIds.has(item.id)) &&
       (!state.hideSpikes || item.anomaly.level !== "spike") &&
       (!state.hideAllianceVendors || !item.allianceOnlyVendor) &&
+      (!state.hideLimitedStock || !item.limitedStock) &&
       (state.category === "all" || item.category === state.category) &&
       (!query || item.name.toLowerCase().includes(query) || String(item.id).includes(query)) &&
       ((state.includeLosses && minProfit === 0) || (item.profit !== null && item.profit >= minProfit)) &&
@@ -271,6 +279,7 @@ export interface TradeFilterState {
   direction?: "asc" | "desc";
   hideSpikes?: boolean;
   hideAllianceVendors?: boolean;
+  hideLimitedStock?: boolean;
   ignoredIds?: ReadonlySet<number>;
 }
 
@@ -305,6 +314,7 @@ export function tradePicks(items: OpportunityItem[], filters: TradeFilterState =
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
         (!filters.hideSpikes || item.anomaly.level !== "spike") &&
         (!filters.hideAllianceVendors || !item.allianceOnlyVendor) &&
+        (filters.hideLimitedStock === false || !item.limitedStock) &&
         item.profit !== null &&
         item.profit > 0 &&
         item.demand > 0 &&

@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
+import { tradePicks } from "../src/domain/opportunities.ts";
+import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "../src/domain/vendorWaypoints.ts";
 import type { SniperDeal } from "../src/domain/sniper.ts";
 import type {
   CraftingDeal,
@@ -467,5 +469,39 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     expect(ids.has(9004)).toBe(false);
     expect(ids.has(9005)).toBe(true);
     expect(plan.plays.every(p => p.stockDays !== null && p.stockDays <= 3)).toBe(true);
+  });
+
+  it("excludes limited-stock vendor recipes (like Pattern: Invoker's Cord) from Gold Goal & Trade Now and flags Alliance-only Karandonna", () => {
+    expect(isLimitedStockVendorItem(215369)).toBe(true);
+    expect(isLikelyAllianceOnlyVendor(29491, 2, 3427)).toBe(true);
+
+    const invokerCord: OpportunityItem = {
+      ...opp,
+      id: 215369,
+      name: "Pattern: Invoker's Cord",
+      vendorNpc: 3364,
+      profit: 39_600,
+      limitedStock: true
+    };
+    const picks = tradePicks([opp, invokerCord]);
+    expect(picks.map(p => p.id)).toEqual([opp.id]);
+
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [opp, invokerCord],
+        craftingDeals: [],
+        crossHouseDeals: [],
+        reverseOpportunities: [],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 0,
+        workingCapitalGold: "",
+        strategies: { vendor: true },
+        professions: []
+      }
+    );
+    expect(plan.plays.map(p => p.itemId)).toEqual([opp.id]);
   });
 });

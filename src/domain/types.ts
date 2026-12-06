@@ -118,6 +118,7 @@ export interface OpportunityItem {
   vendorNpc: number | null;
   vendorCount: number | null;
   allianceOnlyVendor: boolean;
+  limitedStock?: boolean;
   anomaly: PriceAnomaly;
 }
 

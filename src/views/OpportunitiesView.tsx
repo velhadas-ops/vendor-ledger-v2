@@ -50,6 +50,7 @@ export function OpportunitiesView({
   const [maxCost, setMaxCost] = useSessionState("opps:maxCost", "");
   const [minDemand, setMinDemand] = useSessionState("opps:minDemand", "1");
   const [maxStockDays, setMaxStockDays] = useSessionState("opps:maxStock", "");
+  const [hideLimitedStock, setHideLimitedStock] = useSessionState("opps:hideLimited", false);
   const [sort, setSort] = useSessionState<SortKey>("opps:sort", "potential");
   const [direction, setDirection] = useSessionState<"asc" | "desc">("opps:dir", "desc");
   const [limit, setLimit] = useState(50);
@@ -80,9 +81,10 @@ export function OpportunitiesView({
         includeLosses: category === "firstaid" || category === "manuals",
         hideSpikes,
         hideAllianceVendors: hideAllianceVendors && category !== "firstaid",
+        hideLimitedStock,
         ignoredIds: ignoredSet
       }),
-    [candidates, deferredQuery, category, minProfit, minDemand, minRoi, maxCost, maxStockDays, sort, direction, hideSpikes, hideAllianceVendors, ignoredSet]
+    [candidates, deferredQuery, category, minProfit, minDemand, minRoi, maxCost, maxStockDays, hideLimitedStock, sort, direction, hideSpikes, hideAllianceVendors, ignoredSet]
   );
 
   const toggleSort = (col: SortKey) => {
@@ -205,6 +207,16 @@ export function OpportunitiesView({
             <span>{label}</span>
           </button>
         ))}
+        <button
+          type="button"
+          onClick={() => setHideLimitedStock(v => !v)}
+          title="Hide vendor recipes with limited supply / respawn timers that aren't always in stock"
+          className={`h-[36px] px-3 rounded-[8px] inline-flex items-center gap-1.5 font-ui text-[12px] font-semibold cursor-pointer ml-auto ${
+            hideLimitedStock ? "fv-pill-active" : "fv-pill"
+          }`}
+        >
+          <span>{hideLimitedStock ? "Hiding limited stock" : "Hide limited stock"}</span>
+        </button>
       </div>
 
       <section className="fv-panel overflow-hidden">
@@ -370,6 +382,14 @@ export function OpportunitiesView({
                                     className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#4f93ea]/15 text-[#7ab3f8] border border-[#4f93ea]/35"
                                   >
                                     Alliance vendor
+                                  </span>
+                                )}
+                                {item.limitedStock && (
+                                  <span
+                                    title="Limited vendor supply on a respawn timer — not always in stock when you visit"
+                                    className="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#e8a25a]/15 text-[#f3bd7e] border border-[#e8a25a]/35"
+                                  >
+                                    Limited stock
                                   </span>
                                 )}
                                 <AnomalyBadge anomaly={item.anomaly} />

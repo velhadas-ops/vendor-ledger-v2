@@ -47,14 +47,28 @@ export const ALLIANCE_ONLY_ZONES: ReadonlySet<string> = new Set([
   "Deeprun Tram"
 ]);
 
-// Known Alliance-only NPCs located in contested zones (e.g., Aerie Peak in The Hinterlands).
+// Known Alliance-only NPCs located in contested zones or WotLK/Stormwind-only mappings.
 export const KNOWN_ALLIANCE_ONLY_NPCS: ReadonlySet<number> = new Set([
-  7744, // Innkeeper Thulfram (Aerie Peak, The Hinterlands - Rhapsody Malt)
-  2381, // Micha Yance (Southshore, Hillsbrad Foothills)
-  2380, // Nandar Branson (Southshore, Hillsbrad Foothills)
-  3178, // Stuart Fleming (Wetlands)
-  1465  // Drac Roughcut (Loch Modan)
+  7744,  // Innkeeper Thulfram (Aerie Peak, The Hinterlands - Rhapsody Malt)
+  2381,  // Micha Yance (Southshore, Hillsbrad Foothills)
+  2380,  // Nandar Branson (Southshore, Hillsbrad Foothills)
+  3178,  // Stuart Fleming (Wetlands)
+  1465,  // Drac Roughcut (Loch Modan)
+  29491  // Karandonna (Stylish Black Shirt — Lisbeth Schneider in Stormwind only on Classic/Forever)
 ]);
+
+// Limited-supply / respawn-timer vendor recipes (NOT always in stock when you visit the vendor).
+export const LIMITED_STOCK_VENDOR_ITEMS: ReadonlySet<number> = new Set([
+  215369, // Pattern: Invoker's Cord (Borya · Orgrimmar — limited stock / respawn timer in Forever)
+  215370, // Pattern: Invoker's Mantle (limited stock / respawn timer in Forever)
+  5643,   // Recipe: Great Rage Potion (limited stock 1-2)
+  6377,   // Formula: Enchant Boots - Minor Agility (limited stock 1)
+  6342    // Formula: Enchant Chest - Minor Intellect (limited stock 1)
+]);
+
+export function isLimitedStockVendorItem(itemId: number | null | undefined): boolean {
+  return Boolean(itemId && LIMITED_STOCK_VENDOR_ITEMS.has(Number(itemId)));
+}
 
 export function isLikelyAllianceOnlyVendor(
   npcId: number | null | undefined,

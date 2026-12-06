@@ -245,11 +245,12 @@ export function buildGoldCampaign(
   let filteredBySkillCount = 0;
   const unlockCandidates: SkillUnlockHint[] = [];
 
-  // 1. Horde Vendor Flips (fast, realistic cap <= 3/day, zone-level aware)
+  // 1. Horde Vendor Flips (fast/steady, always-in-stock only, realistic cap <= 3/day, zone-level aware)
   for (const item of sources.opportunities) {
     if (ignored?.has(item.id)) continue;
     if (hideSpikes && item.anomaly.level === "spike") continue;
     if (hideAlliance && item.allianceOnlyVendor) continue;
+    if (item.limitedStock) continue;
     if (
       item.profit === null ||
       item.profit < 500 ||
