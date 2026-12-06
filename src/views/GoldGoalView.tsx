@@ -1,8 +1,12 @@
 import { useDeferredValue, useMemo, useState } from "react";
-import { Check, ExternalLink, EyeOff, Plus, RotateCcw, Sparkles } from "lucide-react";
+import { Check, Compass, ExternalLink, EyeOff, Plus, RotateCcw, Sparkles, TrendingUp, User, X } from "lucide-react";
 import { buildAuctionatorSearchList } from "../domain/csv.ts";
 import { CRAFTING_PROFESSIONS } from "../domain/crafting.ts";
-import { buildGoldCampaign, type CampaignStrategy } from "../domain/goldCampaign.ts";
+import {
+  buildGoldCampaign,
+  maxProfessionSkillForLevel,
+  type CampaignStrategy
+} from "../domain/goldCampaign.ts";
 import type {
   CraftingDeal,
   CraftingProfession,
@@ -31,6 +35,8 @@ interface GoldGoalViewProps {
   onToggleIgnored: (id: number) => void;
   goalState: GoldGoalState;
   onUpdateGoal: (patch: Partial<GoldGoalState>) => void;
+  myProfessions: Partial<Record<CraftingProfession, number>>;
+  onSetProfessionSkill: (prof: CraftingProfession, skill: number | null) => void;
   goalCheckedSet: ReadonlySet<string>;
   onToggleGoalChecked: (key: string) => void;
   onClearGoalChecked: () => void;
@@ -105,6 +111,8 @@ export function GoldGoalView({
   onToggleIgnored,
   goalState,
   onUpdateGoal,
+  myProfessions,
+  onSetProfessionSkill,
   goalCheckedSet,
   onToggleGoalChecked,
   onClearGoalChecked
@@ -114,6 +122,13 @@ export function GoldGoalView({
   const deferredTarget = useDeferredValue(goalState.targetGold);
   const deferredCurrent = useDeferredValue(goalState.currentGold);
   const deferredCapital = useDeferredValue(goalState.workingCapitalGold);
+  const deferredLevel = useDeferredValue(goalState.characterLevel);
+
+  const activeProfEntries = useMemo(
+    () =>
+      PROF_LIST.filter(p => (myProfessions[p] ?? 0) > 0).map(p => [p, myProfessions[p]!] as const),
+    [myProfessions]
+  );
 
   const plan = useMemo(
     () =>
@@ -129,8 +144,11 @@ export function GoldGoalView({
           targetGold: deferredTarget,
           currentGold: deferredCurrent,
           workingCapitalGold: deferredCapital,
+          characterLevel: deferredLevel,
+          fitToCurrentGold: goalState.fitToCurrentGold,
           strategies: goalState.strategies,
           professions: goalState.professions,
+          professionSkills: myProfessions,
           maxPlays: 14,
           hideSpikes,
           hideAllianceVendors,
@@ -146,8 +164,11 @@ export function GoldGoalView({
       deferredTarget,
       deferredCurrent,
       deferredCapital,
+      deferredLevel,
+      goalState.fitToCurrentGold,
       goalState.strategies,
       goalState.professions,
+      myProfessions,
       hideSpikes,
       hideAllianceVendors,
       ignoredSet
@@ -188,13 +209,26 @@ export function GoldGoalView({
     });
   };
 
-  const toggleProfession = (prof: CraftingProfession) => {
-    const exists = goalState.professions.includes(prof);
-    onUpdateGoal({
-      professions: exists
-        ? goalState.professions.filter(p => p !== prof)
-        : [...goalState.professions, prof]
-    });
+  const toggleCharacterProfession = (prof: CraftingProfession) => {
+    const current = myProfessions[prof] ?? 0;
+    if (current > 0) {
+      onSetProfessionSkill(prof, null);
+    } else {
+      const charLvl = Math.min(60, Math.max(1, Number(goalState.characterLevel) || 60));
+      onSetProfessionSkill(prof, maxProfessionSkillForLevel(charLvl));
+      if (!goalState.strategies.crafting) {
+        onUpdateGoal({ strategies: { ...goalState.strategies, crafting: true } });
+      }
+    }
+  };
+
+  const clearAllCharacterProfessions = () => {
+    for (const [prof] of activeProfEntries) {
+      onSetProfessionSkill(prof, null);
+    }
+    if (goalState.professions.length > 0) {
+      onUpdateGoal({ professions: [] });
+    }
   };
 
   const goalReached = plan.targetCopper > 0 && plan.remainingCopper === 0;
@@ -408,7 +442,248 @@ export function GoldGoalView({
         </div>
       </section>
 
-      {/* Strategy Mix Cards + Profession Selector */}
+      {/* Tailored Character Profile & Highest-Speed Route Advisor */}
+      <section
+        className="fv-panel p-4 sm:p-5 space-y-4"
+        style={{
+          backgroundImage:
+            "radial-gradient(460px 180px at 96% 0%, rgba(127,214,147,0.09), transparent 72%)"
+        }}
+      >
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div>
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#c9a36b]">
+                <User className="w-3.5 h-3.5" />
+                CHARACTER-TAILORED ROUTE ADVISOR
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#1a222f] text-[#ffdf8e] border border-[rgba(243,201,95,0.28)]">
+                Lv {plan.routeBrief.characterLevel} · max skill {plan.routeBrief.maxSkillCap}
+              </span>
+              <span className="px-2 py-0.5 rounded-full text-[10.5px] font-semibold bg-[#569bf0]/12 text-[#8cc0fb] border border-[#569bf0]/30">
+                {plan.routeBrief.bankrollLabel}
+              </span>
+            </div>
+            <h2 className="font-display text-[17px] sm:text-[18.5px] font-bold text-[#f3f1eb] mt-1">
+              Set your level &amp; professions to unlock your fastest path
+            </h2>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => onUpdateGoal({ fitToCurrentGold: !goalState.fitToCurrentGold })}
+              className={`h-[32px] px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
+                goalState.fitToCurrentGold
+                  ? "bg-[#7fd693]/14 text-[#9ee0ad] border-[#7fd693]/40"
+                  : "fv-pill text-[#c5cbd6]"
+              }`}
+              title="Caps today's playbook spend to the gold you currently have on hand."
+            >
+              <Check className={`w-3.5 h-3.5 ${goalState.fitToCurrentGold ? "opacity-100" : "opacity-30"}`} />
+              Fit spend to my current gold
+            </button>
+            {activeProfEntries.length > 0 && (
+              <button
+                type="button"
+                onClick={clearAllCharacterProfessions}
+                className="fv-btn-ghost h-[32px] px-2.5 rounded-[8px] text-xs font-semibold cursor-pointer"
+              >
+                Use all professions
+              </button>
+            )}
+          </div>
+        </div>
+
+        {/* Character Level + Quick Level Presets */}
+        <div className="flex flex-wrap items-center gap-2.5 text-xs">
+          <label className="inline-flex items-center gap-2">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#909aa8]">
+              Character Level
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={60}
+              value={goalState.characterLevel}
+              onChange={e => onUpdateGoal({ characterLevel: e.target.value })}
+              className="fv-inset w-16 h-8 px-2.5 rounded-[7px] text-sm font-bold text-[#ffdf8e] tabular text-center focus:outline-none"
+            />
+          </label>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {[20, 35, 40, 50, 60].map(lvl => (
+              <button
+                key={lvl}
+                type="button"
+                onClick={() => onUpdateGoal({ characterLevel: String(lvl) })}
+                className={`h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+                  plan.routeBrief.characterLevel === lvl ? "fv-pill-active" : "fv-pill"
+                }`}
+              >
+                Lv {lvl}
+              </button>
+            ))}
+          </div>
+          {plan.routeBrief.filteredByZoneCount > 0 && (
+            <span className="text-[11px] text-[#909aa8] ml-auto">
+              {plan.routeBrief.filteredByZoneCount} high-level vendor {plan.routeBrief.filteredByZoneCount === 1 ? "zone" : "zones"} safely skipped for Lv {plan.routeBrief.characterLevel}
+            </span>
+          )}
+        </div>
+
+        {/* Profession Picker */}
+        <div className="space-y-2.5 pt-2 border-t border-[rgba(168,186,206,0.1)]">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-[#909aa8] mr-1">
+              Your professions:
+            </span>
+            {PROF_LIST.map(prof => {
+              const skill = myProfessions[prof] ?? 0;
+              const active = skill > 0;
+              return (
+                <button
+                  key={prof}
+                  type="button"
+                  onClick={() => toggleCharacterProfession(prof)}
+                  className={`h-[32px] pl-1.5 pr-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
+                    active ? "fv-pill-active" : "fv-pill"
+                  }`}
+                >
+                  <WowIcon icon={PROFESSION_ICONS[prof]} size={17} ring={active ? "gold" : "bronze"} />
+                  <span>{CRAFTING_PROFESSIONS[prof]}</span>
+                  {active && (
+                    <span className="px-1 py-0.5 rounded bg-black/30 text-[10px] font-mono-num text-[#ffdf8e] leading-none">
+                      {skill}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Active Profession Skill Editors (1-300) */}
+          {activeProfEntries.length > 0 && (
+            <div className="flex flex-wrap items-center gap-2 pt-1">
+              {activeProfEntries.map(([prof, skill]) => (
+                <div
+                  key={prof}
+                  className="inline-flex items-center gap-2 px-2.5 py-1.5 rounded-[8px] bg-[#0c0f14] border border-[rgba(243,201,95,0.28)] text-xs"
+                >
+                  <WowIcon icon={PROFESSION_ICONS[prof]} size={18} ring="gold" />
+                  <span className="font-semibold text-[#f1efe9]">{CRAFTING_PROFESSIONS[prof]}</span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={300}
+                    value={skill}
+                    onChange={e => onSetProfessionSkill(prof, Number(e.target.value) || 1)}
+                    aria-label={`${CRAFTING_PROFESSIONS[prof]} skill level`}
+                    className="fv-inset w-14 h-7 px-1.5 rounded-[5px] text-xs font-bold text-[#ffdf8e] text-center tabular focus:outline-none"
+                  />
+                  <div className="hidden sm:inline-flex items-center gap-1">
+                    {[75, 150, 225, 300]
+                      .filter(tier => tier <= plan.routeBrief.maxSkillCap || tier === skill)
+                      .map(tier => (
+                        <button
+                          key={tier}
+                          type="button"
+                          onClick={() => onSetProfessionSkill(prof, tier)}
+                          className={`px-1.5 py-0.5 rounded text-[10px] font-semibold cursor-pointer ${
+                            skill === tier
+                              ? "bg-[#f3c95f]/20 text-[#ffdf8e]"
+                              : "text-[#667080] hover:text-[#c5cbd6]"
+                          }`}
+                        >
+                          {tier}
+                        </button>
+                      ))}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => onSetProfessionSkill(prof, null)}
+                    aria-label={`Remove ${CRAFTING_PROFESSIONS[prof]}`}
+                    className="p-0.5 text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              ))}
+              {plan.routeBrief.filteredBySkillCount > 0 && (
+                <span className="text-[11px] text-[#909aa8]">
+                  {plan.routeBrief.filteredBySkillCount} recipes above your skill hidden
+                </span>
+              )}
+            </div>
+          )}
+        </div>
+
+        {/* Live Tailored Highest-Speed Route Brief */}
+        <div className="p-3.5 sm:p-4 rounded-[10px] bg-[#0c0f14] border border-[rgba(168,186,206,0.16)] space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2 min-w-0">
+              <Compass className="w-4 h-4 text-[#f3c95f] shrink-0" />
+              <span className="text-xs sm:text-[13px] font-bold text-[#f3f1eb] truncate">
+                {plan.routeBrief.headline}
+              </span>
+            </div>
+            {plan.routeBrief.exceedsCurrentGold && !goalState.fitToCurrentGold && (
+              <button
+                type="button"
+                onClick={() => onUpdateGoal({ fitToCurrentGold: true })}
+                className="px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[#f3c95f]/15 text-[#ffdf8e] border border-[#f3c95f]/35 hover:bg-[#f3c95f]/25 cursor-pointer"
+              >
+                Today's capital exceeds {goalState.currentGold}g — Fit to my gold
+              </button>
+            )}
+          </div>
+
+          {plan.routeBrief.steps.length > 0 && (
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+              {plan.routeBrief.steps.map(step => (
+                <div
+                  key={step.badge}
+                  className="p-3 rounded-[8px] bg-[#12161d] border border-[rgba(168,186,206,0.12)] space-y-1"
+                >
+                  <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#c9a36b]">
+                    {step.badge}
+                  </div>
+                  <div className="text-[12.5px] font-semibold text-[#f1efe9] leading-snug">
+                    {step.title}
+                  </div>
+                  <div className="text-[11px] text-[#909aa8] leading-relaxed">
+                    {step.detail}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {plan.routeBrief.nextUnlocks.length > 0 && (
+            <div className="pt-2.5 border-t border-[rgba(168,186,206,0.1)] flex flex-wrap items-center gap-2 text-[11px]">
+              <span className="inline-flex items-center gap-1 font-semibold text-[#8fd494]">
+                <TrendingUp className="w-3.5 h-3.5" />
+                Biggest skill unlocks ahead:
+              </span>
+              {plan.routeBrief.nextUnlocks.map(u => (
+                <span
+                  key={`${u.profession}-${u.itemId}`}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#171c24] border border-[rgba(143,212,148,0.22)] text-[#c5cbd6]"
+                >
+                  <span className="font-semibold text-[#ffdf8e]">
+                    {CRAFTING_PROFESSIONS[u.profession]} {u.requiredSkill}
+                  </span>
+                  <span className="text-[#667080]">(+{u.skillGap})</span>
+                  <span>→ {u.name}</span>
+                  <Money value={u.dailyProfit} sign="+" tone="positive" size="sm" />
+                  <span className="text-[#667080]">/d</span>
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+      </section>
+
+      {/* Strategy Mix Cards */}
       <section className="fv-panel p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span className="fv-diamond-head font-ui text-[14px] font-semibold text-[#ffdf8e]">
@@ -476,38 +751,6 @@ export function GoldGoalView({
                 </span>
               ))}
             </div>
-          </div>
-        )}
-
-        {/* Profession filter when Crafting is active */}
-        {goalState.strategies.crafting && (
-          <div className="pt-3 border-t border-[rgba(168,186,206,0.1)] flex flex-wrap items-center gap-1.5">
-            <span className="text-[11px] font-semibold text-[#909aa8] mr-1">Your professions:</span>
-            <button
-              type="button"
-              onClick={() => onUpdateGoal({ professions: [] })}
-              className={`h-[30px] px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
-                goalState.professions.length === 0 ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              All
-            </button>
-            {PROF_LIST.map(prof => {
-              const active = goalState.professions.includes(prof);
-              return (
-                <button
-                  key={prof}
-                  type="button"
-                  onClick={() => toggleProfession(prof)}
-                  className={`h-[30px] pl-1.5 pr-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-xs font-semibold cursor-pointer ${
-                    active ? "fv-pill-active" : "fv-pill"
-                  }`}
-                >
-                  <WowIcon icon={PROFESSION_ICONS[prof]} size={16} ring={active ? "gold" : "bronze"} />
-                  <span>{CRAFTING_PROFESSIONS[prof]}</span>
-                </button>
-              );
-            })}
           </div>
         )}
       </section>

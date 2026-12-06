@@ -9,6 +9,8 @@ export interface GoldGoalState {
   targetGold: string;
   currentGold: string;
   workingCapitalGold: string;
+  characterLevel: string;
+  fitToCurrentGold: boolean;
   strategies: Record<CampaignStrategy, boolean>;
   professions: CraftingProfession[];
 }
@@ -30,6 +32,8 @@ const DEFAULT_GOLD_GOAL: GoldGoalState = {
   targetGold: "1000",
   currentGold: "0",
   workingCapitalGold: "",
+  characterLevel: "60",
+  fitToCurrentGold: false,
   strategies: {
     crafting: true,
     crossHouse: true,
@@ -73,6 +77,11 @@ function loadPrefs(): TraderPrefs {
             currentGold: typeof gg.currentGold === "string" ? gg.currentGold : DEFAULT_GOLD_GOAL.currentGold,
             workingCapitalGold:
               typeof gg.workingCapitalGold === "string" ? gg.workingCapitalGold : "",
+            characterLevel:
+              typeof gg.characterLevel === "string" && gg.characterLevel !== ""
+                ? gg.characterLevel
+                : DEFAULT_GOLD_GOAL.characterLevel,
+            fitToCurrentGold: Boolean(gg.fitToCurrentGold),
             strategies: {
               crafting: gg.strategies?.crafting ?? true,
               crossHouse: gg.strategies?.crossHouse ?? true,

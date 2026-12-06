@@ -684,6 +684,8 @@ export function App() {
               onToggleIgnored={toggleIgnored}
               goalState={prefs.goldGoal}
               onUpdateGoal={updateGoldGoal}
+              myProfessions={prefs.myProfessions}
+              onSetProfessionSkill={setProfessionSkill}
               goalCheckedSet={goalCheckedSet}
               onToggleGoalChecked={toggleGoalChecked}
               onClearGoalChecked={clearGoalChecked}

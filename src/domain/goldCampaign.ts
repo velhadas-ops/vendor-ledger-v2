@@ -6,11 +6,45 @@ import type {
   ReverseOpportunityItem,
   VendorCatalog
 } from "./types.ts";
+import { copper } from "./money.ts";
 import { vendorWaypoint } from "./vendorWaypoints.ts";
 import { CROSS_HOUSES } from "./crossHouse.ts";
 import { CRAFTING_PROFESSIONS } from "./crafting.ts";
 
 export type CampaignStrategy = "vendor" | "crafting" | "crossHouse" | "reverse";
+
+export type BankrollTier = "starter" | "growth" | "accelerator";
+
+export interface SkillUnlockHint {
+  profession: CraftingProfession;
+  requiredSkill: number;
+  currentSkill: number;
+  skillGap: number;
+  name: string;
+  itemId: number;
+  dailyProfit: number;
+  unitProfit: number;
+  cooldownHours: number | null;
+}
+
+export interface TailoredRouteStep {
+  title: string;
+  detail: string;
+  badge: string;
+}
+
+export interface TailoredRouteBrief {
+  characterLevel: number;
+  maxSkillCap: number;
+  bankrollTier: BankrollTier;
+  bankrollLabel: string;
+  headline: string;
+  steps: TailoredRouteStep[];
+  nextUnlocks: SkillUnlockHint[];
+  exceedsCurrentGold: boolean;
+  filteredByZoneCount: number;
+  filteredBySkillCount: number;
+}
 
 export interface CampaignPlay {
   key: string;
@@ -41,8 +75,11 @@ export interface CampaignConfig {
   targetGold: number | string;
   currentGold: number | string;
   workingCapitalGold: number | string;
+  characterLevel?: number | string;
+  fitToCurrentGold?: boolean;
   strategies: Record<CampaignStrategy, boolean>;
-  professions: CraftingProfession[]; // Empty = all professions
+  professions: CraftingProfession[]; // Empty = all professions (unless professionSkills is set)
+  professionSkills?: Partial<Record<CraftingProfession, number>>;
   maxPlays?: number;
   hideSpikes?: boolean;
   hideAllianceVendors?: boolean;
@@ -69,6 +106,7 @@ export interface GoldCampaignPlan {
   estimatedDays: number | null;
   breakdown: StrategyBreakdown[];
   poolCounts: Record<CampaignStrategy, number>;
+  routeBrief: TailoredRouteBrief;
 }
 
 export interface BuildCampaignSources {
@@ -77,6 +115,61 @@ export interface BuildCampaignSources {
   crossHouseDeals: CrossHouseDeal[];
   reverseOpportunities: ReverseOpportunityItem[];
   vendors: VendorCatalog | null;
+}
+
+const ZONE_MIN_LEVEL: Readonly<Record<string, number>> = Object.freeze({
+  orgrimmar: 1,
+  undercity: 1,
+  "thunder bluff": 1,
+  durotar: 1,
+  mulgore: 1,
+  "tirisfal glades": 1,
+  "the barrens": 10,
+  "silverpine forest": 10,
+  "stonetalon mountains": 18,
+  "hillsbrad foothills": 20,
+  ashenvale: 20,
+  "thousand needles": 25,
+  "alterac mountains": 30,
+  "arathi highlands": 30,
+  desolace: 30,
+  "stranglethorn vale": 30,
+  "dustwallow marsh": 35,
+  "swamp of sorrows": 35,
+  badlands: 36,
+  feralas: 40,
+  tanaris: 40,
+  "the hinterlands": 40,
+  "searing gorge": 43,
+  azshara: 45,
+  "blasted lands": 45,
+  felwood: 48,
+  "un'goro crater": 48,
+  "burning steppes": 50,
+  "western plaguelands": 50,
+  "eastern plaguelands": 53,
+  winterspring: 53,
+  silithus: 55,
+  moonglade: 45
+});
+
+export function maxProfessionSkillForLevel(level: number): number {
+  if (level >= 35) return 300;
+  if (level >= 20) return 225;
+  if (level >= 10) return 150;
+  return 75;
+}
+
+export function zoneMinLevel(zone: string | null | undefined): number {
+  if (!zone) return 1;
+  const normalized = zone.trim().toLowerCase();
+  return ZONE_MIN_LEVEL[normalized] ?? 1;
+}
+
+function parseCharacterLevel(level: number | string | undefined): number {
+  const num = Number(level);
+  if (!Number.isFinite(num) || num <= 0) return 60;
+  return Math.min(60, Math.max(1, Math.round(num)));
 }
 
 function toCopper(gold: number | string): number {
@@ -93,16 +186,33 @@ export function buildGoldCampaign(
   const remainingCopper = Math.max(0, targetCopper - currentCopper);
   const progressPct =
     targetCopper > 0 ? Math.min(100, (currentCopper / targetCopper) * 100) : 0;
-  const capitalBudgetCopper =
+  const rawBudgetCopper =
     config.workingCapitalGold === "" || config.workingCapitalGold == null
       ? Infinity
       : toCopper(config.workingCapitalGold);
+  const capitalBudgetCopper =
+    config.fitToCurrentGold && currentCopper > 0
+      ? Math.min(rawBudgetCopper, currentCopper)
+      : rawBudgetCopper;
 
+  const characterLevel = parseCharacterLevel(config.characterLevel);
+  const maxSkillCap = maxProfessionSkillForLevel(characterLevel);
   const maxPlays = Math.max(4, Math.min(20, config.maxPlays ?? 12));
   const ignored = config.ignoredIds;
   const hideSpikes = config.hideSpikes ?? true;
   const hideAlliance = config.hideAllianceVendors ?? true;
-  const profFilter = new Set(config.professions || []);
+
+  // Resolve active character professions + skills:
+  // If professionSkills has entries, those exact professions + skill levels govern crafting!
+  // Otherwise fall back to legacy config.professions list (at maxSkillCap for their character level).
+  const skillEntries = Object.entries(config.professionSkills || {}).filter(
+    ([, skill]) => typeof skill === "number" && skill > 0
+  ) as [CraftingProfession, number][];
+  const hasExplicitSkills = skillEntries.length > 0;
+  const activeSkills = new Map<CraftingProfession, number>(skillEntries);
+  const profFilter = hasExplicitSkills
+    ? new Set<CraftingProfession>(activeSkills.keys())
+    : new Set<CraftingProfession>(config.professions || []);
 
   const pools: Record<CampaignStrategy, CampaignPlay[]> = {
     vendor: [],
@@ -111,7 +221,11 @@ export function buildGoldCampaign(
     reverse: []
   };
 
-  // 1. Horde Vendor Flips (fast, realistic cap <= 3/day)
+  let filteredByZoneCount = 0;
+  let filteredBySkillCount = 0;
+  const unlockCandidates: SkillUnlockHint[] = [];
+
+  // 1. Horde Vendor Flips (fast, realistic cap <= 3/day, zone-level aware)
   for (const item of sources.opportunities) {
     if (ignored?.has(item.id)) continue;
     if (hideSpikes && item.anomaly.level === "spike") continue;
@@ -126,8 +240,13 @@ export function buildGoldCampaign(
     ) {
       continue;
     }
-    const unitsPerDay = Math.min(3, Math.max(1, Math.floor(item.demand / 5)));
     const wp = vendorWaypoint(item, sources.vendors);
+    const reqZoneLevel = zoneMinLevel(wp?.zone);
+    if (reqZoneLevel > characterLevel + 5) {
+      filteredByZoneCount++;
+      continue;
+    }
+    const unitsPerDay = Math.min(3, Math.max(1, Math.floor(item.demand / 5)));
     pools.vendor.push({
       key: `vendor-${item.id}`,
       strategy: "vendor",
@@ -154,7 +273,7 @@ export function buildGoldCampaign(
     });
   }
 
-  // 2. Crafting & Cooldowns (fast AH crafts + cooldowns + instant vendor shuffles)
+  // 2. Crafting & Cooldowns (skill-level gated + unlock hints)
   for (const deal of sources.craftingDeals) {
     if (ignored?.has(deal.id)) continue;
     if (profFilter.size > 0 && !profFilter.has(deal.profession)) continue;
@@ -181,6 +300,25 @@ export function buildGoldCampaign(
     const dailyProfit = Math.floor(deal.profit * unitsPerDay);
     const dailySpend = Math.ceil(deal.cost * (deal.cooldownDays ? 1 : unitsPerDay));
     if (dailyProfit <= 0) continue;
+
+    const charProfSkill = hasExplicitSkills ? activeSkills.get(deal.profession) ?? 0 : maxSkillCap;
+    if (deal.skill !== null && deal.skill > charProfSkill) {
+      filteredBySkillCount++;
+      if (hasExplicitSkills && deal.skill <= maxSkillCap) {
+        unlockCandidates.push({
+          profession: deal.profession,
+          requiredSkill: deal.skill,
+          currentSkill: charProfSkill,
+          skillGap: deal.skill - charProfSkill,
+          name: deal.name,
+          itemId: deal.id,
+          dailyProfit,
+          unitProfit: deal.profit,
+          cooldownHours: deal.cooldownHours
+        });
+      }
+      continue;
+    }
 
     pools.crafting.push({
       key: `craft-${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`,
@@ -387,6 +525,124 @@ export function buildGoldCampaign(
     })
     .filter(b => b.count > 0);
 
+  // Deduplicate and rank next skill unlocks right above the character's current profession skill
+  const seenUnlocks = new Set<string>();
+  const nextUnlocks = unlockCandidates
+    .sort((a, b) => b.dailyProfit - a.dailyProfit || a.skillGap - b.skillGap)
+    .filter(u => {
+      const k = `${u.profession}-${u.itemId}`;
+      if (seenUnlocks.has(k)) return false;
+      seenUnlocks.add(k);
+      return true;
+    })
+    .slice(0, 3);
+
+  const bankrollTier: BankrollTier =
+    currentCopper < 250_000
+      ? "starter"
+      : currentCopper < 1_500_000
+        ? "growth"
+        : "accelerator";
+  const bankrollLabel =
+    bankrollTier === "starter"
+      ? "Starter Bankroll (<25g)"
+      : bankrollTier === "growth"
+        ? "Growth Bankroll (25–150g)"
+        : "Accelerator Bankroll (150g+)";
+
+  const profSummary = hasExplicitSkills
+    ? skillEntries
+        .map(([p, s]) => `${CRAFTING_PROFESSIONS[p]} ${s}`)
+        .join(" + ")
+    : profFilter.size > 0
+      ? [...profFilter].map(p => CRAFTING_PROFESSIONS[p]).join(" + ")
+      : "No crafting filter";
+
+  const targetText = targetCopper > 0 ? copper(targetCopper) : "your goal";
+  const etaText =
+    remainingCopper === 0
+      ? "Goal reached!"
+      : estimatedDays !== null
+        ? `~${estimatedDays} ${estimatedDays === 1 ? "day" : "days"} at +${copper(totalDailyProfit)}/day`
+        : "adjust strategies or bankroll cap";
+
+  const headline = `Lv ${characterLevel} · ${profSummary} → ${targetText} (${etaText})`;
+
+  const topCraft = selected.find(p => p.strategy === "crafting");
+  const topCross = selected.find(p => p.strategy === "crossHouse");
+  const topVendor = selected.find(p => p.strategy === "vendor");
+  const topReverse = selected.find(p => p.strategy === "reverse");
+  const topUnlock = nextUnlocks[0];
+
+  const steps: TailoredRouteStep[] = [];
+
+  if (topCraft) {
+    steps.push({
+      badge: "Step 1 · Highest Margin",
+      title: `Run your ${CRAFTING_PROFESSIONS[topCraft.category as CraftingProfession] || "Crafting"} anchor (${topCraft.name})`,
+      detail: `${topCraft.actionLabel} for +${copper(topCraft.dailyProfit)}/day (${Math.round(topCraft.roi * 100)}% ROI). Always keep cooldown crafts rolling on timer.`
+    });
+  } else if (topVendor) {
+    steps.push({
+      badge: "Step 1 · Low-Capital Engine",
+      title: `Sweep safe Lv ${characterLevel} Horde vendor flips (${topVendor.name})`,
+      detail: `${topVendor.actionLabel} from ${topVendor.subLabel} for +${copper(topVendor.dailyProfit)}/day with minimal upfront gold.`
+    });
+  }
+
+  if (topCross) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Verified Arbitrage`,
+      title: `Flip verified Blackwater ↔ Horde spreads (${topCross.name})`,
+      detail: `${topCross.actionLabel} for +${copper(topCross.dailyProfit)}/day.${characterLevel < 30 ? " Take the safe neutral boat from Ratchet → Booty Bay." : ""}`
+    });
+  } else if (topVendor && steps.length < 2) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Fast Turnover`,
+      title: `Stack Horde vendor flips (${topVendor.name})`,
+      detail: `${topVendor.actionLabel} from ${topVendor.subLabel} for +${copper(topVendor.dailyProfit)}/day.`
+    });
+  }
+
+  if (topUnlock) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Next Skill Spike`,
+      title: `Level ${CRAFTING_PROFESSIONS[topUnlock.profession]} ${topUnlock.currentSkill} → ${topUnlock.requiredSkill} (+${topUnlock.skillGap})`,
+      detail: `Unlocks ${topUnlock.name} (+${copper(topUnlock.unitProfit)}/craft${topUnlock.cooldownHours ? `, ${topUnlock.cooldownHours % 24 === 0 ? `${topUnlock.cooldownHours / 24}d CD` : `${topUnlock.cooldownHours}h CD`}` : ""}) to accelerate your target.`
+    });
+  } else if (topReverse) {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Zero-Risk Cash`,
+      title: `Snipe instant AH → Vendor flips (${topReverse.name})`,
+      detail: `Guaranteed +${copper(topReverse.unitProfit)} instant profit (0% AH cut) whenever underpriced items hit Horde AH.`
+    });
+  } else if (bankrollTier === "starter") {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Compound Bankroll`,
+      title: "Reinvest every sale until you hit 50g+ working capital",
+      detail: "Once above 50g, enable high-ticket Blackwater ↔ Horde transmutes (Mooncloth, Refined Deeprock Salt, Essence of Water) for faster daily compounding."
+    });
+  } else {
+    steps.push({
+      badge: `Step ${steps.length + 1} · Watch Live Transmutes`,
+      title: "Check the main-page Transmute Radar every refresh",
+      detail: "Snipe fast-moving Mooncloth, Refined Deeprock Salt, and Essence spreads between Blackwater and Horde to shave days off your goal."
+    });
+  }
+
+  const routeBrief: TailoredRouteBrief = {
+    characterLevel,
+    maxSkillCap,
+    bankrollTier,
+    bankrollLabel,
+    headline,
+    steps,
+    nextUnlocks,
+    exceedsCurrentGold: currentCopper > 0 && totalDailySpend > currentCopper,
+    filteredByZoneCount,
+    filteredBySkillCount
+  };
+
   return {
     targetCopper,
     currentCopper,
@@ -398,6 +654,7 @@ export function buildGoldCampaign(
     totalDailyProfit,
     estimatedDays,
     breakdown,
-    poolCounts
+    poolCounts,
+    routeBrief
   };
 }

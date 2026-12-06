@@ -222,4 +222,53 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
     expect(plan.plays.some(p => p.itemId === 14342)).toBe(false);
     expect(plan.plays.map(p => p.strategy).sort()).toEqual(["reverse", "vendor"]);
   });
+
+  it("tailors plays by character level, profession skill caps, next skill unlocks, and current-gold fit", () => {
+    const winterspringOpp: OpportunityItem = {
+      ...opp,
+      id: 16221,
+      name: "Formula: Enchant Chest - Major Health",
+      vendorNpc: 11187 // Himmik in Winterspring (Lv 53+ zone)
+    };
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [opp, winterspringOpp],
+        craftingDeals: [craft], // Mooncloth requires Tailoring 250
+        crossHouseDeals: [cross],
+        reverseOpportunities: [rev],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 15, // Starter bankroll (<25g)
+        workingCapitalGold: "",
+        characterLevel: 35,
+        fitToCurrentGold: true,
+        strategies: { crafting: true, crossHouse: true, vendor: true, reverse: true },
+        professions: [],
+        professionSkills: { tailoring: 225 }
+      }
+    );
+
+    // Tailoring 225 cannot craft Mooncloth (250) yet, so it's hidden & surfaced as next skill unlock!
+    expect(plan.plays.some(p => p.itemId === craft.id)).toBe(false);
+    expect(plan.routeBrief.filteredBySkillCount).toBe(1);
+    expect(plan.routeBrief.nextUnlocks).toHaveLength(1);
+    expect(plan.routeBrief.nextUnlocks[0]).toMatchObject({
+      profession: "tailoring",
+      currentSkill: 225,
+      requiredSkill: 250,
+      skillGap: 25,
+      name: "Mooncloth"
+    });
+    // Lv 35 skips Winterspring vendor flip while keeping safe Horde vendor flip
+    expect(plan.plays.some(p => p.itemId === winterspringOpp.id)).toBe(false);
+    expect(plan.routeBrief.filteredByZoneCount).toBeGreaterThanOrEqual(1);
+    // fitToCurrentGold caps total daily spend <= 15g (150,000c)
+    expect(plan.totalDailySpend).toBeLessThanOrEqual(150_000);
+    expect(plan.routeBrief.bankrollTier).toBe("starter");
+    expect(plan.routeBrief.headline).toContain("Lv 35");
+    expect(plan.routeBrief.headline).toContain("Tailoring 225");
+    expect(plan.routeBrief.steps.length).toBeGreaterThanOrEqual(2);
+  });
 });
