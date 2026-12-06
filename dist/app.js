@@ -776,22 +776,16 @@ function selectView(view) {
   $("gold-goal").hidden = !goal;
   document.querySelector(".source-panel").hidden = cross;
   $("notice").hidden = cross;
-  $("view-opportunities").classList.toggle("active", !trade && !reverse && !cross && !goal);
-  $("view-trade").classList.toggle("active", trade);
-  $("view-reverse").classList.toggle("active", reverse);
-  $("view-cross").classList.toggle("active", cross);
-  $("view-goal").classList.toggle("active", goal);
-  $("view-opportunities").setAttribute("aria-selected", String(!trade && !reverse && !cross && !goal));
-  $("view-trade").setAttribute("aria-selected", String(trade));
-  $("view-reverse").setAttribute("aria-selected", String(reverse));
-  $("view-cross").setAttribute("aria-selected", String(cross));
-  $("view-goal").setAttribute("aria-selected", String(goal));
   $("view-eyebrow").textContent = cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
   $("view-title").textContent = cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
   $("view-description").textContent = cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
-  $("market-note").textContent = cross ? "Cross-house uses the online scans for all three houses. Profit is after the destination cut, before deposit and travel." : reverse ? "Reverse profits use vendor sellback minus AH buyout per unit. Check the full listing and stack before buying." : "Check stock and deposit in game before listing. Sales are a TSM regional average per auction house, not observed on this realm.";
   $("export").hidden = trade || reverse || cross || goal;
-  for (const link of document.querySelectorAll(".rail-link")) link.classList.toggle("active", link.getAttribute("href") === (cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities"));
+  for (const link of document.querySelectorAll(".rail-link")) {
+    const active = link.getAttribute("href") === (cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities");
+    link.classList.toggle("active", active);
+    if (active) link.setAttribute("aria-current", "page");
+    else link.removeAttribute("aria-current");
+  }
   if (cross) { renderCross(); loadCrossHouse(); }
   else if (wasCross) showSource();
   updateMetrics();
@@ -979,12 +973,8 @@ $("refresh").addEventListener("click", () => {
 $("source-api").addEventListener("click", () => { sourceChosen = true; source = "api"; showSource(); if (!onlineScan) loadMarket(); });
 $("source-local").addEventListener("click", () => { sourceChosen = true; source = "local"; showSource(); pollLocal(); });
 $("export").addEventListener("click", exportCSV);
-$("view-opportunities").addEventListener("click", () => { selectView("opportunities"); history.replaceState(null, "", "#opportunities"); });
-$("view-trade").addEventListener("click", () => { selectView("trade"); history.replaceState(null, "", "#trade-now"); });
-$("view-reverse").addEventListener("click", () => { selectView("reverse"); history.replaceState(null, "", "#reverse-flips"); });
-$("view-cross").addEventListener("click", () => { selectView("cross"); history.replaceState(null, "", "#cross-house"); });
-$("view-goal").addEventListener("click", () => { selectView("goal"); history.replaceState(null, "", "#gold-goal"); });
 document.querySelector('.rail-link[href="#opportunities"]').addEventListener("click", () => selectView("opportunities"));
+document.querySelector('.brand').addEventListener("click", () => selectView("opportunities"));
 document.querySelector('.rail-link[href="#trade-now"]').addEventListener("click", () => selectView("trade"));
 document.querySelector('.rail-link[href="#reverse-flips"]').addEventListener("click", () => selectView("reverse"));
 document.querySelector('.rail-link[href="#cross-house"]').addEventListener("click", () => selectView("cross"));
@@ -1128,23 +1118,6 @@ $("categories").addEventListener("click", event => {
   for (const tab of $("categories").querySelectorAll("button")) tab.classList.toggle("active", tab === button);
   displayLimit = 50;
   render();
-});
-document.querySelector(".market-sidebar").addEventListener("click", event => {
-  const category = event.target.closest("button[data-browse-category]");
-  if (category) {
-    selectView("opportunities");
-    history.replaceState(null, "", "#opportunities");
-    $("categories").querySelector(`button[data-category="${category.dataset.browseCategory}"]`).click();
-    document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
-    return;
-  }
-  const view = event.target.closest("button[data-side-view]");
-  if (view) {
-    const target = view.dataset.sideView;
-    selectView(target);
-    history.replaceState(null, "", target === "goal" ? "#gold-goal" : target === "reverse" ? "#reverse-flips" : target === "cross" ? "#cross-house" : "#trade-now");
-    document.querySelector(".market-content").scrollIntoView({ behavior: "smooth", block: "start" });
-  }
 });
 $("more").addEventListener("click", () => { displayLimit += 50; render(); });
 $("dialog-close").addEventListener("click", () => $("item-dialog").close());
