@@ -23,6 +23,7 @@ import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
+import { TransmuteTickerBar } from "./components/TransmuteTickerBar.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
@@ -528,6 +529,14 @@ export function App() {
           </div>
         </div>
       </div>
+
+      {/* Always-visible Global Transmute Ticker Bar (Horde vs Blackwater) */}
+      <TransmuteTickerBar
+        houseScans={market.houseScans}
+        loading={market.crossLoading}
+        onOpenLookup={handleGlobalSearch}
+        onOpenCrossHouse={() => selectView("cross")}
+      />
 
       {/* Main 2-Column Workspace */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
