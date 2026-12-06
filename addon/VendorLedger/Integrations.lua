@@ -497,6 +497,7 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
     craftSavings = 0,
     ahCount = 0,
     vendorCount = 0,
+    unpricedCount = 0,
     flipBonusCount = 0
   }
   if #routes == 0 then return detail end
@@ -692,10 +693,13 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
     end
   end
 
-  -- Recalculate AH/NPC counts after merging any crafted intermediates
-  detail.ahCount, detail.vendorCount = 0, 0
+  -- Recalculate AH/NPC/unpriced counts after merging any crafted intermediates
+  detail.ahCount, detail.vendorCount, detail.unpricedCount = 0, 0, 0
   for _, m in ipairs(detail.mats) do
     if m.buy > 0 then
+      if (m.unitCost or 0) <= 0 then
+        detail.unpricedCount = detail.unpricedCount + 1
+      end
       if m.useVendor then detail.vendorCount = detail.vendorCount + 1
       else detail.ahCount = detail.ahCount + 1 end
     end

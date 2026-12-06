@@ -1126,8 +1126,10 @@ function ns:RefreshProfTab()
           or ("|cfff3c95fNeed " .. ns:FormatMoney(detail.totalCost - curGold) .. " more|r"))
 
       local scopeWord = (ns.selectedProfScope == "step") and "Step Cost" or ("Full " .. rt.target .. " Cost")
+      local unpricedTxt = (detail.unpricedCount and detail.unpricedCount > 0)
+        and (" |cfff07a62(+" .. detail.unpricedCount .. " unpriced)|r") or ""
       p.budgetTxt:SetText(
-        scopeWord .. ": " .. ns:FormatMoney(detail.totalCost) ..
+        scopeWord .. ": " .. ns:FormatMoney(detail.totalCost) .. unpricedTxt ..
         "  ·  " .. coverTxt ..
         string.format("  ·  |cff7ec8e3%d AH|r / |cffc9a36b%d NPC|r", detail.ahCount, detail.vendorCount) ..
         (detail.craftSavings and detail.craftSavings > 0 and ("  ·  |cff7fd693Craft Saves " .. ns:FormatMoney(detail.craftSavings, true) .. "|r") or "") ..
@@ -1253,12 +1255,14 @@ function ns:RefreshProfTab()
         end
 
         if m.buy > 0 then
-          row.costTop:SetText(ns:FormatMoney(m.lineCost))
+          row.costTop:SetText((m.unitCost or 0) > 0 and ns:FormatMoney(m.lineCost) or "|cfff07a62No AH price|r")
         else
           row.costTop:SetText("|cff7fd6930c|r")
         end
 
-        if m.craftSavings and m.craftSavings > 0 then
+        if m.buy > 0 and (m.unitCost or 0) <= 0 then
+          row.costBot:SetText("|cfff07a62Not in AH scan yet|r")
+        elseif m.craftSavings and m.craftSavings > 0 then
           row.costBot:SetText("|cff7fd693Save " .. ns:FormatMoney(m.craftSavings) .. " vs buying finished!|r")
         elseif m.flipProfit then
           row.costBot:SetText("|cff7fd693Buy extra " .. ns:FormatMoney(m.flipProfit, true) .. " flip!|r")
