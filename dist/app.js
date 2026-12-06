@@ -1197,9 +1197,9 @@ function selectView(view) {
   $("notice").hidden = cross || lookup || crafting;
   $("view-eyebrow").textContent = crafting ? "THE CRAFTING DESK" : lookup ? "THE FULL MARKET" : cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
   $("view-title").textContent = crafting ? "Crafting profits" : lookup ? "Item lookup" : cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
-  $("view-description").textContent = crafting ? "Compare recipe material costs with the crafted item's net auction value." : lookup ? "Find any item in the game catalog, then compare its available EU PvP auction prices." : cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
+  $("view-description").textContent = crafting ? "Price every reagent against the selected auction house, then compare the crafted output after its selling cut. Fast-sale filters keep slow markets off your shortlist." : lookup ? "Find any item in the game catalog, then compare its available EU PvP auction prices." : cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
   $("export").hidden = trade || reverse || cross || goal || lookup || crafting;
-  for (const link of document.querySelectorAll(".rail-link")) {
+  for (const link of document.querySelectorAll(".rail-link, .sidebar-link")) {
     const active = link.getAttribute("href") === (crafting ? "#crafting" : lookup ? "#item-lookup" : cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities");
     link.classList.toggle("active", active);
     if (active) link.setAttribute("aria-current", "page");
