@@ -16,7 +16,7 @@ local _, ns = ...
 -- =========================================================================
 
 local C = C_Container
-local hookedBagBrother = false
+local hookedBagAddons = {}
 local overlayRegistry = setmetatable({}, { __mode = "k" })
 
 local function getOrCreateSlotOverlay(button)
@@ -180,21 +180,28 @@ local function updateBagBrotherButton(button)
   ns:ApplyBagSlotOverlay(button, itemId, count, bound, quality, hasNoValue)
 end
 
-local function hookBagBrother()
-  if hookedBagBrother then return end
-  local BB = rawget(_G, "BagBrother")
-  if type(BB) ~= "table" then return end
-  if not (BB.Item and type(BB.Item.Update) == "function") then return end
+local BAG_ADDON_NAMES = { "Bagnon", "Combuctor", "BagBrother" }
 
-  hookedBagBrother = true
-  hooksecurefunc(BB.Item, "Update", updateBagBrotherButton)
-  -- Clear cached Poncho/BagBrother bind lists so new buttons pick up the hooked Update
-  rawset(BB.Item, "__bindList", nil)
-  if BB.ContainerItem and type(BB.ContainerItem) == "table" then
-    if type(BB.ContainerItem.Update) == "function" then
-      hooksecurefunc(BB.ContainerItem, "Update", updateBagBrotherButton)
+local function hookBagBrother()
+  for _, addonName in ipairs(BAG_ADDON_NAMES) do
+    if not hookedBagAddons[addonName] then
+      local BB = rawget(_G, addonName)
+      if type(BB) == "table" and BB.Item and type(BB.Item.Update) == "function" then
+        hookedBagAddons[addonName] = true
+        hooksecurefunc(BB.Item, "Update", updateBagBrotherButton)
+        rawset(BB.Item, "__bindList", nil)
+        if type(BB.ContainerItem) == "table" then
+          if type(BB.ContainerItem.Update) == "function" then
+            hooksecurefunc(BB.ContainerItem, "Update", updateBagBrotherButton)
+          end
+          rawset(BB.ContainerItem, "__bindList", nil)
+        end
+        -- Also refresh any Bagnon buttons that were already constructed before our hook
+        if BB.Frames and type(BB.Frames.Update) == "function" then
+          pcall(BB.Frames.Update, BB.Frames)
+        end
+      end
     end
-    rawset(BB.ContainerItem, "__bindList", nil)
   end
 end
 
@@ -224,18 +231,26 @@ local function updateBlizzardContainerFrame(frame)
 end
 
 function ns:RefreshAllBagOverlays()
-  -- 1. Refresh Bagnon / BagBrother frames if loaded
+  -- 1. Refresh Bagnon / Combuctor / BagBrother frames if loaded
   hookBagBrother()
-  local BB = rawget(_G, "BagBrother")
-  if type(BB) == "table" and BB.Frames and type(BB.Frames.Update) == "function" then
-    pcall(BB.Frames.Update, BB.Frames)
-  end
-  -- Also refresh any already-seen buttons in our weak registry (handles toggle OFF immediately)
   if VendorLedgerDB and VendorLedgerDB.bagOverlays == false then
     for btn in pairs(overlayRegistry) do
       hideOverlay(btn)
     end
     return
+  end
+
+  for _, addonName in ipairs(BAG_ADDON_NAMES) do
+    local BB = rawget(_G, addonName)
+    if type(BB) == "table" and BB.Frames and type(BB.Frames.Update) == "function" then
+      pcall(BB.Frames.Update, BB.Frames)
+    end
+  end
+  -- Also re-evaluate every tracked Bagnon button directly in case Bagnon cached its bindList earlier
+  for btn in pairs(overlayRegistry) do
+    if btn.info then
+      updateBagBrotherButton(btn)
+    end
   end
 
   -- 2. Refresh Blizzard default bags
