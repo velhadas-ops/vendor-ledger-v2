@@ -96,10 +96,10 @@ export function CrossHouseView({
             <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
               EU PVP <span className="fv-sep" /> THREE AUCTION HOUSES
             </div>
-            <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
               Cross-house arbitrage
             </h1>
-            <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
               Compare aligned hourly snapshots across Horde, Blackwater, and Alliance on EU PvP. Applies 5% faction cut or 15% Blackwater cut.
             </p>
           </div>
@@ -122,30 +122,30 @@ export function CrossHouseView({
 
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">MATCHING ROUTES</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">MATCHING ROUTES</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#6e6354]">{deals.length.toLocaleString()} total profitable</div>
+            <div className="text-[11px] text-[#667080]">{deals.length.toLocaleString()} total profitable</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">BEST SPREAD</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SPREAD</div>
             <div className="mt-1">
-              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#6e6354]">—</span>}
+              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
             </div>
-            <div className="text-[11px] text-[#cdbfa7] truncate">{filtered[0]?.name || "Waiting for scans"}</div>
+            <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "Waiting for scans"}</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">SNAPSHOT ALIGNMENT</div>
-            <div className={`text-[17px] font-bold mt-1 ${error ? "text-[#f07a62]" : houseScans ? "text-[#8fd494]" : "text-[#978a73]"}`}>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">SNAPSHOT ALIGNMENT</div>
+            <div className={`text-[17px] font-bold mt-1 ${error ? "text-[#f07a62]" : houseScans ? "text-[#8fd494]" : "text-[#909aa8]"}`}>
               {error ? "Mismatch" : houseScans ? "Aligned" : loading ? "Loading…" : "Pending"}
             </div>
-            <div className="text-[11px] text-[#6e6354]">
+            <div className="text-[11px] text-[#667080]">
               {houseScans ? new Date(houseScans.horde.ts * 1000).toLocaleTimeString() : "Requires same hour"}
             </div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">HOUSE CUTS</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">HOUSE CUTS</div>
             <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">5% / 15%</div>
-            <div className="text-[11px] text-[#6e6354]">Faction / Blackwater</div>
+            <div className="text-[11px] text-[#667080]">Faction / Blackwater</div>
           </div>
         </div>
       </section>
@@ -163,7 +163,7 @@ export function CrossHouseView({
             key={key}
             type="button"
             onClick={() => setRoute(key)}
-            className={`h-[34px] px-3 rounded-[8px] font-ui text-[13px] font-bold cursor-pointer ${
+            className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold cursor-pointer ${
               route === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
@@ -179,15 +179,15 @@ export function CrossHouseView({
           </div>
         )}
 
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(214,177,120,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#978a73]">
+        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
           <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search cross-house items by name or ID…"
-              className="w-full bg-transparent text-[13px] text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -198,7 +198,7 @@ export function CrossHouseView({
               step="0.25"
               value={minProfit}
               onChange={e => setMinProfit(e.target.value)}
-              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -209,7 +209,7 @@ export function CrossHouseView({
               step="5"
               value={minRoi}
               onChange={e => setMinRoi(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -220,7 +220,7 @@ export function CrossHouseView({
               step="1"
               value={minDaily}
               onChange={e => setMinDaily(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -231,13 +231,13 @@ export function CrossHouseView({
               step="0.5"
               value={maxStockDays}
               onChange={e => setMaxStockDays(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 text-[#978a73] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
           >
             <RotateCcw className="w-3 h-3" />
             Reset
@@ -247,7 +247,7 @@ export function CrossHouseView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[820px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
@@ -288,13 +288,13 @@ export function CrossHouseView({
             <tbody>
               {loading && !deals.length ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
                     Loading Alliance, Horde, and Blackwater snapshots…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
                     No cross-house routes match these filters.
                   </td>
                 </tr>
@@ -312,10 +312,10 @@ export function CrossHouseView({
                           <div className="flex items-center gap-3 min-w-0">
                             <ItemIcon icon={deal.icon} quality={deal.quality} category={deal.category} />
                             <div className="min-w-0">
-                              <div className={`font-ui text-[15px] font-bold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
+                              <div className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
                                 {deal.name}
                               </div>
-                              <div className="text-[11px] text-[#6e6354]">#{deal.id}</div>
+                              <div className="text-[11px] text-[#667080]">#{deal.id}</div>
                             </div>
                           </div>
                         </td>
@@ -342,10 +342,10 @@ export function CrossHouseView({
                         <td className="py-2.5 px-3 align-middle">
                           <div className="inline-flex items-center gap-1.5 text-xs font-semibold">
                             <span className={HOUSE_COLORS[deal.buyHouse]}>{CROSS_HOUSES[deal.buyHouse]}</span>
-                            <ArrowRight className="w-3 h-3 text-[#6e6354]" />
+                            <ArrowRight className="w-3 h-3 text-[#667080]" />
                             <span className={HOUSE_COLORS[deal.sellHouse]}>{CROSS_HOUSES[deal.sellHouse]}</span>
                           </div>
-                          <div className="text-[10.5px] text-[#6e6354]">{deal.cutPercent}% dest. cut</div>
+                          <div className="text-[10.5px] text-[#667080]">{deal.cutPercent}% dest. cut</div>
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle">
@@ -361,7 +361,7 @@ export function CrossHouseView({
 
                         <td className="py-2.5 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#f3c95f]" : ""
                             }`}
                           />
@@ -373,13 +373,13 @@ export function CrossHouseView({
                             <div className="fv-det px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
                               <div className="flex flex-wrap items-center gap-6">
                                 <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
+                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
                                     Buy ({CROSS_HOUSES[deal.buyHouse]})
                                   </div>
                                   <div className="mt-1"><Money value={deal.buy} /></div>
                                 </div>
                                 <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
+                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
                                     Sell ({CROSS_HOUSES[deal.sellHouse]} after {deal.cutPercent}%)
                                   </div>
                                   <div className="mt-1"><Money value={deal.resaleAfterCut} /></div>
@@ -389,8 +389,8 @@ export function CrossHouseView({
                                   <div className="mt-1"><Money value={deal.profit} sign="+" tone="positive" /></div>
                                 </div>
                                 <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#978a73]">Dest. listed</div>
-                                  <div className="mt-1 font-semibold text-[#f3e9d7] tabular">
+                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Dest. listed</div>
+                                  <div className="mt-1 font-semibold text-[#f1efe9] tabular">
                                     {deal.stockQty.toLocaleString()} units
                                   </div>
                                 </div>
@@ -443,7 +443,7 @@ export function CrossHouseView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(214,177,120,0.12)] text-xs text-[#978a73]">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
           <span>
             Showing {visible.length} of {filtered.length} routes
           </span>

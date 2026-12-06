@@ -20,7 +20,7 @@ export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = fa
           ? "bg-[#e8a25a]"
           : band === "rare"
             ? "bg-[#f07a62]"
-            : "bg-[#6e6354]";
+            : "bg-[#667080]";
 
   const labelColor =
     band === "fast"
@@ -31,7 +31,7 @@ export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = fa
           ? "text-[#e8a25a]"
           : band === "rare"
             ? "text-[#f07a62]"
-            : "text-[#6e6354]";
+            : "text-[#667080]";
 
   const tooltip =
     stockDays !== null && demand
@@ -43,24 +43,24 @@ export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = fa
       <div className="flex items-baseline gap-1.5">
         {saleRate != null && saleRate > 0 ? (
           <span
-            className={`text-[13.5px] font-bold ${saleRate >= 0.45 ? "text-[#8fd494]" : saleRate >= 0.2 ? "text-[#f3e9d7]" : "text-[#978a73]"}`}
+            className={`text-[13.5px] font-bold ${saleRate >= 0.45 ? "text-[#8fd494]" : saleRate >= 0.2 ? "text-[#f1efe9]" : "text-[#909aa8]"}`}
           >
             {Math.round(saleRate * 100)}%
           </span>
         ) : (
-          <span className="text-[13.5px] font-semibold text-[#f3e9d7]">
+          <span className="text-[13.5px] font-semibold text-[#f1efe9]">
             {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}/d` : "—"}
           </span>
         )}
       </div>
 
       {!compact && saleRate != null && saleRate > 0 && (
-        <span className="text-[11px] text-[#978a73]">
+        <span className="text-[11px] text-[#909aa8]">
           {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}/day` : "low vol"}
         </span>
       )}
 
-      <div className="w-16 h-[3px] rounded-full bg-[#2a2119] overflow-hidden mt-0.5">
+      <div className="w-16 h-[3px] rounded-full bg-[#232b37] overflow-hidden mt-0.5">
         <div className={`h-full rounded-full transition-all ${barColor}`} style={{ width: `${fill}%` }} />
       </div>
 

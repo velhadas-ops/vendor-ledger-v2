@@ -21,7 +21,7 @@ const RARITY_BORDER: Record<number, string> = {
 
 export function rarityTextClass(quality?: number | null): string {
   if (quality == null || !Number.isInteger(quality) || quality < 0 || quality > 7) {
-    return "text-[#f3e9d7]";
+    return "text-[#f1efe9]";
   }
   return `rarity-${quality}`;
 }
@@ -46,7 +46,7 @@ export function ItemIcon({ icon, quality = 1, category, size = "md", badge }: It
   return (
     <span
       aria-hidden="true"
-      className={`relative inline-grid place-items-center shrink-0 overflow-hidden bg-[#1a1510] text-[#c9a36b] select-none ${dims}`}
+      className={`relative inline-grid place-items-center shrink-0 overflow-hidden bg-[#141922] text-[#c9a36b] select-none ${dims}`}
       style={{
         border: `1px solid ${borderColor}`,
         boxShadow: "0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.12)"
@@ -64,7 +64,7 @@ export function ItemIcon({ icon, quality = 1, category, size = "md", badge }: It
         <span className={size === "sm" ? "text-xs" : "text-base"}>{fallbackGlyph}</span>
       )}
       {badge != null && Number(badge) > 1 && (
-        <span className="absolute right-0.5 bottom-0.5 px-1 py-0 text-[10px] font-bold leading-[13px] rounded bg-black/85 text-[#f3e9d7] border border-white/15">
+        <span className="absolute right-0.5 bottom-0.5 px-1 py-0 text-[10px] font-bold leading-[13px] rounded bg-black/85 text-[#f1efe9] border border-white/15">
           {badge}
         </span>
       )}

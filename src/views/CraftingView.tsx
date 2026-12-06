@@ -117,7 +117,7 @@ function RecipeExpandedDetail({
               <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
                 MATERIALS
               </span>
-              <span className="text-xs text-[#6e6354] ml-2">
+              <span className="text-xs text-[#667080] ml-2">
                 for {crafts} {crafts === 1 ? "craft" : "crafts"} ({crafts * deal.yieldQty} output)
               </span>
             </div>
@@ -127,7 +127,7 @@ function RecipeExpandedDetail({
                 <button
                   type="button"
                   onClick={() => setCrafts(c => Math.max(1, c - 1))}
-                  className="p-1 text-[#cdbfa7] hover:text-[#ffdf8e] cursor-pointer"
+                  className="p-1 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
                   aria-label="Decrease crafts"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -138,13 +138,13 @@ function RecipeExpandedDetail({
                   max={999}
                   value={crafts}
                   onChange={e => setCrafts(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
-                  className="w-11 text-center text-xs font-bold bg-transparent text-[#f3e9d7] focus:outline-none tabular"
+                  className="w-11 text-center text-xs font-bold bg-transparent text-[#f1efe9] focus:outline-none tabular"
                   aria-label="Number of crafts"
                 />
                 <button
                   type="button"
                   onClick={() => setCrafts(c => Math.min(999, c + 1))}
-                  className="p-1 text-[#cdbfa7] hover:text-[#ffdf8e] cursor-pointer"
+                  className="p-1 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
                   aria-label="Increase crafts"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -165,7 +165,7 @@ function RecipeExpandedDetail({
             </div>
           </div>
 
-          <div className="rounded-[8px] bg-[#0d0b09]/70 border border-[rgba(214,177,120,0.12)] divide-y divide-[rgba(214,177,120,0.06)]">
+          <div className="rounded-[8px] bg-[#0c0f14]/70 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)]">
             {deal.materials.map((mat, idx) => (
               <div key={`${mat.id}-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2">
                 <div className="flex items-center gap-2.5 min-w-0">
@@ -177,7 +177,7 @@ function RecipeExpandedDetail({
                         href={`https://umbralmarket.com/forever/item/${mat.id}`}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="text-[13px] font-medium text-[#f3e9d7] hover:text-[#ffdf8e] hover:underline truncate"
+                        className="text-[13px] font-medium text-[#f1efe9] hover:text-[#ffdf8e] hover:underline truncate"
                       >
                         {mat.name}
                       </a>
@@ -195,7 +195,7 @@ function RecipeExpandedDetail({
                         </span>
                       )}
                     </div>
-                    <div className="text-[11px] text-[#6e6354]">
+                    <div className="text-[11px] text-[#667080]">
                       {mat.priceSource === "vendor"
                         ? "Vendor supply"
                         : mat.listedQty > 0
@@ -209,7 +209,7 @@ function RecipeExpandedDetail({
                     <>
                       <Money value={mat.subtotal * crafts} size="sm" />
                       {mat.quantity * crafts > 1 && mat.unitPrice !== null && (
-                        <div className="text-[10.5px] text-[#6e6354]">
+                        <div className="text-[10.5px] text-[#667080]">
                           <Money value={mat.unitPrice} size="sm" tone="muted" /> ea
                         </div>
                       )}
@@ -223,12 +223,12 @@ function RecipeExpandedDetail({
           </div>
 
           {/* Totals Summary */}
-          <div className="rounded-[8px] bg-[#14100d] border border-[rgba(214,177,120,0.14)] px-3.5 py-2.5 space-y-1.5 text-xs">
-            <div className="flex justify-between text-[#978a73]">
+          <div className="rounded-[8px] bg-[#12161d] border border-[rgba(168,186,206,0.14)] px-3.5 py-2.5 space-y-1.5 text-xs">
+            <div className="flex justify-between text-[#909aa8]">
               <span>Materials total</span>
               <Money value={totalCost} size="sm" />
             </div>
-            <div className="flex justify-between text-[#978a73]">
+            <div className="flex justify-between text-[#909aa8]">
               <span>
                 {deal.vendorBeatsAh
                   ? `Vendor sellback (${crafts * deal.yieldQty}× · 0% cut)`
@@ -236,7 +236,7 @@ function RecipeExpandedDetail({
               </span>
               <Money value={totalNet} size="sm" />
             </div>
-            <div className="flex justify-between items-baseline pt-1.5 border-t border-[rgba(214,177,120,0.1)] font-bold text-[#f3e9d7]">
+            <div className="flex justify-between items-baseline pt-1.5 border-t border-[rgba(168,186,206,0.11)] font-bold text-[#f1efe9]">
               <span>Net profit ({crafts === 1 ? "per craft" : `${crafts} crafts`})</span>
               <Money
                 value={totalProfit}
@@ -256,47 +256,47 @@ function RecipeExpandedDetail({
         </div>
 
         {/* Right: Selling Signals & Recipe Source */}
-        <div className="lg:col-span-5 lg:border-l lg:border-[rgba(214,177,120,0.12)] lg:pl-6 space-y-4">
+        <div className="lg:col-span-5 lg:border-l lg:border-[rgba(168,186,206,0.12)] lg:pl-6 space-y-4">
           <div>
             <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
               SELLING SIGNALS
             </span>
-            <span className="text-xs text-[#6e6354] ml-2">per unit on {CRAFTING_HOUSES[deal.house]}</span>
+            <span className="text-xs text-[#667080] ml-2">per unit on {CRAFTING_HOUSES[deal.house]}</span>
           </div>
 
-          <dl className="divide-y divide-[rgba(214,177,120,0.06)] text-xs">
+          <dl className="divide-y divide-[rgba(168,186,206,0.07)] text-xs">
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Cheapest buyout</dt>
+              <dt className="text-[#909aa8]">Cheapest buyout</dt>
               <dd><Money value={deal.floor} size="sm" emptyText="Not listed" /></dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Market value</dt>
+              <dt className="text-[#909aa8]">Market value</dt>
               <dd><Money value={deal.market} size="sm" tone="muted" /></dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">On sale now</dt>
-              <dd className="text-[#f3e9d7] tabular">{deal.stockQty !== null ? `${deal.stockQty.toLocaleString()} units` : "—"}</dd>
+              <dt className="text-[#909aa8]">On sale now</dt>
+              <dd className="text-[#f1efe9] tabular">{deal.stockQty !== null ? `${deal.stockQty.toLocaleString()} units` : "—"}</dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Est. sold per day (TSM)</dt>
-              <dd className="text-[#f3e9d7] tabular">
+              <dt className="text-[#909aa8]">Est. sold per day (TSM)</dt>
+              <dd className="text-[#f1efe9] tabular">
                 {deal.demand !== null ? `≈${deal.demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Regional sale rate</dt>
-              <dd className="text-[#f3e9d7] tabular">
+              <dt className="text-[#909aa8]">Regional sale rate</dt>
+              <dd className="text-[#f1efe9] tabular">
                 {deal.saleRate !== null ? `${Math.round(deal.saleRate * 100)}%` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Stock speed</dt>
-              <dd className="text-[#f3e9d7] tabular">
+              <dt className="text-[#909aa8]">Stock speed</dt>
+              <dd className="text-[#f1efe9] tabular">
                 {deal.stockDays !== null ? `${stockDaysText(deal.stockDays)}d · ${speedLabel(deal.stockDays)}` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">A vendor pays ({deal.yieldQty}×)</dt>
+              <dt className="text-[#909aa8]">A vendor pays ({deal.yieldQty}×)</dt>
               <dd>
                 <Money
                   value={deal.vendorSellValue}
@@ -306,22 +306,22 @@ function RecipeExpandedDetail({
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#978a73]">Daily potential (capped)</dt>
+              <dt className="text-[#909aa8]">Daily potential (capped)</dt>
               <dd><Money value={deal.dailyPotential} size="sm" tone={deal.dailyPotential && deal.dailyPotential > 0 ? "gold" : "muted"} /></dd>
             </div>
           </dl>
 
           {/* Where to get recipe */}
-          <div className="pt-2 border-t border-[rgba(214,177,120,0.12)] space-y-2">
+          <div className="pt-2 border-t border-[rgba(168,186,206,0.12)] space-y-2">
             <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
               RECIPE SOURCE
             </span>
             {deal.taughtBy.length === 0 ? (
-              <p className="text-xs text-[#978a73]">Learned from a profession trainer or quest/spell.</p>
+              <p className="text-xs text-[#909aa8]">Learned from a profession trainer or quest/spell.</p>
             ) : (
               <div className="space-y-1.5">
                 {deal.taughtBy.map((id, i) => (
-                  <div key={id} className="p-2.5 rounded-[7px] bg-[#0d0b09]/70 border border-[rgba(214,177,120,0.12)] space-y-1">
+                  <div key={id} className="p-2.5 rounded-[7px] bg-[#0c0f14]/70 border border-[rgba(168,186,206,0.12)] space-y-1">
                     <a
                       href={`https://umbralmarket.com/forever/item/${id}`}
                       target="_blank"
@@ -616,7 +616,7 @@ export function CraftingView({
         className="fv-panel relative overflow-hidden p-5 sm:p-6"
         style={{
           backgroundImage:
-            "radial-gradient(460px 200px at 96% 0%, rgba(243,201,95,0.12), transparent 70%), linear-gradient(180deg, #1b1612 0%, #14100d 140px)"
+            "radial-gradient(460px 200px at 96% 0%, rgba(243,201,95,0.12), transparent 70%), linear-gradient(180deg, #171c24 0%, #12161d 140px)"
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -624,10 +624,10 @@ export function CraftingView({
             <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
               GOLD MAKING <span className="fv-sep" /> EU PVP HORDE
             </div>
-            <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
               Crafting profits
             </h1>
-            <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
               Every WoW Forever recipe across 8 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices.
             </p>
           </div>
@@ -654,38 +654,38 @@ export function CraftingView({
         {/* Seamless 4-stat Umbral strip */}
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">RECIPES</div>
-            <div className="text-[21px] font-bold text-[#f3e9d7] mt-0.5 tabular">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">RECIPES</div>
+            <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">
               {allDeals.length ? allDeals.length.toLocaleString() : "—"}
             </div>
-            <div className="text-[11px] text-[#6e6354]">Eight crafting professions</div>
+            <div className="text-[11px] text-[#667080]">Eight crafting professions</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">WORTH CRAFTING</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WORTH CRAFTING</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">
               {allDeals.length ? stats.profitable.toLocaleString() : "—"}
             </div>
-            <div className="text-[11px] text-[#6e6354]">{stats.sellsWell} fast-selling right now</div>
+            <div className="text-[11px] text-[#667080]">{stats.sellsWell} fast-selling right now</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">BEST BET</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST BET</div>
             <div className="mt-1 truncate">
               {stats.bestBet ? (
                 <Money value={stats.bestBet.profit} sign="+" tone="positive" size="md" />
               ) : (
-                <span className="text-[21px] font-bold text-[#6e6354]">—</span>
+                <span className="text-[21px] font-bold text-[#667080]">—</span>
               )}
             </div>
-            <div className="text-[11px] text-[#cdbfa7] truncate">
+            <div className="text-[11px] text-[#c5cbd6] truncate">
               {stats.bestBet ? stats.bestBet.name : "Waiting for prices"}
             </div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">SELLING HOUSE</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">SELLING HOUSE</div>
             <div className="text-[18px] font-bold text-[#ffdf8e] mt-0.5">
               {CRAFTING_HOUSES[house]}
             </div>
-            <div className="text-[11px] text-[#6e6354]">
+            <div className="text-[11px] text-[#667080]">
               {house === "neutral" ? "15% Blackwater cut" : "5% faction cut"} ·{" "}
               {useVendorReagents ? "Vendor mats ON" : "AH mats only"}
             </div>
@@ -713,7 +713,7 @@ export function CraftingView({
             >
               <WowIcon icon={PROFESSION_ICONS[prof]} size={22} ring={active ? "gold" : "bronze"} />
               <span>{label}</span>
-              <span className={`text-[11px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#6e6354]"}`}>
+              <span className={`text-[11px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
                 {count.toLocaleString()}
               </span>
             </button>
@@ -724,10 +724,10 @@ export function CraftingView({
       {/* Main Table Panel */}
       <section className="fv-panel overflow-hidden">
         {/* Toolbar */}
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(214,177,120,0.12)] space-y-3">
+        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] space-y-3">
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+              <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
               <input
                 type="search"
                 value={query}
@@ -736,7 +736,7 @@ export function CraftingView({
                   setLimit(60);
                 }}
                 placeholder="Search recipes, crafted items, or materials (e.g. Mooncloth, Felcloth)…"
-                className="w-full bg-transparent text-[13px] text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+                className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
               />
             </div>
 
@@ -752,7 +752,7 @@ export function CraftingView({
                       ? h === "horde"
                         ? "fv-horde-pill"
                         : "fv-pill-active"
-                      : "text-[#978a73] hover:text-[#f3e9d7]"
+                      : "text-[#909aa8] hover:text-[#f1efe9]"
                   }`}
                 >
                   <WowIcon
@@ -769,11 +769,11 @@ export function CraftingView({
               value={sourceFilter}
               onChange={e => setSourceFilter(e.target.value as "all" | "trainer" | "item")}
               aria-label="Recipe source"
-              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f3e9d7] focus:outline-none cursor-pointer"
+              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
             >
-              <option value="all" className="bg-[#14100d]">Any source</option>
-              <option value="trainer" className="bg-[#14100d]">Trainer / spell</option>
-              <option value="item" className="bg-[#14100d]">Recipe item</option>
+              <option value="all" className="bg-[#12161d]">Any source</option>
+              <option value="trainer" className="bg-[#12161d]">Trainer / spell</option>
+              <option value="item" className="bg-[#12161d]">Recipe item</option>
             </select>
 
             <select
@@ -784,19 +784,19 @@ export function CraftingView({
                 setDirection(["name", "cost", "stockDays"].includes(next) ? "asc" : "desc");
               }}
               aria-label="Sort recipes"
-              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f3e9d7] focus:outline-none cursor-pointer"
+              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
             >
-              <option value="profit" className="bg-[#14100d]">Order: Best profit</option>
-              <option value="dailyPotential" className="bg-[#14100d]">Order: Daily potential</option>
-              <option value="roi" className="bg-[#14100d]">Order: Highest ROI</option>
-              <option value="demand" className="bg-[#14100d]">Order: Most sales/day</option>
-              <option value="stockDays" className="bg-[#14100d]">Order: Fastest stock</option>
-              <option value="name" className="bg-[#14100d]">Order: Recipe name</option>
+              <option value="profit" className="bg-[#12161d]">Order: Best profit</option>
+              <option value="dailyPotential" className="bg-[#12161d]">Order: Daily potential</option>
+              <option value="roi" className="bg-[#12161d]">Order: Highest ROI</option>
+              <option value="demand" className="bg-[#12161d]">Order: Most sales/day</option>
+              <option value="stockDays" className="bg-[#12161d]">Order: Fastest stock</option>
+              <option value="name" className="bg-[#12161d]">Order: Recipe name</option>
             </select>
           </div>
 
           {/* Row 2: Skill, thresholds, vendor-mat toggle */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[#978a73]">
+          <div className="flex flex-wrap items-center gap-3 text-xs text-[#909aa8]">
             {profession !== "all" && (
               <label className="inline-flex items-center gap-2">
                 <span>Your {CRAFTING_PROFESSIONS[profession]} skill</span>
@@ -825,7 +825,7 @@ export function CraftingView({
                 value={minProfit}
                 onChange={e => setMinProfit(e.target.value)}
                 placeholder="Any"
-                className="fv-inset w-18 h-7 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+                className="fv-inset w-18 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
               />
             </label>
 
@@ -838,7 +838,7 @@ export function CraftingView({
                 value={minDaily}
                 onChange={e => setMinDaily(e.target.value)}
                 placeholder="Any"
-                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
               />
             </label>
 
@@ -851,7 +851,7 @@ export function CraftingView({
                 value={maxStockDays}
                 onChange={e => setMaxStockDays(e.target.value)}
                 placeholder="Any"
-                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
               />
             </label>
 
@@ -896,7 +896,7 @@ export function CraftingView({
             <button
               type="button"
               onClick={resetFilters}
-              className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#978a73] hover:text-[#ffdf8e] cursor-pointer"
+              className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer"
             >
               <RotateCcw className="w-3 h-3" />
               Reset
@@ -916,7 +916,7 @@ export function CraftingView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[780px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
                     RECIPE {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
@@ -949,13 +949,13 @@ export function CraftingView({
             <tbody>
               {recipeLoading && !allDeals.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     Loading WoW Forever recipes from Umbral Market…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     No recipes match your current filters.{" "}
                     <button type="button" onClick={resetFilters} className="text-[#f3c95f] hover:underline ml-1 cursor-pointer">
                       Reset filters
@@ -971,21 +971,21 @@ export function CraftingView({
                           <div className="flex items-baseline justify-between gap-3">
                             <div className="flex items-baseline gap-2.5">
                               <span
-                                className={`font-ui text-[15px] font-bold ${
+                                className={`font-ui text-[13.5px] font-semibold ${
                                   group.tone === "up"
                                     ? "text-[#8fd494]"
                                     : group.tone === "gold"
                                       ? "text-[#f3c95f]"
                                       : group.tone === "down"
                                         ? "text-[#f07a62]"
-                                        : "text-[#978a73]"
+                                        : "text-[#909aa8]"
                                 }`}
                               >
                                 {group.title}
                               </span>
-                              <span className="text-xs text-[#6e6354] tabular">{group.items.length}</span>
+                              <span className="text-xs text-[#667080] tabular">{group.items.length}</span>
                             </div>
-                            <span className="text-[11px] text-[#6e6354] hidden sm:inline">{group.subtitle}</span>
+                            <span className="text-[11px] text-[#667080] hidden sm:inline">{group.subtitle}</span>
                           </div>
                         </td>
                       </tr>
@@ -1011,12 +1011,12 @@ export function CraftingView({
                                 />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`font-ui text-[15px] font-bold leading-snug ${rarityTextClass(deal.quality)}`}>
+                                    <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(deal.quality)}`}>
                                       {deal.name}
                                     </span>
                                     <AnomalyBadge anomaly={deal.anomaly} />
                                   </div>
-                                  <div className="flex items-center flex-wrap text-[11.5px] text-[#978a73] mt-0.5">
+                                  <div className="flex items-center flex-wrap text-[11.5px] text-[#909aa8] mt-0.5">
                                     {deal.skill !== null && (
                                       <span className="font-bold text-[#e8a25a] tabular">{deal.skill}</span>
                                     )}
@@ -1043,14 +1043,14 @@ export function CraftingView({
                               <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#c9a36b]">
                                 {deal.taughtBy.length ? "RECIPE ITEM" : "TRAINER"}
                               </div>
-                              <div className="text-[11px] text-[#6e6354] truncate max-w-[145px] ml-auto">
+                              <div className="text-[11px] text-[#667080] truncate max-w-[145px] ml-auto">
                                 {deal.taughtByNames[0] || "Profession trainer"}
                               </div>
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">
                               <Money value={deal.cost} emptyText="Missing" />
-                              <div className="text-[11px] text-[#6e6354] mt-0.5">
+                              <div className="text-[11px] text-[#667080] mt-0.5">
                                 {deal.cost === null
                                   ? `${deal.materials.filter(m => m.subtotal === null).length} missing`
                                   : `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}`}
@@ -1059,7 +1059,7 @@ export function CraftingView({
 
                             <td className="py-2.5 px-3 text-right align-middle">
                               <Money value={deal.net} emptyText="No listing" />
-                              <div className={`text-[11px] mt-0.5 ${deal.vendorBeatsAh ? "text-[#8fd494]" : "text-[#6e6354]"}`}>
+                              <div className={`text-[11px] mt-0.5 ${deal.vendorBeatsAh ? "text-[#8fd494]" : "text-[#667080]"}`}>
                                 {deal.vendorBeatsAh
                                   ? "vendor pays more"
                                   : deal.floor !== null
@@ -1077,7 +1077,7 @@ export function CraftingView({
                               />
                               <div
                                 className={`text-[11px] font-bold mt-0.5 tabular ${
-                                  pos ? "text-[#7fbf84]" : neg ? "text-[#d0806f]" : "text-[#6e6354]"
+                                  pos ? "text-[#7fbf84]" : neg ? "text-[#d0806f]" : "text-[#667080]"
                                 }`}
                               >
                                 {deal.roi !== null ? `${pos ? "+" : ""}${roiPercent(deal.roi)}` : "—"}
@@ -1088,7 +1088,7 @@ export function CraftingView({
                               {deal.vendorBeatsAh ? (
                                 <div className="flex flex-col items-end">
                                   <span className="text-[13.5px] font-bold text-[#8fd494]">Always</span>
-                                  <span className="text-[11px] text-[#6e6354]">to a vendor</span>
+                                  <span className="text-[11px] text-[#667080]">to a vendor</span>
                                 </div>
                               ) : (
                                 <StockSpeed
@@ -1102,7 +1102,7 @@ export function CraftingView({
 
                             <td className="py-2.5 pl-1 pr-3 text-right">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
+                                className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#f3c95f]" : ""
                                 }`}
                               />
@@ -1132,7 +1132,7 @@ export function CraftingView({
           </table>
         </div>
 
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[rgba(214,177,120,0.12)] text-xs text-[#978a73]">
+        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
           <span>
             Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()} matching recipes
           </span>

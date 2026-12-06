@@ -82,10 +82,10 @@ export function ReverseFlipsView({
             <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
               INSTANT VENDOR SELLBACK <span className="fv-sep" /> EU PVP HORDE
             </div>
-            <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
               AH to vendor
             </h1>
-            <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
               Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game.
             </p>
           </div>
@@ -108,26 +108,26 @@ export function ReverseFlipsView({
 
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">REVERSE FLIPS</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REVERSE FLIPS</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#6e6354]">{items.length.toLocaleString()} total below sellback</div>
+            <div className="text-[11px] text-[#667080]">{items.length.toLocaleString()} total below sellback</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">BEST SINGLE UNIT</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SINGLE UNIT</div>
             <div className="mt-1">
-              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#6e6354]">—</span>}
+              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
             </div>
-            <div className="text-[11px] text-[#cdbfa7] truncate">{filtered[0]?.name || "None found"}</div>
+            <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "None found"}</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">1-UNIT SUM</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">1-UNIT SUM</div>
             <div className="mt-1"><Money value={totalPool || null} tone="gold" /></div>
-            <div className="text-[11px] text-[#6e6354]">Across filtered matches</div>
+            <div className="text-[11px] text-[#667080]">Across filtered matches</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">VENDOR CUT</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">VENDOR CUT</div>
             <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">0%</div>
-            <div className="text-[11px] text-[#6e6354]">Instant vendor sale</div>
+            <div className="text-[11px] text-[#667080]">Instant vendor sale</div>
           </div>
         </div>
       </section>
@@ -145,7 +145,7 @@ export function ReverseFlipsView({
             key={key}
             type="button"
             onClick={() => setCategory(key)}
-            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[13px] font-bold cursor-pointer ${
+            className={`h-[36px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
@@ -156,15 +156,15 @@ export function ReverseFlipsView({
       </div>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(214,177,120,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#978a73]">
+        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
           <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search reverse flips by name or ID…"
-              className="w-full bg-transparent text-[13px] text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -175,7 +175,7 @@ export function ReverseFlipsView({
               step="1"
               value={minProfit}
               onChange={e => setMinProfit(e.target.value)}
-              className="fv-inset w-20 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-20 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -186,7 +186,7 @@ export function ReverseFlipsView({
               step="5"
               value={minRoi}
               onChange={e => setMinRoi(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -198,13 +198,13 @@ export function ReverseFlipsView({
               value={maxCost}
               onChange={e => setMaxCost(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 text-[#978a73] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
           >
             <RotateCcw className="w-3 h-3" />
             Reset
@@ -214,7 +214,7 @@ export function ReverseFlipsView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[740px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
@@ -254,7 +254,7 @@ export function ReverseFlipsView({
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     No Horde AH listings are below verified vendor sellback values in this scan.
                   </td>
                 </tr>
@@ -271,10 +271,10 @@ export function ReverseFlipsView({
                           <div className="flex items-center gap-3 min-w-0">
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
                             <div className="min-w-0">
-                              <div className={`font-ui text-[15px] font-bold leading-snug truncate ${rarityTextClass(item.quality)}`}>
+                              <div className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>
                                 {item.name}
                               </div>
-                              <div className="text-[11px] text-[#978a73]">
+                              <div className="text-[11px] text-[#909aa8]">
                                 #{item.id} <span className="fv-sep" /> {item.itemClass} <span className="fv-sep" />{" "}
                                 {item.qty.toLocaleString()} listed
                               </div>
@@ -288,14 +288,14 @@ export function ReverseFlipsView({
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">
                           <Money value={item.totalProfit} tone="gold" size="sm" />
-                          <div className="text-[10.5px] text-[#6e6354] tabular">up to {item.qty}×</div>
+                          <div className="text-[10.5px] text-[#667080] tabular">up to {item.qty}×</div>
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle text-xs font-bold text-[#8fd494] tabular">
                           +{roiPercent(item.roi)}
                         </td>
                         <td className="py-2.5 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#f3c95f]" : ""
                             }`}
                           />
@@ -305,7 +305,7 @@ export function ReverseFlipsView({
                         <tr>
                           <td colSpan={7} className="p-0">
                             <div className="fv-det px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
-                              <p className="text-[#cdbfa7] max-w-xl">
+                              <p className="text-[#c5cbd6] max-w-xl">
                                 Verify the cheapest listing’s exact stack size and buyout in game — the AH feed reports the lowest per-unit floor, not every listing’s price.
                               </p>
                               <div className="flex flex-wrap items-center gap-2">
@@ -357,7 +357,7 @@ export function ReverseFlipsView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(214,177,120,0.12)] text-xs text-[#978a73]">
+        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
           <span>Showing {visible.length} of {filtered.length} reverse flips</span>
           {filtered.length > limit && (
             <button

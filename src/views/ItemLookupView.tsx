@@ -56,10 +56,10 @@ export function ItemLookupView({
         <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
           FULL ITEM CATALOG <span className="fv-sep" /> EU PVP
         </div>
-        <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+        <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
           Item lookup
         </h1>
-        <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+        <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
           Search {items.length.toLocaleString()} indexed WoW Forever items and auction variants by name or ID. Compare Horde, Alliance, Blackwater, vendor cost, and your saved Horde Auctionator scan side by side.
         </p>
 
@@ -74,11 +74,11 @@ export function ItemLookupView({
                 setLimit(50);
               }}
               placeholder="Search e.g. Mooncloth, Arcane Crystal, 14342…"
-              className="w-full bg-transparent text-sm text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+              className="w-full bg-transparent text-sm text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
           <div className="flex items-center gap-1.5 text-xs">
-            <span className="text-[#6e6354]">Try:</span>
+            <span className="text-[#667080]">Try:</span>
             {["Mooncloth", "Arcane Crystal", "Black Lotus", "Heavy Silk Bandage"].map(term => (
               <button
                 key={term}
@@ -97,7 +97,7 @@ export function ItemLookupView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[780px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
                 <th className="py-3 px-3 text-right w-[130px]">
                   <button type="button" onClick={() => toggleSort("horde")} className="hover:text-[#e0503f] cursor-pointer">
@@ -126,13 +126,13 @@ export function ItemLookupView({
             <tbody>
               {!query.trim() ? (
                 <tr>
-                  <td colSpan={7} className="py-14 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-14 text-center text-sm text-[#909aa8]">
                     Enter any item name or item ID above to compare prices across EU PvP.
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     No items match “{query}”. Check spelling or search by numeric item ID.
                   </td>
                 </tr>
@@ -153,10 +153,10 @@ export function ItemLookupView({
                           <div className="flex items-center gap-3 min-w-0">
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
                             <div className="min-w-0">
-                              <div className={`font-ui text-[15px] font-bold truncate ${rarityTextClass(item.quality)}`}>
+                              <div className={`font-ui text-[13.5px] font-semibold truncate ${rarityTextClass(item.quality)}`}>
                                 {item.name}
                               </div>
-                              <div className="text-[11px] text-[#978a73]">
+                              <div className="text-[11px] text-[#909aa8]">
                                 #{item.id} <span className="fv-sep" /> {item.category}
                                 {(item.bkey || item.sfx) && (
                                   <>
@@ -173,17 +173,17 @@ export function ItemLookupView({
                         <td className="py-2.5 px-3 text-right">
                           <Money value={item.local?.price} />
                           {item.local && (
-                            <div className="text-[10.5px] text-[#6e6354]">
+                            <div className="text-[10.5px] text-[#667080]">
                               {localObservationDate(item.local.day).toLocaleDateString()}
                             </div>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#cdbfa7] tabular">
+                        <td className="py-2.5 px-3 text-right text-xs font-semibold text-[#c5cbd6] tabular">
                           {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}` : "—"}
                         </td>
                         <td className="py-2.5 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#f3c95f]" : ""
                             }`}
                           />
@@ -196,7 +196,7 @@ export function ItemLookupView({
                               <div className="space-y-1.5">
                                 {vendorPrice !== null && (
                                   <div className="flex items-center gap-2">
-                                    <span className="text-[#978a73]">Vendor buy cost:</span>
+                                    <span className="text-[#909aa8]">Vendor buy cost:</span>
                                     <Money value={vendorPrice} size="sm" />
                                   </div>
                                 )}
@@ -244,7 +244,7 @@ export function ItemLookupView({
         </div>
 
         {matches.length > limit && (
-          <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(214,177,120,0.12)] text-xs text-[#978a73]">
+          <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
             <span>Showing {visible.length} of {matches.length} matches</span>
             <button
               type="button"

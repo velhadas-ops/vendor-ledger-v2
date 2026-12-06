@@ -283,7 +283,7 @@ export function App() {
 
           {/* Right Status + Realm + Refresh */}
           <div className="order-2 xl:order-3 flex items-center gap-2 shrink-0">
-            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#1c1510] border border-[#5b452d] text-[#f0d496]">
+            <span className="hidden sm:inline-flex items-center gap-1.5 pl-1 pr-2.5 py-0.5 rounded-[7px] text-[11px] font-bold bg-[#131b24] border border-[#354c5a] text-[#f0d496]">
               <WowIcon icon={HOUSE_ICONS.horde} size={18} ring="horde" />
               <span>EU · PvP · Horde</span>
             </span>
@@ -326,7 +326,7 @@ export function App() {
               type="button"
               onClick={() => market.setSource("api")}
               className={`px-2.5 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                market.source === "api" ? "fv-horde-pill" : "text-[#978a73] hover:text-[#f3e9d7]"
+                market.source === "api" ? "fv-horde-pill" : "text-[#909aa8] hover:text-[#f1efe9]"
               }`}
             >
               <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
@@ -339,11 +339,11 @@ export function App() {
                 void market.pollLocal();
               }}
               className={`px-3 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
-                market.source === "local" ? "fv-pill-active" : "text-[#978a73] hover:text-[#f3e9d7]"
+                market.source === "local" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
               }`}
             >
               <span
-                className={`w-1.5 h-1.5 rounded-full ${market.companionOnline ? "bg-[#8fd494]" : "bg-[#6e6354]"}`}
+                className={`w-1.5 h-1.5 rounded-full ${market.companionOnline ? "bg-[#8fd494]" : "bg-[#667080]"}`}
               />
               Auctionator Local
             </button>
@@ -386,28 +386,28 @@ export function App() {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
-            className="fv-inset h-9 px-3.5 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[13px] text-[#6e6354] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
+            className="fv-inset h-9 px-3.5 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[13px] text-[#667080] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
           >
             <span className="inline-flex items-center gap-2 truncate">
-              <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+              <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
               <span className="truncate">Search any EU PvP item, ID, or jump to a desk…</span>
             </span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#1b1612] border border-[rgba(214,177,120,0.2)] text-[10px] font-bold text-[#c9a36b]">
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#171c24] border border-[rgba(168,186,206,0.2)] text-[10px] font-bold text-[#c9a36b]">
               / or Ctrl K
             </kbd>
           </button>
 
           {/* Quick counts summary */}
-          <div className="hidden xl:flex items-center gap-4 text-xs text-[#978a73] pl-1">
+          <div className="hidden xl:flex items-center gap-4 text-xs text-[#909aa8] pl-1">
             <div>
-              <span className="text-[10px] uppercase tracking-wider block text-[#6e6354]">SCANNED</span>
-              <span className="font-bold text-[#f3e9d7] tabular">
+              <span className="text-[10px] uppercase tracking-wider block text-[#667080]">SCANNED</span>
+              <span className="font-bold text-[#f1efe9] tabular">
                 {market.activeScan ? market.activeScan.rows.length.toLocaleString() : "—"}
               </span>
             </div>
-            <div className="h-6 w-px bg-[rgba(214,177,120,0.14)]" />
+            <div className="h-6 w-px bg-[rgba(168,186,206,0.14)]" />
             <div>
-              <span className="text-[10px] uppercase tracking-wider block text-[#6e6354]">HORDE FLIPS</span>
+              <span className="text-[10px] uppercase tracking-wider block text-[#667080]">HORDE FLIPS</span>
               <span className="font-bold text-[#8fd494] tabular">{market.opportunities.length.toLocaleString()}</span>
             </div>
           </div>
@@ -438,8 +438,8 @@ export function App() {
                       active
                         ? "fv-pill-active"
                         : item.highlight
-                          ? "bg-[#f3c95f]/[0.05] border border-[rgba(243,201,95,0.24)] hover:border-[rgba(243,201,95,0.48)] text-[#f3e9d7]"
-                          : "border border-transparent hover:bg-[#231c16]/80 text-[#cdbfa7] hover:text-[#f3e9d7]"
+                          ? "bg-[#f3c95f]/[0.05] border border-[rgba(243,201,95,0.24)] hover:border-[rgba(243,201,95,0.48)] text-[#f1efe9]"
+                          : "border border-transparent hover:bg-[#1e2530]/80 text-[#c5cbd6] hover:text-[#f1efe9]"
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -450,14 +450,14 @@ export function App() {
                         fallback={<Icon className="w-3.5 h-3.5 text-[#c9a36b]" />}
                       />
                       <div className="min-w-0">
-                        <div className="font-ui text-[14px] font-bold leading-tight truncate">{item.label}</div>
-                        <div className="text-[10.5px] text-[#6e6354] truncate">{item.sub}</div>
+                        <div className="font-ui text-[13px] font-semibold leading-tight truncate">{item.label}</div>
+                        <div className="text-[10.5px] text-[#667080] truncate">{item.sub}</div>
                       </div>
                     </div>
                     {item.count !== undefined && (
                       <span
                         className={`text-[11px] font-semibold tabular shrink-0 ${
-                          active ? "text-[#ffdf8e]" : "text-[#6e6354]"
+                          active ? "text-[#ffdf8e]" : "text-[#667080]"
                         }`}
                       >
                         {item.count.toLocaleString()}
@@ -471,10 +471,10 @@ export function App() {
 
           {/* Compact Trader Toggles on Sidebar */}
           <div className="fv-panel p-3.5 space-y-2.5 text-xs">
-            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#978a73]">
+            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#909aa8]">
               TRADER MODIFIERS
             </div>
-            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
               <span>Honored vendor −10%</span>
               <input
                 type="checkbox"
@@ -483,7 +483,7 @@ export function App() {
                 className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
               <span>Vendor mats in crafting</span>
               <input
                 type="checkbox"
@@ -492,7 +492,7 @@ export function App() {
                 className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
               />
             </label>
-            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
               <span>Hide ≥2.2× spike traps</span>
               <input
                 type="checkbox"
@@ -633,7 +633,7 @@ export function App() {
       </div>
 
       {/* Footer matching Umbral Market .fv-foot */}
-      <footer className="mt-8 border-t border-[rgba(214,177,120,0.12)] py-6 px-4 text-center text-xs text-[#6e6354] space-y-2">
+      <footer className="mt-8 border-t border-[rgba(168,186,206,0.12)] py-6 px-4 text-center text-xs text-[#667080] space-y-2">
         <p>
           Auction prices & recipes powered by{" "}
           <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
@@ -652,7 +652,7 @@ export function App() {
             Azeroth Wiki
           </a>
         </p>
-        <p className="text-[11px] text-[#6e6354]/80">
+        <p className="text-[11px] text-[#667080]/80">
           Vendor Ledger v2 · EU PvP Horde · Always verify live listings, stack sizes, vendor stock, and AH deposits in game before trading.
         </p>
       </footer>

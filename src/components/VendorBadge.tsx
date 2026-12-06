@@ -15,7 +15,7 @@ export function VendorBadge({ item, vendors, route = null, compact = false }: Ve
   if (!place) return null;
 
   return (
-    <span className="inline-flex items-center flex-wrap gap-1.5 text-[11.5px] text-[#978a73]">
+    <span className="inline-flex items-center flex-wrap gap-1.5 text-[11.5px] text-[#909aa8]">
       <a
         href={`https://www.wowhead.com/forever/npc=${place.npc}`}
         target="_blank"

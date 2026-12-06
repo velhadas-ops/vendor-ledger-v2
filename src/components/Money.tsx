@@ -46,7 +46,7 @@ export function Money({
   emptyText = "—"
 }: MoneyProps) {
   if (value === null || value === undefined || !Number.isFinite(value)) {
-    return <span className="text-[#6e6354]">{emptyText}</span>;
+    return <span className="text-[#667080]">{emptyText}</span>;
   }
   const allParts = moneyParts(Math.abs(value));
   const parts = allParts.filter(p => p.amount > 0);
@@ -60,15 +60,15 @@ export function Money({
         : tone === "gold"
           ? "text-[#ffdf8e] font-bold"
           : tone === "muted"
-            ? "text-[#cdbfa7] font-medium"
-            : "text-[#f3e9d7] font-semibold";
+            ? "text-[#c5cbd6] font-medium"
+            : "text-[#f1efe9] font-semibold";
 
   const secondaryClass =
     tone === "positive"
       ? "text-[#9bc89e] font-medium"
       : tone === "negative"
         ? "text-[#d98a7a] font-medium"
-        : "text-[#cdbfa7] font-medium";
+        : "text-[#c5cbd6] font-medium";
 
   const textSize = size === "lg" ? "text-[16px]" : size === "sm" ? "text-[12px]" : "text-[13.5px]";
   const coinSize = size === "lg" ? 14 : size === "sm" ? 11 : 13;

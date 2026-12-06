@@ -66,10 +66,10 @@ export function GoldGoalView({
             <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
               DIVERSIFIED GOLD PLAN <span className="fv-sep" /> VETTED HORDE ROUTES
             </div>
-            <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-1">
               Gold goal planner
             </h1>
-            <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl">
               Builds a measured multi-wave shopping list from curated Horde-accessible vendors (≤3 copies per item per wave, ≤3d listed stock). Post one copy at a time.
             </p>
           </div>
@@ -83,7 +83,7 @@ export function GoldGoalView({
         {/* Inputs */}
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mt-5">
           <label className="block">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73] mb-1.5">
+            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8] mb-1.5">
               Objective
             </span>
             <input
@@ -91,11 +91,11 @@ export function GoldGoalView({
               value={objective}
               maxLength={60}
               onChange={e => setObjective(e.target.value)}
-              className="fv-inset w-full h-10 px-3 rounded-[8px] text-sm text-[#f3e9d7] focus:outline-none"
+              className="fv-inset w-full h-10 px-3 rounded-[8px] text-sm text-[#f1efe9] focus:outline-none"
             />
           </label>
           <label className="block">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73] mb-1.5">
+            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8] mb-1.5">
               Extra gold needed
             </span>
             <div className="fv-inset h-10 px-3 rounded-[8px] flex items-center gap-2">
@@ -111,7 +111,7 @@ export function GoldGoalView({
             </div>
           </label>
           <label className="block">
-            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73] mb-1.5">
+            <span className="block text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8] mb-1.5">
               Optional spend budget
             </span>
             <div className="fv-inset h-10 px-3 rounded-[8px] flex items-center gap-2">
@@ -122,7 +122,7 @@ export function GoldGoalView({
                 value={budgetGold}
                 onChange={e => setBudgetGold(e.target.value)}
                 placeholder="Any"
-                className="w-full bg-transparent text-sm text-[#f3e9d7] tabular placeholder:text-[#6e6354] focus:outline-none"
+                className="w-full bg-transparent text-sm text-[#f1efe9] tabular placeholder:text-[#667080] focus:outline-none"
               />
               <span className="text-xs font-bold text-[#f3c95f]">g</span>
             </div>
@@ -131,7 +131,7 @@ export function GoldGoalView({
 
         {/* Preset Goals */}
         <div className="flex flex-wrap items-center gap-1.5 mt-3">
-          <span className="text-[11px] text-[#6e6354] mr-1">Quick targets:</span>
+          <span className="text-[11px] text-[#667080] mr-1">Quick targets:</span>
           {[
             ["10", "10g · Skills"],
             ["30", "30g · Bags & gear"],
@@ -157,22 +157,22 @@ export function GoldGoalView({
         {/* Summary Strip */}
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">PROFIT TARGET</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">PROFIT TARGET</div>
             <div className="mt-1"><Money value={plan.target} size="lg" /></div>
-            <div className="text-[11px] text-[#6e6354] truncate">{objective || "Goal"}</div>
+            <div className="text-[11px] text-[#667080] truncate">{objective || "Goal"}</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">WAVE 1 SPEND</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WAVE 1 SPEND</div>
             <div className="mt-1"><Money value={firstWave?.spent ?? 0} size="lg" /></div>
-            <div className="text-[11px] text-[#6e6354]">Buy now from vendors</div>
+            <div className="text-[11px] text-[#667080]">Buy now from vendors</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">WAVE 1 IF SOLD</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WAVE 1 IF SOLD</div>
             <div className="mt-1"><Money value={immediateProfit} sign="+" tone="positive" size="lg" /></div>
-            <div className="text-[11px] text-[#6e6354]">After 5% AH cut</div>
+            <div className="text-[11px] text-[#667080]">After 5% AH cut</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">AFTER WAVE 1</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AFTER WAVE 1</div>
             <div className="mt-1">
               <Money
                 value={Math.max(0, plan.target - immediateProfit)}
@@ -180,7 +180,7 @@ export function GoldGoalView({
                 size="lg"
               />
             </div>
-            <div className="text-[11px] text-[#6e6354]">
+            <div className="text-[11px] text-[#667080]">
               {immediateProfit >= plan.target && plan.target > 0
                 ? "Target covered in 1 wave!"
                 : `${plan.waves.length} waves projected`}
@@ -191,7 +191,7 @@ export function GoldGoalView({
 
       {/* Buy List Panel */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-3 border-b border-[rgba(214,177,120,0.12)] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3">
             <span className="fv-diamond-head font-ui text-base font-bold text-[#ffdf8e]">
               Shopping List ({firstWaveRows.length} routes in Wave 1)
@@ -207,14 +207,14 @@ export function GoldGoalView({
               <button
                 type="button"
                 onClick={() => setGroupByZone(false)}
-                className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer ${!groupByZone ? "fv-pill-active" : "text-[#978a73]"}`}
+                className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer ${!groupByZone ? "fv-pill-active" : "text-[#909aa8]"}`}
               >
                 By Wave
               </button>
               <button
                 type="button"
                 onClick={() => setGroupByZone(true)}
-                className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer inline-flex items-center gap-1 ${groupByZone ? "fv-pill-active" : "text-[#978a73]"}`}
+                className={`px-2.5 py-1 rounded-[5px] font-semibold cursor-pointer inline-flex items-center gap-1 ${groupByZone ? "fv-pill-active" : "text-[#909aa8]"}`}
               >
                 <MapPin className="w-3 h-3" />
                 By Zone (Wave 1)
@@ -224,7 +224,7 @@ export function GoldGoalView({
               <button
                 type="button"
                 onClick={onClearGoalChecked}
-                className="text-xs text-[#978a73] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
+                className="text-xs text-[#909aa8] hover:text-[#ffdf8e] inline-flex items-center gap-1 cursor-pointer"
               >
                 <RotateCcw className="w-3 h-3" />
                 Clear ticks
@@ -236,7 +236,7 @@ export function GoldGoalView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[760px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-2 w-10 text-center">DONE</th>
                 <th className="py-3 px-3 text-left">ITEM & VENDOR ROUTE</th>
                 <th className="py-3 px-3 text-right w-[70px]">BUY</th>
@@ -249,7 +249,7 @@ export function GoldGoalView({
             <tbody>
               {!plan.rows.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                     {plan.target
                       ? "No vetted Horde vendor routes qualify under this scan and budget."
                       : "Enter a gold target above zero to generate a shopping list."}
@@ -260,8 +260,8 @@ export function GoldGoalView({
                   <Fragment key={zone}>
                     <tr className="fv-group-head">
                       <td colSpan={7} className="px-4 py-2">
-                        <span className="font-ui text-[15px] font-bold text-[#ffdf8e]">{zone}</span>
-                        <span className="text-xs text-[#6e6354] ml-2">
+                        <span className="font-ui text-[13.5px] font-semibold text-[#ffdf8e]">{zone}</span>
+                        <span className="text-xs text-[#667080] ml-2">
                           {rows.length} {rows.length === 1 ? "item" : "items"}
                         </span>
                       </td>
@@ -279,7 +279,7 @@ export function GoldGoalView({
                               className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
                                 checked
                                   ? "bg-[#8fd494] border-[#8fd494] text-[#0b0908]"
-                                  : "bg-[#0d0b09] border-[rgba(214,177,120,0.3)] hover:border-[#f3c95f]"
+                                  : "bg-[#0c0f14] border-[rgba(168,186,206,0.28)] hover:border-[#f3c95f]"
                               }`}
                             >
                               {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -289,7 +289,7 @@ export function GoldGoalView({
                             <div className="flex items-center gap-3">
                               <ItemIcon icon={r.item.icon} quality={r.item.quality} category={r.item.category} />
                               <div>
-                                <div className={`font-ui text-[15px] font-bold ${checked ? "line-through" : ""} ${rarityTextClass(r.item.quality)}`}>
+                                <div className={`font-ui text-[13.5px] font-semibold ${checked ? "line-through" : ""} ${rarityTextClass(r.item.quality)}`}>
                                   {r.item.name}
                                 </div>
                                 <VendorBadge item={r.item} vendors={vendors} route={r.route} />
@@ -317,7 +317,7 @@ export function GoldGoalView({
                           <span className={`font-ui text-[14.5px] font-bold ${waveIdx === 0 ? "text-[#8fd494]" : "text-[#c9a36b]"}`}>
                             {waveIdx === 0 ? "Wave 1 · Buy now" : `Wave ${waveIdx + 1} · Restock after earlier sales`}
                           </span>
-                          <span className="text-xs text-[#6e6354] ml-3">
+                          <span className="text-xs text-[#667080] ml-3">
                             Spend <Money value={wave.spent} size="sm" tone="muted" /> → Net{" "}
                             <Money value={wave.profit} sign="+" size="sm" tone="positive" />
                           </span>
@@ -337,7 +337,7 @@ export function GoldGoalView({
                               className={`w-5 h-5 rounded-[5px] inline-grid place-items-center border cursor-pointer transition-colors ${
                                 checked
                                   ? "bg-[#8fd494] border-[#8fd494] text-[#0b0908]"
-                                  : "bg-[#0d0b09] border-[rgba(214,177,120,0.3)] hover:border-[#f3c95f]"
+                                  : "bg-[#0c0f14] border-[rgba(168,186,206,0.28)] hover:border-[#f3c95f]"
                               }`}
                             >
                               {checked && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -347,7 +347,7 @@ export function GoldGoalView({
                             <div className="flex items-center gap-3">
                               <ItemIcon icon={r.item.icon} quality={r.item.quality} category={r.item.category} />
                               <div>
-                                <div className={`font-ui text-[15px] font-bold ${checked ? "line-through" : ""} ${rarityTextClass(r.item.quality)}`}>
+                                <div className={`font-ui text-[13.5px] font-semibold ${checked ? "line-through" : ""} ${rarityTextClass(r.item.quality)}`}>
                                   {r.item.name}
                                 </div>
                                 <VendorBadge item={r.item} vendors={vendors} route={r.route} />
