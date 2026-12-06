@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { tradePicks } from "./domain/opportunities.ts";
+import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
@@ -83,6 +84,13 @@ export function App() {
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [companionModalOpen, setCompanionModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [nowMs, setNowMs] = useState(() => Date.now());
+
+  // Tick every 30s so "Blizzard · Xm ago" and next-1h-check tooltip stay live
+  useEffect(() => {
+    const id = setInterval(() => setNowMs(Date.now()), 30_000);
+    return () => clearInterval(id);
+  }, []);
 
   const selectView = (next: ViewId) => {
     setView(next);
@@ -142,16 +150,25 @@ export function App() {
     [market.opportunities, ignoredSet, prefs.hideSpikes, prefs.hideAllianceVendors]
   );
 
-  const scanFreshness = useMemo(() => {
+  const freshness = useMemo(() => {
     if (market.source === "local") {
-      return market.localModified
-        ? `Auctionator · ${new Date(market.localModified).toLocaleTimeString()}`
-        : "Waiting for local scan";
+      return {
+        label: market.localModified
+          ? `Auctionator · ${new Date(market.localModified).toLocaleTimeString()}`
+          : "Waiting for local scan",
+        detail: market.localStatus,
+        stale: !market.companionOnline
+      };
     }
-    if (!market.onlineScan) return market.loading ? "Connecting…" : "No snapshot";
-    const mins = Math.max(0, Math.round((Date.now() - market.onlineScan.ts * 1000) / 60000));
-    return mins < 2 ? "Blizzard update · just now" : `Blizzard update · ${mins}m ago`;
-  }, [market.source, market.localModified, market.onlineScan, market.loading]);
+    if (!market.onlineScan) {
+      return {
+        label: market.loading ? "Connecting…" : "No snapshot",
+        detail: "Connecting to Umbral Market EU PvP Horde feed",
+        stale: false
+      };
+    }
+    return formatSnapshotFreshness(market.onlineScan.ts, nowMs);
+  }, [market.source, market.localModified, market.localStatus, market.companionOnline, market.onlineScan, market.loading, nowMs]);
 
   const navItems: {
     id: ViewId;
@@ -307,7 +324,7 @@ export function App() {
 
             <div
               className="hidden md:inline-flex items-center gap-1.5 px-2.5 h-8 rounded-[7px] bg-[#0e151d] border border-[#2c3d4a] text-[11px] text-[#c9bea6]"
-              title={scanFreshness}
+              title={freshness.detail}
             >
               <span
                 className={`w-2 h-2 rounded-full ${
@@ -315,10 +332,12 @@ export function App() {
                     ? "bg-[#f07a62]"
                     : market.loading
                       ? "bg-[#f3c95f] animate-pulse"
-                      : "bg-[#84c98e] shadow-[0_0_8px_#84c98e]"
+                      : freshness.stale
+                        ? "bg-[#e8a25a]"
+                        : "bg-[#84c98e] shadow-[0_0_8px_#84c98e]"
                 }`}
               />
-              <span className="max-w-[140px] truncate">{market.marketError ? "Offline" : scanFreshness}</span>
+              <span className="max-w-[155px] truncate">{market.marketError ? "Offline" : freshness.label}</span>
             </div>
 
             <button

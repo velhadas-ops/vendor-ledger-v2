@@ -58,8 +58,11 @@ export const KNOWN_ALLIANCE_ONLY_NPCS: ReadonlySet<number> = new Set([
 
 export function isLikelyAllianceOnlyVendor(
   npcId: number | null | undefined,
-  vendorCount: number | null | undefined
+  vendorCount: number | null | undefined,
+  itemId?: number | null
 ): boolean {
+  // Curated Horde-accessible Gold Goal routes are verified Horde/neutral regardless of Shatari's representative NPC.
+  if (itemId && GOLD_GOAL_VENDOR_ROUTES[itemId]) return false;
   const npc = Number(npcId);
   if (!Number.isSafeInteger(npc) || npc <= 0) return false;
   const count = Number(vendorCount) || 1;

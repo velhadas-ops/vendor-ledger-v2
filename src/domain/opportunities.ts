@@ -98,7 +98,7 @@ export function buildFirstAidBooks(
         icon: String(get("icon") || book.icon),
         vendorNpc: Number(vendor.npc) || null,
         vendorCount: Number(vendor.npccount) || null,
-        allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount),
+        allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, book.id),
         anomaly: detectPriceAnomaly(floor, market, median, change24)
       }
     ];
@@ -185,7 +185,7 @@ export function buildOpportunities(
       icon: indexes.icon === undefined ? "" : String(row[indexes.icon] || ""),
       vendorNpc: Number(vendor.npc) || null,
       vendorCount: Number(vendor.npccount) || null,
-      allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount),
+      allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, id),
       anomaly: detectPriceAnomaly(floor, market, median, change24)
     });
   }

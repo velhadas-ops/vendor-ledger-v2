@@ -346,6 +346,7 @@ describe("audit guards: Alliance-only vendors & corrupted throwing-weapon bundle
   it("flags Alliance-only vendors and filters corrupted buy<=sellback entries", () => {
     expect(isLikelyAllianceOnlyVendor(340, 1)).toBe(true);   // Kendor Kabonka (Stormwind)
     expect(isLikelyAllianceOnlyVendor(7744, 3)).toBe(true);  // Innkeeper Thulfram (Aerie Peak)
+    expect(isLikelyAllianceOnlyVendor(340, 2, 215369)).toBe(false); // Verified Horde Gold Goal route (Borya · Orgrimmar)
     expect(isLikelyAllianceOnlyVendor(272646, 89)).toBe(false); // Multi-faction staple
 
     const vendors: VendorCatalog = {

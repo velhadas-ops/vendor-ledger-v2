@@ -3,6 +3,7 @@ import { auctionatorToScan } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
 import { buildItemLookup } from "../domain/lookup.ts";
 import { localObservationDate } from "../domain/money.ts";
+import { evaluateMarketRefresh } from "../domain/refreshSchedule.ts";
 import {
   buildFirstAidBooks,
   buildOpportunities,
@@ -47,6 +48,8 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const [source, setSourceState] = useState<PriceSourceKey>("api");
   const sourceChosenRef = useRef(false);
+  const sourceRef = useRef<PriceSourceKey>("api");
+  sourceRef.current = source;
 
   const [vendors, setVendors] = useState<VendorCatalog | null>(null);
   const [sellbacks, setSellbacks] = useState<SellbackCatalog | null>(null);
@@ -98,6 +101,8 @@ export function useMarketData(honoredDiscount: boolean) {
   const crossLoadingRef = useRef(false);
   const recipeLoadingRef = useRef(false);
   const lastMarketAttemptRef = useRef(0);
+  const marketErrorRef = useRef("");
+  const housesMisalignedRef = useRef(false);
 
   const setSource = useCallback((next: PriceSourceKey) => {
     sourceChosenRef.current = true;
@@ -133,7 +138,10 @@ export function useMarketData(honoredDiscount: boolean) {
           }
         }
         setHouseScans({ alliance, horde, neutral });
+        const aligned = alliance.ts === horde.ts && neutral.ts === horde.ts;
+        housesMisalignedRef.current = !aligned;
       } catch (err) {
+        housesMisalignedRef.current = true;
         setCrossError(err instanceof Error ? err.message : String(err));
       } finally {
         crossLoadingRef.current = false;
@@ -220,9 +228,12 @@ export function useMarketData(honoredDiscount: boolean) {
         }
         setPvpSet(pvp);
         setOnlineScan(scan);
+        marketErrorRef.current = "";
         void loadCrossHouse(pvp, scan, forceCross);
       } catch (err) {
-        setMarketError(err instanceof Error ? err.message : String(err));
+        const msg = err instanceof Error ? err.message : String(err);
+        marketErrorRef.current = msg;
+        setMarketError(msg);
       } finally {
         loadingMarketRef.current = false;
         setLoading(false);
@@ -284,19 +295,39 @@ export function useMarketData(honoredDiscount: boolean) {
     }
   }, [companionEndpoint, runningLocally, servedByCompanion]);
 
-  // Initial load + hourly online refresh (runs strictly once on mount)
+  // Initial load + snapshot-anchored 1-hour auto-refresh + tab wake-up check
   useEffect(() => {
     void loadMarket();
     void loadRecipes();
     if (runningLocally) void pollLocal();
 
-    const hourly = setInterval(() => {
-      if (!document.hidden && Date.now() - lastMarketAttemptRef.current >= 55 * 60 * 1000) {
+    const maybeRefresh = () => {
+      if (document.hidden) return;
+      const decision = evaluateMarketRefresh({
+        nowMs: Date.now(),
+        lastAttemptMs: lastMarketAttemptRef.current,
+        snapshotTsSec: onlineScanRef.current?.ts ?? null,
+        hadError: Boolean(marketErrorRef.current),
+        housesMisaligned: housesMisalignedRef.current
+      });
+      if (decision.due) {
         void loadMarket(true);
       }
-    }, 60_000);
-    return () => clearInterval(hourly);
-  }, [loadMarket, loadRecipes, pollLocal, runningLocally]);
+    };
+
+    const tick = setInterval(maybeRefresh, 30_000);
+    const onVisible = () => {
+      if (!document.hidden) {
+        maybeRefresh();
+        if (servedByCompanion || sourceRef.current === "local") void pollLocal();
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => {
+      clearInterval(tick);
+      document.removeEventListener("visibilitychange", onVisible);
+    };
+  }, [loadMarket, loadRecipes, pollLocal, runningLocally, servedByCompanion]);
 
   // Open SSE push stream only once companion is verified online
   useEffect(() => {
