@@ -594,12 +594,17 @@ export function App() {
               items={market.opportunities}
               vendors={market.vendors}
               houseFloors={market.houseFloors}
+              houseScans={market.houseScans}
+              crossLoading={market.crossLoading}
+              crossError={market.crossError}
               hideSpikes={prefs.hideSpikes}
               hideAllianceVendors={prefs.hideAllianceVendors}
               watchlistSet={watchlistSet}
               ignoredSet={ignoredSet}
               onToggleWatchlist={toggleWatchlist}
               onToggleIgnored={toggleIgnored}
+              onOpenCrossHouse={() => selectView("cross")}
+              onOpenLookup={handleGlobalSearch}
             />
           )}
 

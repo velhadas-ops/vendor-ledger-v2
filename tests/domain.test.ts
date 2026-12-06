@@ -26,6 +26,7 @@ import {
   filterCrossHouseDeals
 } from "../src/domain/crossHouse.ts";
 import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
+import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
 import {
   buildMultiWayMacro,
@@ -476,6 +477,46 @@ describe("cross-house arbitrage & lookup", () => {
     });
     expect(filtered.map(d => d.id).sort()).toEqual([1274, 13287]);
     expect(filtered.find(d => d.id === 1274)?.buyQty).toBe(39);
+  });
+
+  it("ranks live Horde↔Blackwater transmute arbitrage signals and flags BH ghost traps", () => {
+    const h = makeScan(
+      [
+        [15409, "", "", "Refined Deeprock Salt", 1, "", 7, 494900, 494900, 494900, 110, 110, 0, 84.4, 0.76],
+        [14342, "", "", "Mooncloth", 1, "", 7, 500000, 500000, 500000, 80, 40, 0, 78.7, 0.8],
+        [12808, "", "", "Essence of Undeath", 2, "", 7, 3000, 3000, 3000, 700, 100, 0, 210, 0.7],
+        [12363, "", "", "Arcane Crystal", 2, "", 7, 130000, 130000, 130000, 20, 15, 0, 131, 0.8]
+      ],
+      { ts: 4000 }
+    );
+    const a = makeScan(
+      [
+        [15409, "", "", "Refined Deeprock Salt", 1, "", 7, 462700, 462700, 462700, 60, 40, 0, 84.4, 0.76],
+        [14342, "", "", "Mooncloth", 1, "", 7, 700000, 700000, 700000, 50, 30, 0, 78.7, 0.8],
+        [12808, "", "", "Essence of Undeath", 2, "", 7, 2650, 2650, 2650, 500, 80, 0, 210, 0.7],
+        [12363, "", "", "Arcane Crystal", 2, "", 7, 123000, 123000, 123000, 30, 20, 0, 131, 0.8]
+      ],
+      { ts: 4000 }
+    );
+    const n = makeScan(
+      [
+        [15409, "", "", "Refined Deeprock Salt", 1, "", 7, 459900, 459900, 459900, 78, 78, 0, 84.4, 0.76],
+        [14342, "", "", "Mooncloth", 1, "", 7, 650000, 650000, 650000, 23, 23, 0, 78.7, 0.8],
+        [12808, "", "", "Essence of Undeath", 2, "", 7, 9405, 9405, 9405, 17, 17, 0, 210, 0.7],
+        [12363, "", "", "Arcane Crystal", 2, "", 7, 128000, 128000, 128000, 16, 16, 0, 131, 0.8]
+      ],
+      { ts: 4000 }
+    );
+
+    const rows = buildTransmuteRadar({ horde: h, alliance: a, neutral: n });
+    expect(rows.map(r => r.id)).toEqual([14342, 15409, 12363, 12808]);
+    expect(rows[0].signal).toBe("arb-horde-to-bh");
+    expect(rows[0].bestProfit).toBe(Math.floor(650000 * 0.85) - 500000);
+    expect(rows[1].signal).toBe("arb-bh-to-horde");
+    expect(rows[1].bestProfit).toBe(Math.floor(494900 * 0.95) - 459900);
+    expect(rows[2].signal).toBe("watch");
+    expect(rows[2].signalLabel).toBe("Cheaper mat on BH");
+    expect(rows[3].signal).toBe("ghost-trap");
   });
 
   it("searches catalog + three houses and keeps variants separate", () => {
