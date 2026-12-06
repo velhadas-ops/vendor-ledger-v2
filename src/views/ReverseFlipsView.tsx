@@ -285,7 +285,13 @@ export function ReverseFlipsView({
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                       >
                         <td className="py-2.5 pl-4 pr-3">
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            data-item-id={item.id}
+                            data-item-name={item.name}
+                            data-item-quality={item.quality}
+                            data-item-icon={item.icon}
+                            className="flex items-center gap-3 min-w-0"
+                          >
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
                             <div className="min-w-0">
                               <div className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>

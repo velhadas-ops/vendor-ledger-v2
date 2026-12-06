@@ -503,10 +503,16 @@ export function CrossHouseView({
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                       >
                         <td className="py-2.5 pl-4 pr-2 max-w-[260px]">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            data-item-id={deal.id}
+                            data-item-name={deal.name}
+                            data-item-quality={deal.quality}
+                            data-item-icon={deal.icon}
+                            className="flex items-center gap-2.5 min-w-0"
+                          >
                             <ItemIcon icon={deal.icon} quality={deal.quality} category={deal.category} />
                             <div className="min-w-0">
-                              <div className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`} title={deal.name}>
+                              <div className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
                                 {deal.name}
                               </div>
                               <div className="text-[10.5px] text-[#667080]">#{deal.id}</div>

@@ -175,7 +175,13 @@ function RecipeExpandedDetail({
           <div className="rounded-[8px] bg-[#0c0f14]/70 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)]">
             {deal.materials.map((mat, idx) => (
               <div key={`${mat.id}-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2">
-                <div className="flex items-center gap-2.5 min-w-0">
+                <div
+                  data-item-id={mat.id}
+                  data-item-name={mat.name}
+                  data-item-quality={1}
+                  data-item-icon={mat.icon}
+                  className="flex items-center gap-2.5 min-w-0"
+                >
                   <ItemIcon icon={mat.icon} quality={1} size="sm" />
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5 flex-wrap">
@@ -1069,7 +1075,13 @@ export function CraftingView({
                             className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                           >
                             <td className="py-2.5 pl-4 pr-3">
-                              <div className="flex items-center gap-3 min-w-0">
+                              <div
+                                data-item-id={deal.productId ?? deal.id}
+                                data-item-name={deal.name}
+                                data-item-quality={deal.quality ?? 1}
+                                data-item-icon={deal.icon}
+                                className="flex items-center gap-3 min-w-0"
+                              >
                                 <ItemIcon
                                   icon={deal.icon}
                                   quality={deal.quality ?? 1}

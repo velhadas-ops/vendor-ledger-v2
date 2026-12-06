@@ -273,11 +273,16 @@ export function TransmuteArbRadar({
                       <tr
                         key={row.id}
                         onClick={() => onOpenLookup(row.name)}
-                        title={`Click to inspect ${row.name} across all 3 houses`}
                         className="fv-row cursor-pointer"
                       >
                         <td className="py-2 pl-4 pr-2">
-                          <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            data-item-id={row.id}
+                            data-item-name={row.name}
+                            data-item-quality={row.quality}
+                            data-item-icon={row.icon}
+                            className="flex items-center gap-2.5 min-w-0"
+                          >
                             <ItemIcon icon={row.icon} quality={row.quality} category="supplies" size="sm" />
                             <div className="min-w-0">
                               <div className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(row.quality)}`}>

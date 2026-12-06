@@ -23,6 +23,7 @@ import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
+import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
 import { TransmuteTickerBar } from "./components/TransmuteTickerBar.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
@@ -837,6 +838,14 @@ export function App() {
         companionOnline={market.companionOnline}
         localStatus={market.localStatus}
         onCheckNow={() => void market.pollLocal()}
+      />
+
+      <ItemTooltipLayer
+        onlineScan={market.onlineScan}
+        vendors={market.vendors}
+        sellbacks={market.sellbacks}
+        recipeData={market.recipeData}
+        itemCatalog={market.itemCatalog}
       />
     </div>
   );

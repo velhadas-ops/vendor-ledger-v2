@@ -677,7 +677,9 @@ export function GoldGoalView({
               {plan.routeBrief.nextUnlocks.map(u => (
                 <span
                   key={`${u.profession}-${u.itemId}`}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#171c24] border border-[rgba(143,212,148,0.22)] text-[#c5cbd6]"
+                  data-item-id={u.itemId}
+                  data-item-name={u.name}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#171c24] border border-[rgba(143,212,148,0.22)] text-[#c5cbd6] cursor-help"
                 >
                   <span className="font-semibold text-[#ffdf8e]">
                     {CRAFTING_PROFESSIONS[u.profession]} {u.requiredSkill}
@@ -864,7 +866,13 @@ export function GoldGoalView({
                       </td>
 
                       <td className="py-2.5 px-3 align-middle">
-                        <div className="flex items-center gap-3 min-w-0">
+                        <div
+                          data-item-id={play.itemId}
+                          data-item-name={play.name}
+                          data-item-quality={play.quality}
+                          data-item-icon={play.icon}
+                          className="flex items-center gap-3 min-w-0"
+                        >
                           <ItemIcon icon={play.icon} quality={play.quality} category={play.category} />
                           <div className="min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">

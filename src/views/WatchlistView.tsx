@@ -266,7 +266,13 @@ export function WatchlistView({
                   }`}
                 >
                   <div className="flex flex-wrap items-center justify-between gap-4">
-                    <div className="flex items-center gap-3 min-w-0">
+                    <div
+                      data-item-id={id}
+                      data-item-name={item?.name || `Item #${id}`}
+                      data-item-quality={item?.quality ?? 1}
+                      data-item-icon={item?.icon || ""}
+                      className="flex items-center gap-3 min-w-0"
+                    >
                       <ItemIcon icon={item?.icon} quality={item?.quality ?? 1} />
                       <div className="min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
@@ -413,7 +419,13 @@ export function WatchlistView({
               const item = byId.get(id);
               return (
                 <div key={id} className="flex items-center justify-between px-4 py-2.5 text-sm">
-                  <div className="flex items-center gap-2.5">
+                  <div
+                    data-item-id={id}
+                    data-item-name={item?.name || `Item #${id}`}
+                    data-item-quality={item?.quality ?? 1}
+                    data-item-icon={item?.icon || ""}
+                    className="flex items-center gap-2.5"
+                  >
                     <ItemIcon icon={item?.icon} quality={item?.quality ?? 1} size="sm" />
                     <span className="font-ui font-bold text-[#c5cbd6]">{item?.name || `Item #${id}`}</span>
                     <span className="text-xs text-[#667080]">#{id}</span>

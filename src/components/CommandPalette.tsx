@@ -124,7 +124,13 @@ export function CommandPalette({
                   }}
                   className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-[7px] hover:bg-[#f3c95f]/8 text-left transition-colors cursor-pointer"
                 >
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    data-item-id={item.id}
+                    data-item-name={item.name}
+                    data-item-quality={item.quality}
+                    data-item-icon={item.icon}
+                    className="flex items-center gap-2.5 min-w-0"
+                  >
                     <ItemIcon icon={item.icon} quality={item.quality} size="sm" />
                     <div className="min-w-0">
                       <div className={`font-ui text-sm font-bold truncate ${rarityTextClass(item.quality)}`}>

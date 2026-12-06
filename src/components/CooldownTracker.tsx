@@ -107,7 +107,13 @@ export function CooldownTracker({
                 }`}
               >
                 <div className="flex items-start justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
+                  <div
+                    data-item-id={cd.def.productId}
+                    data-item-name={cd.def.productName}
+                    data-item-quality={2}
+                    data-item-icon={cd.def.icon}
+                    className="flex items-center gap-2.5 min-w-0"
+                  >
                     <ItemIcon icon={cd.def.icon} quality={2} size="sm" />
                     <div className="min-w-0">
                       <div className="text-[13px] font-semibold text-[#f1efe9] truncate">

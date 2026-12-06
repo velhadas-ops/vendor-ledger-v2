@@ -27,6 +27,7 @@ import {
 } from "../src/domain/crossHouse.ts";
 import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
+import { buildForeverFallbackTooltip } from "../src/domain/itemTooltip.ts";
 import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
 import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
@@ -627,5 +628,39 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(arcanite.bhMatSavings).toBe(15000);
     expect(arcanite.cheaperBhMats).toEqual(["Arcane Crystal"]);
     expect(arcanite.profitBestMats).toBe(Math.floor(400000 * 0.95) - (1600 + 120000));
+
+    const foreverTip = buildForeverFallbackTooltip(
+      255729,
+      { name: "Manual: Major Healing Potion", quality: 2 },
+      {
+        onlineScan: null,
+        vendors: { 255729: { price: 10000 } },
+        sellbacks: { values: { 255729: [2500, "Manual: Major Healing Potion", "Recipe"] } },
+        recipeData: {
+          recipes: [
+            {
+              profession: "first-aid",
+              product: 13446,
+              qty: 1,
+              name: "Major Healing Potion",
+              recipe: 255729,
+              skill: 275,
+              taught_by: [255729],
+              reagents: [[13464, 2]]
+            }
+          ]
+        },
+        itemCatalog: {
+          items: [
+            [13446, "Major Healing Potion", "Consumable"],
+            [13464, "Golden Sansam", "Trade Goods"]
+          ]
+        }
+      }
+    );
+    expect(foreverTip.source).toBe("forever");
+    expect(foreverTip.lines.some(l => l.tone === "green" && l.text.includes("Teaches you how to craft Major Healing Potion"))).toBe(true);
+    expect(foreverTip.lines.some(l => l.tone === "amber" && l.text.includes("First Aid (275)"))).toBe(true);
+    expect(foreverTip.lines.some(l => l.tone === "sellprice" && l.copperValue === 2500)).toBe(true);
   });
 });

@@ -563,7 +563,13 @@ export function TradeNowView({
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                       >
                         <td className="py-2.5 pl-4 pr-3">
-                          <div className="flex items-center gap-3 min-w-0">
+                          <div
+                            data-item-id={item.id}
+                            data-item-name={item.name}
+                            data-item-quality={item.quality}
+                            data-item-icon={item.icon}
+                            className="flex items-center gap-3 min-w-0"
+                          >
                             <span className="text-[11px] font-bold text-[#667080] w-5 tabular shrink-0">
                               {String(idx + 1).padStart(2, "0")}
                             </span>

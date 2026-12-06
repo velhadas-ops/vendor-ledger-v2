@@ -172,8 +172,11 @@ export function TransmuteTickerBar({
                   <button
                     key={row.id}
                     type="button"
+                    data-item-id={row.id}
+                    data-item-name={row.name}
+                    data-item-quality={row.quality}
+                    data-item-icon={row.icon}
                     onClick={() => onOpenLookup(row.name)}
-                    title={`${row.name} (${row.tag})\nHorde: ${compactPrice(row.hordeFloor)} · Blackwater: ${compactPrice(row.bhFloor)} · Alliance: ${compactPrice(row.allianceFloor)}\n${row.signalNote}`}
                     className={`group shrink-0 px-3.5 h-full flex items-center gap-2.5 text-left transition-colors cursor-pointer hover:bg-white/[0.035] ${
                       isBhToH
                         ? "shadow-[inset_0_-2px_0_rgba(127,214,147,0.65)]"
