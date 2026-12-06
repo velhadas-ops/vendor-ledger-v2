@@ -1,0 +1,200 @@
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Search, X, ArrowRight, Sparkles } from "lucide-react";
+import { searchItemLookup } from "../domain/lookup.ts";
+import type { LookupItem } from "../domain/types.ts";
+import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
+import { Money } from "./Money.tsx";
+
+export type ViewId =
+  | "trade"
+  | "opportunities"
+  | "crafting"
+  | "cross"
+  | "reverse"
+  | "goal"
+  | "lookup"
+  | "watchlist";
+
+interface CommandPaletteProps {
+  open: boolean;
+  onClose: () => void;
+  lookupItems: LookupItem[];
+  onSelectView: (view: ViewId) => void;
+  onInspectLookupQuery: (query: string) => void;
+}
+
+const VIEWS: { id: ViewId; label: string; desc: string }[] = [
+  { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips (≤3d stock)" },
+  { id: "crafting", label: "Crafting profits", desc: "8 professions with vendor-mat optimization" },
+  { id: "opportunities", label: "Vendor opportunities", desc: "All vendor-to-AH flips & First Aid books" },
+  { id: "cross", label: "Cross-house", desc: "Horde ↔ Blackwater ↔ Alliance spreads" },
+  { id: "reverse", label: "AH to vendor", desc: "Buy on AH below instant vendor sellback" },
+  { id: "goal", label: "Gold goal", desc: "Multi-wave Horde vendor route planner" },
+  { id: "lookup", label: "Item lookup", desc: "Search every WoW Forever item & variant" },
+  { id: "watchlist", label: "Watchlist & Ignored", desc: "Your starred items & hidden vendors" }
+];
+
+export function CommandPalette({
+  open,
+  onClose,
+  lookupItems,
+  onSelectView,
+  onInspectLookupQuery
+}: CommandPaletteProps) {
+  const [query, setQuery] = useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    if (open) {
+      setQuery("");
+      requestAnimationFrame(() => inputRef.current?.focus());
+    }
+  }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, onClose]);
+
+  const itemMatches = useMemo(() => {
+    if (!query.trim()) return [];
+    return searchItemLookup(lookupItems, query, "relevance").slice(0, 8);
+  }, [lookupItems, query]);
+
+  const viewMatches = useMemo(() => {
+    const q = query.trim().toLowerCase();
+    if (!q) return VIEWS;
+    return VIEWS.filter(v => v.label.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q));
+  }, [query]);
+
+  if (!open) return null;
+
+  return (
+    <div
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/75 backdrop-blur-sm"
+      onClick={onClose}
+    >
+      <div
+        className="fv-panel w-full max-w-2xl overflow-hidden border-[rgba(243,201,95,0.3)]"
+        onClick={e => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[rgba(214,177,120,0.16)] bg-[#0d0b09]">
+          <Search className="w-4 h-4 text-[#c9a36b] shrink-0" />
+          <input
+            ref={inputRef}
+            type="text"
+            value={query}
+            onChange={e => setQuery(e.target.value)}
+            onKeyDown={e => {
+              if (e.key === "Enter" && query.trim()) {
+                onInspectLookupQuery(query.trim());
+                onClose();
+              }
+            }}
+            placeholder="Search any WoW Forever item, item ID, or jump to a trading desk…"
+            className="flex-1 bg-transparent text-sm text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+          />
+          <button
+            type="button"
+            onClick={onClose}
+            className="p-1 text-[#978a73] hover:text-[#f3e9d7] rounded cursor-pointer"
+            aria-label="Close command palette"
+          >
+            <X className="w-4 h-4" />
+          </button>
+        </div>
+
+        <div className="max-h-[65vh] overflow-y-auto divide-y divide-[rgba(214,177,120,0.08)]">
+          {itemMatches.length > 0 && (
+            <div className="p-2">
+              <div className="px-2.5 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#978a73]">
+                Items on EU PvP ({itemMatches.length})
+              </div>
+              {itemMatches.map(item => (
+                <button
+                  key={item.key}
+                  type="button"
+                  onClick={() => {
+                    onInspectLookupQuery(item.name);
+                    onClose();
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-[7px] hover:bg-[#f3c95f]/8 text-left transition-colors cursor-pointer"
+                >
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <ItemIcon icon={item.icon} quality={item.quality} size="sm" />
+                    <div className="min-w-0">
+                      <div className={`font-ui text-sm font-bold truncate ${rarityTextClass(item.quality)}`}>
+                        {item.name}
+                      </div>
+                      <div className="text-[11px] text-[#978a73]">
+                        #{item.id} · {item.category}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-3 shrink-0 text-right">
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde</div>
+                      <Money value={item.prices.horde?.floor} size="sm" />
+                    </div>
+                    <div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater</div>
+                      <Money value={item.prices.neutral?.floor} size="sm" />
+                    </div>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+
+          {viewMatches.length > 0 && (
+            <div className="p-2">
+              <div className="px-2.5 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#978a73]">
+                Trading Desks
+              </div>
+              {viewMatches.map(view => (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectView(view.id);
+                    onClose();
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-[7px] hover:bg-[#f3c95f]/8 text-left transition-colors cursor-pointer"
+                >
+                  <div>
+                    <div className="font-ui text-sm font-bold text-[#f3e9d7]">{view.label}</div>
+                    <div className="text-xs text-[#978a73]">{view.desc}</div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#8f6a3d]" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {query.trim() && (
+            <button
+              type="button"
+              onClick={() => {
+                onInspectLookupQuery(query.trim());
+                onClose();
+              }}
+              className="w-full flex items-center justify-between px-4 py-3 text-xs text-[#f3c95f] hover:bg-[#f3c95f]/10 cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2">
+                <Sparkles className="w-3.5 h-3.5" />
+                Open full Item Lookup for “{query.trim()}”
+              </span>
+              <kbd className="px-1.5 py-0.5 rounded bg-[#0d0b09] border border-[rgba(214,177,120,0.2)] text-[10px]">
+                Enter
+              </kbd>
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

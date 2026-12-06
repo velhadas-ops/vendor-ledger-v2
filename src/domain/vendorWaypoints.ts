@@ -1,0 +1,70 @@
+import { VENDOR_NPCS } from "../data/vendor-npcs.js";
+import type { VendorCatalog, VendorRoute, WaypointInfo } from "./types.ts";
+
+// Verified Horde / neutral vendor coordinates for WoW Forever (checked against Azeroth Wiki NPC maps).
+export const VERIFIED_LOCATIONS: Readonly<Record<number, { name: string; zone: string; x: number; y: number }>> = Object.freeze({
+  4558: { name: "Lauren Newcomb", zone: "Undercity", x: 63.8, y: 38.0 },
+  3027: { name: "Naal Mistrunner", zone: "Thunder Bluff", x: 51.0, y: 52.3 },
+  8137: { name: "Gikkix", zone: "Tanaris", x: 66.6, y: 22.1 },
+  8145: { name: "Sheendra Tallgrass", zone: "Feralas", x: 74.5, y: 42.7 },
+  13476: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", x: 36.5, y: 30.4 },
+  15419: { name: "Kania", zone: "Silithus", x: 52.0, y: 39.7 },
+  3364: { name: "Borya", zone: "Orgrimmar", x: 63.1, y: 51.4 }
+});
+
+export const GOLD_GOAL_VENDOR_ROUTES: Readonly<Record<number, VendorRoute>> = Object.freeze({
+  85: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  195: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  210: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  714: { name: "Lauren Newcomb", zone: "Undercity", npc: 4558 },
+  6328: { name: "Naal Mistrunner", zone: "Thunder Bluff", npc: 3027 },
+  13939: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
+  13945: { name: "Gikkix", zone: "Tanaris", npc: 8137 },
+  13948: { name: "Sheendra Tallgrass", zone: "Feralas", npc: 8145 },
+  16112: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
+  16113: { name: "Balai Lok'Wein", zone: "Dustwallow Marsh", npc: 13476 },
+  20754: { name: "Kania", zone: "Silithus", npc: 15419 },
+  20755: { name: "Kania", zone: "Silithus", npc: 15419 },
+  215369: { name: "Borya", zone: "Orgrimmar", npc: 3364 }
+});
+
+export function vendorWaypoint(
+  item: { id?: number; bkey?: string; sfx?: string; vendorNpc?: number | null } | null | undefined,
+  catalog: VendorCatalog | null = null,
+  route: VendorRoute | null = null
+): WaypointInfo | null {
+  if (item?.bkey || item?.sfx) return null;
+  const itemId = item?.id;
+  const npc = Number(
+    route?.npc ||
+      (itemId ? GOLD_GOAL_VENDOR_ROUTES[itemId]?.npc : undefined) ||
+      item?.vendorNpc ||
+      (itemId ? catalog?.[itemId]?.npc : undefined)
+  );
+  if (!Number.isSafeInteger(npc) || npc <= 0) return null;
+  const location = VERIFIED_LOCATIONS[npc];
+  if (location) {
+    return {
+      npc,
+      ...location,
+      command: `/way ${location.zone} ${location.x.toFixed(1)} ${location.y.toFixed(1)} ${location.name}`
+    };
+  }
+  return {
+    npc,
+    name: VENDOR_NPCS[npc]?.name || null,
+    zone: VENDOR_NPCS[npc]?.zone || null,
+    command: null
+  };
+}
+
+export function buildMultiWayMacro(waypoints: (WaypointInfo | null | undefined)[]): string {
+  const seen = new Set<number>();
+  const lines: string[] = [];
+  for (const wp of waypoints) {
+    if (!wp?.command || seen.has(wp.npc)) continue;
+    seen.add(wp.npc);
+    lines.push(wp.command);
+  }
+  return lines.join("\n");
+}

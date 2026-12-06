@@ -1,58 +1,106 @@
 import http from "node:http";
-import { readFile } from "node:fs/promises";
+import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { LocalScanCache } from "./local-scan.mjs";
 
 const projectRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const assets = new Map([
-  ["/", ["index.html", "text/html; charset=utf-8"]],
-  ["/index.html", ["index.html", "text/html; charset=utf-8"]],
-  ["/styles.css", ["styles.css", "text/css; charset=utf-8"]],
-  ["/theme.css", ["theme.css", "text/css; charset=utf-8"]],
-  ["/assets/market-banner.png", ["assets/market-banner.png", "image/png"]],
-  ["/assets/favicon.svg", ["assets/favicon.svg", "image/svg+xml"]],
-  ["/app.js", ["app.js", "text/javascript; charset=utf-8"]],
-  ["/core.js", ["core.js", "text/javascript; charset=utf-8"]],
-  ["/auctionator.js", ["auctionator.js", "text/javascript; charset=utf-8"]],
-  ["/cross-house.js", ["cross-house.js", "text/javascript; charset=utf-8"]],
-  ["/crafting.js", ["crafting.js", "text/javascript; charset=utf-8"]],
-  ["/lookup.js", ["lookup.js", "text/javascript; charset=utf-8"]],
-  ["/vendor-waypoints.js", ["vendor-waypoints.js", "text/javascript; charset=utf-8"]],
-  ["/vendor-npcs.js", ["vendor-npcs.js", "text/javascript; charset=utf-8"]],
-  ["/vendor-items.json", ["vendor-items.json", "application/json; charset=utf-8"]],
-  ["/item-catalog.json", ["item-catalog.json", "application/json; charset=utf-8"]],
-  ["/vendor-sell-values.json", ["vendor-sell-values.json", "application/json; charset=utf-8"]]
-]);
+const distDir = path.join(projectRoot, "dist");
 
-export function createCompanionServer(scanCache = new LocalScanCache(), allowedSiteOrigin = process.env.WOW_LEDGER_ORIGIN) {
-  const allowedOrigin = typeof allowedSiteOrigin === "string" && /^https:\/\/[^/]+$/.test(allowedSiteOrigin) ? allowedSiteOrigin : null;
-  return http.createServer(async (request, response) => {
+const MIME = {
+  ".html": "text/html; charset=utf-8",
+  ".js": "text/javascript; charset=utf-8",
+  ".css": "text/css; charset=utf-8",
+  ".json": "application/json; charset=utf-8",
+  ".svg": "image/svg+xml",
+  ".png": "image/png",
+  ".webp": "image/webp",
+  ".ico": "image/x-icon"
+};
+
+function parseAllowedOrigins(env = process.env) {
+  const raw = [env.WOW_LEDGER_ORIGIN, env.WOW_LEDGER_ORIGINS].filter(Boolean).join(",");
+  return new Set(
+    raw
+      .split(",")
+      .map(s => s.trim())
+      .filter(s => /^https:\/\/[^/]+$/.test(s))
+  );
+}
+
+export function createCompanionServer(scanCache = new LocalScanCache(), allowedOrigins = parseAllowedOrigins()) {
+  const sseClients = new Set();
+  let lastNotifiedVersion = null;
+
+  const timer = setInterval(async () => {
+    if (!sseClients.size) return;
+    try {
+      const scan = await scanCache.snapshot();
+      const version = scan.available ? scan.version : "unavailable";
+      if (version !== lastNotifiedVersion) {
+        lastNotifiedVersion = version;
+        const payload = `event: scan\ndata: ${JSON.stringify({ available: scan.available, version: scan.version ?? null })}\n\n`;
+        for (const client of sseClients) client.write(payload);
+      }
+    } catch {
+      // Ignore transient file-read races while WoW is flushing SavedVariables.
+    }
+  }, 4000);
+  timer.unref();
+
+  const server = http.createServer(async (request, response) => {
     response.setHeader("Cache-Control", "no-store");
     response.setHeader("X-Content-Type-Options", "nosniff");
+
     const host = request.headers.host || "";
     const origin = request.headers.origin;
-    const trustedHostedPage = origin && origin === allowedOrigin;
-    if (!/^(127\.0\.0\.1|localhost):\d+$/.test(host) || origin && origin !== `http://${host}` && !trustedHostedPage) {
+    const isLocalHost = /^(127\.0\.0\.1|localhost):\d+$/.test(host);
+    const isLocalOrigin = Boolean(origin && /^http:\/\/(127\.0\.0\.1|localhost):\d+$/.test(origin));
+    const trustedHostedPage = Boolean(origin && allowedOrigins.has(origin));
+
+    if (!isLocalHost || (origin && origin !== `http://${host}` && !isLocalOrigin && !trustedHostedPage)) {
       response.writeHead(403).end();
       return;
     }
-    if (trustedHostedPage) {
+
+    if (trustedHostedPage || isLocalOrigin) {
       response.setHeader("Access-Control-Allow-Origin", origin);
       response.setHeader("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS");
       response.setHeader("Vary", "Origin");
     }
-    if (request.method === "OPTIONS" && trustedHostedPage) {
+
+    if (request.method === "OPTIONS" && (trustedHostedPage || isLocalOrigin)) {
       response.writeHead(204).end();
       return;
     }
+
     if (request.method !== "GET" && request.method !== "HEAD") {
       response.writeHead(405, { Allow: "GET, HEAD" }).end();
       return;
     }
-    const requestUrl = new URL(request.url, `http://${host}`);
+
+    const requestUrl = new URL(request.url || "/", `http://${host}`);
     const pathname = requestUrl.pathname;
+
     try {
+      if (pathname === "/api/health") {
+        const body = JSON.stringify({ ok: true, service: "vendor-ledger-companion", version: "2.0.0" });
+        response.writeHead(200, { "Content-Type": "application/json; charset=utf-8" });
+        response.end(request.method === "HEAD" ? undefined : body);
+        return;
+      }
+
+      if (pathname === "/api/events") {
+        response.writeHead(200, {
+          "Content-Type": "text/event-stream; charset=utf-8",
+          Connection: "keep-alive"
+        });
+        response.write("event: ready\ndata: {}\n\n");
+        sseClients.add(response);
+        request.on("close", () => sseClients.delete(response));
+        return;
+      }
+
       if (pathname === "/api/local-scan") {
         const scan = await scanCache.snapshot();
         if (scan.available) {
@@ -68,27 +116,52 @@ export function createCompanionServer(scanCache = new LocalScanCache(), allowedS
         response.end(request.method === "HEAD" ? undefined : body);
         return;
       }
-      const asset = assets.get(pathname);
-      if (!asset) { response.writeHead(404).end(); return; }
-      const body = await readFile(path.join(projectRoot, "dist", asset[0]));
-      response.writeHead(200, { "Content-Type": asset[1] });
+
+      const rel = pathname === "/" ? "index.html" : pathname.replace(/^\/+/, "");
+      const candidate = path.resolve(distDir, rel);
+      if (!candidate.startsWith(distDir)) {
+        response.writeHead(403).end();
+        return;
+      }
+      let target = candidate;
+      try {
+        const info = await stat(target);
+        if (!info.isFile()) target = path.join(distDir, "index.html");
+      } catch {
+        target = path.join(distDir, "index.html");
+      }
+      const body = await readFile(target);
+      const ext = path.extname(target).toLowerCase();
+      response.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
       response.end(request.method === "HEAD" ? undefined : body);
     } catch (error) {
       console.error(`Local companion request failed: ${error.message}`);
       response.writeHead(500).end("Local companion error");
     }
   });
+
+  server.on("close", () => {
+    clearInterval(timer);
+    for (const client of sseClients) client.end();
+    sseClients.clear();
+  });
+
+  return server;
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT) || 4173;
   const server = createCompanionServer();
   server.on("error", error => {
-    console.error(error.code === "EADDRINUSE" ? `Port ${port} is already in use. Stop the old preview server, then run npm start again.` : error.message);
+    console.error(
+      error.code === "EADDRINUSE"
+        ? `Port ${port} is already in use. Stop the old companion server, then run npm start again.`
+        : error.message
+    );
     process.exitCode = 1;
   });
   server.listen(port, "127.0.0.1", () => {
-    console.log(`Vendor Ledger is running at http://127.0.0.1:${port}/`);
-    console.log("Auctionator files are checked automatically when the page requests an update.");
+    console.log(`Vendor Ledger v2 companion running at http://127.0.0.1:${port}/`);
+    console.log("Watching WoW Forever Auctionator.lua for EU PvP Horde scan updates.");
   });
 }

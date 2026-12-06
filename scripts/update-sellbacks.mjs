@@ -22,7 +22,7 @@ for (const item of items) {
   values[item.id] = [item.sell_price_copper, item.name, item.item_class];
 }
 if (Object.keys(values).length < 8000) throw new Error("Too few verified sellback values; update cancelled.");
-const target = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../dist/vendor-sell-values.json");
+const target = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../public/vendor-sell-values.json");
 await writeFile(target, JSON.stringify({
   source: "https://gblaku.github.io/wow-forever-kb/api/items.json",
   generated: meta.generated_utc,

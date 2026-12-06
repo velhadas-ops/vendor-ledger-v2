@@ -1,7 +1,7 @@
 import { readdir, readFile, stat } from "node:fs/promises";
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { parseAuctionator } from "../dist/auctionator.js";
+import { parseAuctionator } from "./auctionator-cbor.mjs";
 
 export function defaultAccountRoots(env = process.env) {
   const roots = [env.WOW_FOREVER_ACCOUNT_DIR];
@@ -51,8 +51,15 @@ export class LocalScanCache {
           const parsed = parseAuctionator(exact);
           const prices = [...parsed.prices].filter(([, item]) => item.day === parsed.latestDay);
           const version = createHash("sha256").update(key).digest("hex").slice(0, 20);
-          cached = { available: true, version, fileModified: file.modified, latestDay: parsed.latestDay,
-            latestCount: parsed.latestCount, chunks: parsed.chunks, prices };
+          cached = {
+            available: true,
+            version,
+            fileModified: file.modified,
+            latestDay: parsed.latestDay,
+            latestCount: parsed.latestCount,
+            chunks: parsed.chunks,
+            prices
+          };
         } catch (error) {
           cached = { available: false, reason: error.message };
         }
@@ -60,6 +67,11 @@ export class LocalScanCache {
       }
       if (cached.available) return cached;
     }
-    return { available: false, reason: files.length ? "No usable PvP Horde scan found in Auctionator.lua." : "Auctionator.lua was not found in WoW Forever account folders." };
+    return {
+      available: false,
+      reason: files.length
+        ? "No usable PvP Horde scan found in Auctionator.lua."
+        : "Auctionator.lua was not found in WoW Forever account folders."
+    };
   }
 }

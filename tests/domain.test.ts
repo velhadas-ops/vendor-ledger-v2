@@ -1,0 +1,331 @@
+import { describe, expect, it } from "vitest";
+import {
+  AH_CUT,
+  buildFirstAidBooks,
+  buildOpportunities,
+  buildReverseOpportunities,
+  categoryOf,
+  filterAndSort,
+  filterReverseOpportunities,
+  planGoldGoal,
+  tradePicks
+} from "../src/domain/opportunities.ts";
+import {
+  copper,
+  detectPriceAnomaly,
+  effectiveVendorCost,
+  moneyParts,
+  speedLabel,
+  stockCoverage,
+  stockSpeedFill
+} from "../src/domain/money.ts";
+import { buildCraftingDeals, filterCraftingDeals } from "../src/domain/crafting.ts";
+import {
+  assertAlignedHouseSnapshots,
+  buildCrossHouseDeals,
+  filterCrossHouseDeals
+} from "../src/domain/crossHouse.ts";
+import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
+import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
+import { buildMultiWayMacro, vendorWaypoint } from "../src/domain/vendorWaypoints.ts";
+import { buildAuctionatorSearchList, buildCsv } from "../src/domain/csv.ts";
+import type { AuctionScan, CraftingRecipeFeed, VendorCatalog } from "../src/domain/types.ts";
+
+const FIELDS = ["id", "bkey", "sfx", "name", "q", "icon", "cls", "minp", "mkt", "med", "qty", "n", "chg24", "sold_per_day", "sale_rate"];
+
+function makeScan(rows: (string | number)[][], overrides: Partial<AuctionScan> = {}): AuctionScan {
+  return {
+    ts: 1700000000,
+    source: "api",
+    fields: FIELDS,
+    rows,
+    ...overrides
+  };
+}
+
+describe("money, stock speed & anomaly helpers", () => {
+  it("formats copper and applies Honored -10% vendor discount cleanly", () => {
+    expect(copper(0)).toBe("0c");
+    expect(copper(10504)).toBe("1g 05s 04c");
+    expect(moneyParts(10504).map(p => p.kind)).toEqual(["gold", "silver", "copper"]);
+    expect(effectiveVendorCost(10000, false)).toBe(10000);
+    expect(effectiveVendorCost(10000, true)).toBe(9000);
+    expect(effectiveVendorCost(1, true)).toBe(1);
+  });
+
+  it("aligns stock-speed bands and bar fill", () => {
+    expect(stockCoverage(10, 20)).toBe(0.5);
+    expect(speedLabel(0.5)).toBe("Fast");
+    expect(speedLabel(2.5)).toBe("Steady");
+    expect(speedLabel(8)).toBe("Slow");
+    expect(speedLabel(30)).toBe("Rare");
+    expect(speedLabel(null)).toBe("Unknown");
+    expect(stockSpeedFill(0.5)).toBeGreaterThan(75);
+    expect(stockSpeedFill(2.5)).toBeGreaterThan(45);
+    expect(stockSpeedFill(2.5)).toBeLessThan(75);
+    expect(stockSpeedFill(10)).toBeLessThan(45);
+  });
+
+  it("flags inflated AH buyout traps using floor/market ratio", () => {
+    expect(detectPriceAnomaly(10000, 9500).level).toBe("ok");
+    expect(detectPriceAnomaly(16000, 10000).level).toBe("elevated");
+    expect(detectPriceAnomaly(30000, 10000).level).toBe("spike");
+  });
+});
+
+describe("opportunities, trade shortlist, reverse flips & gold goal", () => {
+  const vendors: VendorCatalog = {
+    16084: { price: 10000, npc: 13476, npccount: 2 },
+    16112: { price: 2200, npc: 13476, npccount: 2 },
+    16113: { price: 5000, npc: 13476, npccount: 2 },
+    255729: { price: 10000, npc: 13476, npccount: 1 },
+    85: { price: 1000, npc: 4558, npccount: 1 },
+    6328: { price: 1000, npc: 3027, npccount: 1 },
+    13939: { price: 2000, npc: 8137, npccount: 1 },
+    13945: { price: 2000, npc: 8137, npccount: 1 },
+    99999: { price: 100, npc: 4558, npccount: 1 }
+  };
+
+  it("removes the 5% AH cut in integer copper and supports Honored discount", () => {
+    expect(AH_CUT).toBe(0.05);
+    const scan = makeScan([
+      [16112, "", "", "Manual: Heavy Silk Bandage", 1, "inv_misc_book_03", 9, 10000, 9500, 9500, 10, 5, 0, 25, 0.5],
+      [16112, "b1", "", "Variant Should Skip", 1, "inv_misc_book_03", 9, 50000, 50000, 50000, 1, 1, 0, 25, 0.5]
+    ]);
+    const base = buildOpportunities(scan, vendors);
+    expect(base).toHaveLength(1);
+    expect(base[0].net).toBe(9500);
+    expect(base[0].profit).toBe(9500 - 2200);
+    expect(base[0].category).toBe("manuals");
+
+    const honored = buildOpportunities(scan, vendors, { honoredDiscount: true });
+    expect(honored[0].cost).toBe(1980);
+    expect(honored[0].profit).toBe(9500 - 1980);
+  });
+
+  it("keeps all four First Aid books visible even when unprofitable or unlisted", () => {
+    const scan = makeScan([
+      [16084, "", "", "Expert First Aid - Under Wraps", 1, "inv_misc_book_08", 9, 8000, 9000, 9000, 5, 2, 0, 15, 0.4],
+      [16112, "", "", "Manual: Heavy Silk Bandage", 1, "inv_misc_book_03", 9, 10000, 9500, 9500, 10, 5, 0, 20, 0.5]
+    ]);
+    const books = buildFirstAidBooks(scan, vendors);
+    expect(books).toHaveLength(4);
+    expect(books.find(b => b.id === 16084)?.profit).toBeLessThan(0);
+    expect(books.find(b => b.id === 16113)?.listed).toBe(false);
+    expect(books.find(b => b.id === 16113)?.profit).toBeNull();
+
+    const filtered = filterAndSort(books, {
+      query: "",
+      category: "all",
+      minProfit: 0,
+      minDemand: 0,
+      minRoi: 0,
+      maxCost: "",
+      maxListings: "",
+      maxStockDays: "",
+      sort: "profit",
+      direction: "desc",
+      includeLosses: true
+    });
+    expect(filtered).toHaveLength(4);
+    expect(filtered[3].profit).toBeNull();
+  });
+
+  it("excludes slow stock backlogs and spikes from Trade now when enabled", () => {
+    const scan = makeScan([
+      [16112, "", "", "Manual: Heavy Silk Bandage", 1, "", 9, 10000, 9500, 9500, 10, 5, 0, 20, 0.5],
+      [99999, "", "", "Green Firework", 1, "", 0, 10000, 9500, 9500, 328, 10, 0, 33.4, 0.5],
+      [85, "", "", "Spike Trap Item", 1, "", 0, 50000, 10000, 10000, 5, 1, 0, 20, 0.5]
+    ]);
+    const opps = buildOpportunities(scan, vendors);
+    const picks = tradePicks(opps, { hideSpikes: true });
+    expect(picks.map(p => p.id)).toEqual([16112]);
+  });
+
+  it("calculates reverse AH-to-vendor flips with total stack potential", () => {
+    const scan = makeScan([
+      [1001, "", "", "Cheap Sword", 2, "", 2, 500, 1200, 1200, 4, 2, 0, 5, 0.2],
+      [1002, "", "", "Fair Sword", 2, "", 2, 1200, 1200, 1200, 1, 1, 0, 5, 0.2]
+    ]);
+    const sellbacks = {
+      values: {
+        1001: [1000, "Cheap Sword", "Weapon"] as [number, string, string],
+        1002: [1000, "Fair Sword", "Weapon"] as [number, string, string]
+      }
+    };
+    const rev = buildReverseOpportunities(scan, sellbacks);
+    expect(rev).toHaveLength(1);
+    expect(rev[0].profit).toBe(500);
+    expect(rev[0].totalProfit).toBe(2000);
+    expect(rev[0].category).toBe("gear");
+    expect(filterReverseOpportunities(rev, { sort: "totalProfit", direction: "desc" })).toHaveLength(1);
+  });
+
+  it("plans multi-wave Gold Goal lists and categorizes recipe prefixes", () => {
+    expect(categoryOf("Recipe: Major Healing Potion")).toBe("recipes");
+    expect(categoryOf("Manual: Heavy Silk Bandage")).toBe("manuals");
+    expect(categoryOf("Major Healing Potion")).toBe("potions");
+    expect(categoryOf("Rune Thread")).toBe("supplies");
+
+    const scan = makeScan([
+      [16112, "", "", "Manual: Heavy Silk Bandage", 1, "", 9, 40000, 38000, 38000, 8, 4, 0, 20, 0.6],
+      [16113, "", "", "Manual: Mageweave Bandage", 1, "", 9, 50000, 48000, 48000, 6, 3, 0, 18, 0.6],
+      [13939, "", "", "Recipe: Spotted Yellowtail", 1, "", 9, 30000, 28000, 28000, 5, 2, 0, 14, 0.5]
+    ]);
+    const opps = buildOpportunities(scan, vendors);
+    const plan = planGoldGoal(opps, { targetGold: 30 });
+    expect(plan.reached).toBe(true);
+    expect(plan.waves.length).toBeGreaterThanOrEqual(1);
+    expect(plan.profit).toBeGreaterThanOrEqual(300000);
+  });
+});
+
+describe("crafting deals with vendor reagent support", () => {
+  it("prices reagents using vendor catalog when enabled and cheaper than AH", () => {
+    const recipes: CraftingRecipeFeed = {
+      recipes: [
+        {
+          profession: "alchemy",
+          product: 13446,
+          qty: 2,
+          name: "Major Healing Potion",
+          recipe: 13490,
+          spell: 17556,
+          skill: 275,
+          taught_by: [13490],
+          reagents: [
+            [13464, 2], // Golden Sansam (AH only)
+            [8925, 1]   // Crystal Vial (vendor sold, overpriced on AH)
+          ]
+        }
+      ]
+    };
+    const scan = makeScan([
+      [13446, "", "", "Major Healing Potion", 1, "inv_potion_54", 0, 15000, 14500, 14500, 20, 10, 0, 40, 0.7],
+      [13464, "", "", "Golden Sansam", 1, "inv_misc_herb_13", 7, 5000, 5000, 5000, 100, 20, 0, 80, 0.8],
+      [8925, "", "", "Crystal Vial", 1, "inv_drink_06", 7, 25000, 25000, 25000, 5, 1, 0, 10, 0.2]
+    ]);
+    const vendors: VendorCatalog = {
+      8925: { price: 500, npc: 4558, npccount: 20 }
+    };
+
+    const ahOnly = buildCraftingDeals(recipes, scan, "horde", { useVendorReagents: false });
+    expect(ahOnly[0].cost).toBe(2 * 5000 + 25000);
+    expect(ahOnly[0].profit).toBeLessThan(0);
+
+    const withVendor = buildCraftingDeals(recipes, scan, "horde", {
+      vendors,
+      useVendorReagents: true,
+      honoredDiscount: true
+    });
+    expect(withVendor[0].usesVendorReagent).toBe(true);
+    expect(withVendor[0].materials[1].priceSource).toBe("vendor");
+    expect(withVendor[0].materials[1].unitPrice).toBe(450);
+    expect(withVendor[0].cost).toBe(2 * 5000 + 450);
+    expect(withVendor[0].net).toBe(Math.floor(2 * 15000 * 0.95));
+    expect(withVendor[0].profit).toBe(28500 - 10450);
+
+    const onlyProfitable = filterCraftingDeals(withVendor, { profitableOnly: true });
+    expect(onlyProfitable).toHaveLength(1);
+  });
+
+  it("caps Mooncloth daily potential by its 4-day cooldown", () => {
+    const recipes: CraftingRecipeFeed = {
+      recipes: [
+        {
+          profession: "tailoring",
+          product: 14342,
+          qty: 1,
+          name: "Mooncloth",
+          spell: 18560,
+          skill: 250,
+          reagents: [[14256, 2]]
+        }
+      ]
+    };
+    const scan = makeScan([
+      [14342, "", "", "Mooncloth", 1, "", 7, 300000, 300000, 300000, 10, 5, 0, 50, 0.8],
+      [14256, "", "", "Felcloth", 1, "", 7, 50000, 50000, 50000, 40, 10, 0, 50, 0.8]
+    ]);
+    const deals = buildCraftingDeals(recipes, scan, "horde");
+    expect(deals[0].cooldownHours).toBe(96);
+    expect(deals[0].profit).toBe(Math.floor(300000 * 0.95) - 100000);
+    expect(deals[0].dailyPotential).toBe(Math.floor((deals[0].profit ?? 0) * 0.25));
+  });
+});
+
+describe("cross-house arbitrage & lookup", () => {
+  it("rejects misaligned snapshots and computes 5%/15% destination cuts", () => {
+    const h = makeScan([[14342, "", "", "Mooncloth", 1, "", 7, 100000, 100000, 100000, 10, 5, 0, 20, 0.7]], { ts: 1000 });
+    const a = makeScan([[14342, "", "", "Mooncloth", 1, "", 7, 110000, 110000, 110000, 10, 5, 0, 20, 0.7]], { ts: 2000 });
+    const n = makeScan([[14342, "", "", "Mooncloth", 1, "", 7, 150000, 150000, 150000, 10, 5, 0, 20, 0.7]], { ts: 1000 });
+    expect(() => assertAlignedHouseSnapshots({ horde: h, alliance: a, neutral: n })).toThrow();
+
+    const deals = buildCrossHouseDeals({ horde: h, alliance: { ...a, ts: 1000 }, neutral: n });
+    const hn = deals.find(d => d.buyHouse === "horde" && d.sellHouse === "neutral");
+    expect(hn?.cutPercent).toBe(15);
+    expect(hn?.profit).toBe(Math.floor(150000 * 0.85) - 100000);
+    expect(filterCrossHouseDeals(deals, { route: "horde" }).length).toBeGreaterThan(0);
+  });
+
+  it("searches catalog + three houses and keeps variants separate", () => {
+    const h = makeScan([
+      [14342, "", "", "Mooncloth", 1, "", 7, 100000, 100000, 100000, 5, 2, 0, 20, 0.7],
+      [14342, "b9", "", "Mooncloth of the Owl", 1, "", 7, 200000, 200000, 200000, 1, 1, 0, 1, 0.1]
+    ]);
+    const items = buildItemLookup({ horde: h }, null, { items: [[999, "Unlisted Relic", "Miscellaneous"]] });
+    expect(searchItemLookup(items, "mooncloth")).toHaveLength(2);
+    expect(searchItemLookup(items, "Unlisted Relic")).toHaveLength(1);
+  });
+});
+
+describe("Auctionator CBOR parser, waypoints & exports", () => {
+  it("parses serialized Auctionator CBOR chunks and converts to local scan", () => {
+    // Minimal CBOR map: { "16112": { "m": 12000, "h": { "2200": 12000 }, "a": { "2200": 4 } } }
+    const encodeUint = (major: number, n: number): number[] => {
+      const m = major << 5;
+      if (n < 24) return [m | n];
+      if (n < 256) return [m | 24, n];
+      if (n < 65536) return [m | 25, (n >> 8) & 255, n & 255];
+      return [m | 26, (n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
+    };
+    const encodeStr = (s: string): number[] => {
+      const bytes = [...new TextEncoder().encode(s)];
+      return [...encodeUint(3, bytes.length), ...bytes];
+    };
+    const cbor = new Uint8Array([
+      ...encodeUint(5, 1),
+      ...encodeStr("16112"),
+      ...encodeUint(5, 3),
+      ...encodeStr("m"),
+      ...encodeUint(0, 12000),
+      ...encodeStr("h"),
+      ...encodeUint(5, 1),
+      ...encodeStr("2200"),
+      ...encodeUint(0, 12000),
+      ...encodeStr("a"),
+      ...encodeUint(5, 1),
+      ...encodeStr("2200"),
+      ...encodeUint(0, 4)
+    ]);
+    const luaEscaped = [...cbor].map(b => `\\${String(b).padStart(3, "0")}`).join("");
+    const lua = `AUCTIONATOR_PRICE_DATABASE = {\n  ["PvP Horde"] = {\n    "${luaEscaped}",\n  },\n}\n`;
+    const parsed = parseAuctionator(new TextEncoder().encode(lua));
+    expect(parsed.latestDay).toBe(2200);
+    expect(parsed.prices.get(16112)?.price).toBe(12000);
+
+    const scan = auctionatorToScan(parsed, null, 1700000000000);
+    expect(scan.source).toBe("local");
+    expect(scan.rows).toHaveLength(1);
+  });
+
+  it("builds verified waypoints, multi-way macro, CSV & Auctionator shopping strings", () => {
+    const wp = vendorWaypoint({ id: 16112 });
+    expect(wp?.command).toContain("/way Dustwallow Marsh 36.5 30.4 Balai Lok'Wein");
+    expect(buildMultiWayMacro([wp, wp])).toBe(wp?.command);
+    expect(buildCsv(["name", "val"], [["=evil", 10]])).toContain(`"'=evil","10"`);
+    expect(buildAuctionatorSearchList("Vendor Ledger", ["Mooncloth", "Mooncloth"])).toBe(
+      `Vendor Ledger^"Mooncloth"`
+    );
+  });
+});

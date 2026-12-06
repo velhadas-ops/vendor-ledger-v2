@@ -28,7 +28,9 @@ function readLuaString(bytes, from) {
     if (next === undefined) break;
     if (next >= 48 && next <= 57) {
       let value = next - 48;
-      for (let digits = 1; digits < 3 && bytes[i + 1] >= 48 && bytes[i + 1] <= 57; digits++) value = value * 10 + bytes[++i] - 48;
+      for (let digits = 1; digits < 3 && bytes[i + 1] >= 48 && bytes[i + 1] <= 57; digits++) {
+        value = value * 10 + bytes[++i] - 48;
+      }
       output[write++] = value & 255;
     } else if (next === 120) {
       const hex = decoder.decode(bytes.slice(i + 1, i + 3));
@@ -48,6 +50,7 @@ export function decodeCbor(bytes) {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   let offset = 0;
   let nodes = 0;
+  const BREAK = Symbol("CBOR break");
   const ensure = count => { if (offset + count > bytes.length) throw new Error("Truncated Auctionator CBOR data."); };
   function number(size) {
     ensure(size);
@@ -84,7 +87,9 @@ export function decodeCbor(bytes) {
       if (extra === 21) return true;
       if (extra === 22 || extra === 23) return null;
       if (extra === 25) {
-        const half = number(2); const exponent = (half >> 10) & 31; const fraction = half & 1023;
+        const half = number(2);
+        const exponent = (half >> 10) & 31;
+        const fraction = half & 1023;
         return (half & 32768 ? -1 : 1) * (exponent === 31 ? fraction ? NaN : Infinity : exponent === 0 ? 2 ** -14 * (fraction / 1024) : 2 ** (exponent - 15) * (1 + fraction / 1024));
       }
       if (extra === 26) { ensure(4); const value = view.getFloat32(offset); offset += 4; return value; }
@@ -114,14 +119,18 @@ export function decodeCbor(bytes) {
     }
     if (major === 5) {
       const value = Object.create(null);
-      const add = () => { const key = read(depth + 1); const item = read(depth + 1); if (key === BREAK || item === BREAK) throw new Error("Invalid Auctionator map."); value[key instanceof Uint8Array ? decoder.decode(key) : String(key)] = item; };
+      const add = () => {
+        const key = read(depth + 1);
+        const item = read(depth + 1);
+        if (key === BREAK || item === BREAK) throw new Error("Invalid Auctionator map.");
+        value[key instanceof Uint8Array ? decoder.decode(key) : String(key)] = item;
+      };
       if (length === -1) { while (bytes[offset] !== 255) add(); offset++; }
       else for (let i = 0; i < length; i++) add();
       return value;
     }
     throw new Error("Unsupported Auctionator CBOR value.");
   }
-  const BREAK = Symbol("CBOR break");
   const result = read();
   if (offset !== bytes.length) throw new Error("Trailing bytes in Auctionator scan chunk.");
   return result;
@@ -160,34 +169,8 @@ export function parseAuctionator(buffer) {
       if (!previous || day >= previous.day) prices.set(id, { price, day, quantity: Number(value.a?.[day]) || 0 });
     }
   }
-  if (!chunks || !prices.size || latestDay < 0) throw new Error(`No usable serialized PvP Horde prices found (${chunks} chunks, ${prices.size} prices, day ${latestDay}). Run a full Auctionator scan and log out or /reload.`);
+  if (!chunks || !prices.size || latestDay < 0) {
+    throw new Error(`No usable serialized PvP Horde prices found (${chunks} chunks, ${prices.size} prices, day ${latestDay}). Run a full Auctionator scan and log out or /reload.`);
+  }
   return { prices, chunks, latestDay, latestCount: [...prices.values()].filter(item => item.day === latestDay).length };
-}
-
-export function auctionatorToScan(parsed, onlineScan, fileModified) {
-  const fields = ["id", "bkey", "sfx", "name", "q", "icon", "cls", "sub", "ilvl", "req", "minp", "mkt", "med", "qty", "n", "chg24", "inv", "sold_per_day", "sale_rate", "avg_sale", "stock_qty", "stock_source"];
-  const onlineIndex = onlineScan?.fields ? Object.fromEntries(onlineScan.fields.map((field, index) => [field, index])) : null;
-  const meta = new Map();
-  if (onlineIndex) for (const row of onlineScan.rows) {
-    if (!row[onlineIndex.bkey] && !row[onlineIndex.sfx]) meta.set(Number(row[onlineIndex.id]), row);
-  }
-  const rows = [];
-  for (const [id, item] of parsed.prices) {
-    if (item.day !== parsed.latestDay) continue;
-    const row = meta.get(id);
-    const get = field => row?.[onlineIndex[field]];
-    rows.push([
-      id, "", "", get("name") || `Item #${id}`, get("q") ?? 1, get("icon") || "",
-      get("cls") ?? 0, get("sub") ?? 0, get("ilvl") ?? 0, get("req") ?? 0,
-      item.price, get("mkt") ?? 0, item.price, item.quantity, 0, 0, 0,
-      get("sold_per_day") ?? 0, get("sale_rate") ?? 0, get("avg_sale") ?? 0,
-      Number(get("qty")) > 0 ? Number(get("qty")) : item.quantity,
-      Number(get("qty")) > 0 ? "api" : "local-peak"
-    ]);
-  }
-  return {
-    region: "eu", faction: "horde", label: "PvP", source: "local",
-    ts: Math.floor(fileModified / 1000), observationDay: parsed.latestDay,
-    metadataTs: onlineScan?.ts ?? null, fields, rows
-  };
 }

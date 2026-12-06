@@ -1,0 +1,457 @@
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
+import { ChevronDown, Download, RotateCcw, Search } from "lucide-react";
+import { downloadCsv } from "../domain/csv.ts";
+import { roiPercent } from "../domain/money.ts";
+import { filterAndSort } from "../domain/opportunities.ts";
+import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
+import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
+import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
+import { Money } from "../components/Money.tsx";
+import { StockSpeed } from "../components/StockSpeed.tsx";
+import { VendorBadge } from "../components/VendorBadge.tsx";
+import { OpportunityExpandedDetail } from "./TradeNowView.tsx";
+
+interface OpportunitiesViewProps {
+  items: OpportunityItem[];
+  firstAidBooks: OpportunityItem[];
+  vendors: VendorCatalog | null;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  hideSpikes: boolean;
+  watchlistSet: ReadonlySet<number>;
+  ignoredSet: ReadonlySet<number>;
+  onToggleWatchlist: (id: number) => void;
+  onToggleIgnored: (id: number) => void;
+  onOpenLookup: (query: string) => void;
+}
+
+type SortKey = "potential" | "profit" | "demand" | "stockDays" | "roi" | "cost" | "floor" | "name";
+
+export function OpportunitiesView({
+  items,
+  firstAidBooks,
+  vendors,
+  houseFloors,
+  hideSpikes,
+  watchlistSet,
+  ignoredSet,
+  onToggleWatchlist,
+  onToggleIgnored,
+  onOpenLookup
+}: OpportunitiesViewProps) {
+  const [category, setCategory] = useState("all");
+  const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
+  const [minProfit, setMinProfit] = useState("0");
+  const [minRoi, setMinRoi] = useState("0");
+  const [maxCost, setMaxCost] = useState("");
+  const [minDemand, setMinDemand] = useState("1");
+  const [maxStockDays, setMaxStockDays] = useState("");
+  const [sort, setSort] = useState<SortKey>("potential");
+  const [direction, setDirection] = useState<"asc" | "desc">("desc");
+  const [limit, setLimit] = useState(50);
+  const [expandedId, setExpandedId] = useState<number | null>(null);
+
+  const candidates = useMemo(() => {
+    if (category === "firstaid") return firstAidBooks;
+    if (category === "manuals") {
+      const bookIds = new Set(firstAidBooks.map(b => b.id));
+      return [...items.filter(i => i.category === "manuals" && !bookIds.has(i.id)), ...firstAidBooks];
+    }
+    return items;
+  }, [category, items, firstAidBooks]);
+
+  const filtered = useMemo(
+    () =>
+      filterAndSort(candidates, {
+        query: deferredQuery,
+        category: category === "firstaid" ? "all" : category,
+        minProfit,
+        minDemand,
+        minRoi,
+        maxCost,
+        maxListings: "",
+        maxStockDays,
+        sort,
+        direction,
+        includeLosses: category === "firstaid" || category === "manuals",
+        hideSpikes,
+        ignoredIds: ignoredSet
+      }),
+    [candidates, deferredQuery, category, minProfit, minDemand, minRoi, maxCost, maxStockDays, sort, direction, hideSpikes, ignoredSet]
+  );
+
+  const toggleSort = (col: SortKey) => {
+    if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
+    else {
+      setSort(col);
+      setDirection(["name", "cost", "stockDays"].includes(col) ? "asc" : "desc");
+    }
+  };
+
+  const reset = () => {
+    const defaultDemand = category === "firstaid" || category === "manuals" ? "0" : "1";
+    setQuery("");
+    setMinProfit("0");
+    setMinRoi("0");
+    setMaxCost("");
+    setMinDemand(defaultDemand);
+    setMaxStockDays("");
+    setSort("potential");
+    setDirection("desc");
+    setLimit(50);
+  };
+
+  const visible = filtered.slice(0, limit);
+
+  return (
+    <div className="space-y-4">
+      <section className="fv-panel p-5 sm:p-6">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
+              THE WATCHLIST <span className="fv-sep" /> EU PVP HORDE
+            </div>
+            <h1 className="font-ui text-[28px] sm:text-[31px] font-bold text-[#fff3da] leading-tight mt-1">
+              Vendor opportunities
+            </h1>
+            <p className="text-[13.5px] text-[#978a73] mt-1 max-w-2xl">
+              Compare every WoW Forever vendor item against Horde buyouts (5% cut removed), with Alliance & Blackwater floors shown alongside for reference.
+            </p>
+          </div>
+          <button
+            type="button"
+            disabled={!filtered.length}
+            onClick={() =>
+              downloadCsv(
+                "vendor-ledger-opportunities.csv",
+                ["item_id", "item", "category", "vendor_cost", "horde_floor", "net_profit", "roi_pct", "est_sales_day", "potential_day"],
+                filtered.map(i => [
+                  i.id,
+                  i.name,
+                  i.category,
+                  i.cost,
+                  i.listed === false ? "" : i.floor,
+                  i.profit ?? "",
+                  i.roi !== null ? Math.round(i.roi * 100) : "",
+                  i.demand,
+                  Math.round(i.potential)
+                ])
+              )
+            }
+            className="fv-btn-ghost px-3 py-1.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+          >
+            <Download className="w-3.5 h-3.5" />
+            Export CSV
+          </button>
+        </div>
+
+        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
+          <div className="fv-stat-cell px-4 py-3">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">PROFITABLE MATCHES</div>
+            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{items.length.toLocaleString()}</div>
+            <div className="text-[11px] text-[#6e6354]">Above vendor cost after 5%</div>
+          </div>
+          <div className="fv-stat-cell px-4 py-3">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">FILTERED RESULTS</div>
+            <div className="text-[21px] font-bold text-[#f3e9d7] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
+            <div className="text-[11px] text-[#6e6354]">Matching active filters</div>
+          </div>
+          <div className="fv-stat-cell px-4 py-3">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">VENDOR CATALOG</div>
+            <div className="text-[21px] font-bold text-[#f3e9d7] mt-0.5 tabular">
+              {vendors ? Object.keys(vendors).length.toLocaleString() : "—"}
+            </div>
+            <div className="text-[11px] text-[#6e6354]">Project Shatari / Wowhead</div>
+          </div>
+          <div className="fv-stat-cell px-4 py-3">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#978a73]">HORDE AH CUT</div>
+            <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">5%</div>
+            <div className="text-[11px] text-[#6e6354]">Already removed from profit</div>
+          </div>
+        </div>
+      </section>
+
+      {/* Category Chips */}
+      <div className="flex flex-wrap items-center gap-1.5">
+        {[
+          ["all", "All goods"],
+          ["firstaid", "First Aid books (4)"],
+          ["manuals", "Manuals"],
+          ["recipes", "Recipes"],
+          ["potions", "Potions"],
+          ["supplies", "Other supplies"]
+        ].map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            onClick={() => {
+              setCategory(key);
+              if ((key === "firstaid" || key === "manuals") && minDemand === "1") setMinDemand("0");
+              setLimit(50);
+            }}
+            className={`h-[34px] px-3 rounded-[8px] font-ui text-[13px] font-bold cursor-pointer ${
+              category === key ? "fv-pill-active" : "fv-pill"
+            }`}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+
+      <section className="fv-panel overflow-hidden">
+        <div className="p-3.5 sm:p-4 border-b border-[rgba(214,177,120,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#978a73]">
+          <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
+            <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+            <input
+              type="search"
+              value={query}
+              onChange={e => setQuery(e.target.value)}
+              placeholder="Search vendor goods by name or ID…"
+              className="w-full bg-transparent text-[13px] text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
+            />
+          </div>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Min profit (g)</span>
+            <input
+              type="number"
+              min={0}
+              step="0.05"
+              value={minProfit}
+              onChange={e => setMinProfit(e.target.value)}
+              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Min ROI %</span>
+            <input
+              type="number"
+              min={0}
+              step="5"
+              value={minRoi}
+              onChange={e => setMinRoi(e.target.value)}
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Min sales/d</span>
+            <input
+              type="number"
+              min={0}
+              step="1"
+              value={minDemand}
+              onChange={e => setMinDemand(e.target.value)}
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Max stock (d)</span>
+            <input
+              type="number"
+              min={0.1}
+              step="0.5"
+              value={maxStockDays}
+              onChange={e => setMaxStockDays(e.target.value)}
+              placeholder="Any"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+            />
+          </label>
+          <label className="inline-flex items-center gap-1.5">
+            <span>Max cost (g)</span>
+            <input
+              type="number"
+              min={0}
+              step="0.1"
+              value={maxCost}
+              onChange={e => setMaxCost(e.target.value)}
+              placeholder="Any"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f3e9d7] tabular focus:outline-none"
+            />
+          </label>
+          <button
+            type="button"
+            onClick={reset}
+            className="inline-flex items-center gap-1 text-[#978a73] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+          >
+            <RotateCcw className="w-3 h-3" />
+            Reset
+          </button>
+        </div>
+
+        <div className="overflow-x-auto">
+          <table className="w-full border-collapse min-w-[820px]">
+            <thead>
+              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#978a73]">
+                <th className="py-3 pl-4 pr-3 text-left">
+                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    ITEM & VENDOR {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right w-[125px]">
+                  <button type="button" onClick={() => toggleSort("cost")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    VENDOR {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right w-[180px]">
+                  <button type="button" onClick={() => toggleSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    AH FLOORS (H · A · B) {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right w-[140px]">
+                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    NET PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right w-[130px]">
+                  <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    SALES / SPEED {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 px-3 text-right w-[135px]">
+                  <button type="button" onClick={() => toggleSort("potential")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    POTENTIAL {sort === "potential" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  </button>
+                </th>
+                <th className="py-3 pl-1 pr-3 w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {!visible.length ? (
+                <tr>
+                  <td colSpan={7} className="py-12 text-center text-sm text-[#978a73]">
+                    No vendor flips match these filters.
+                    {query.trim() && (
+                      <button
+                        type="button"
+                        onClick={() => onOpenLookup(query)}
+                        className="text-[#f3c95f] hover:underline ml-2 cursor-pointer"
+                      >
+                        Search all EU PvP items for “{query}” ↗
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              ) : (
+                visible.map(item => {
+                  const open = expandedId === item.id;
+                  const floors = houseFloors.get(item.id);
+                  const pos = item.profit !== null && item.profit > 0;
+                  const neg = item.profit !== null && item.profit < 0;
+                  return (
+                    <Fragment key={item.id}>
+                      <tr
+                        onClick={() => setExpandedId(open ? null : item.id)}
+                        className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                      >
+                        <td className="py-2.5 pl-4 pr-3">
+                          <div className="flex items-center gap-3 min-w-0">
+                            <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`font-ui text-[15px] font-bold leading-snug ${rarityTextClass(item.quality)}`}>
+                                  {item.name}
+                                </span>
+                                <AnomalyBadge anomaly={item.anomaly} />
+                              </div>
+                              <div className="mt-0.5">
+                                <VendorBadge item={item} vendors={vendors} compact />
+                              </div>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 text-right align-middle">
+                          <Money value={item.cost} />
+                        </td>
+
+                        <td className="py-2.5 px-3 text-right align-middle">
+                          <div className="flex flex-col items-end gap-0.5">
+                            <div className="inline-flex items-center gap-1.5">
+                              <span className="text-[10px] font-bold text-[#e0503f]">H</span>
+                              <Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="sm" />
+                            </div>
+                            <div className="inline-flex items-center gap-2 text-[11px] text-[#978a73]">
+                              <span className="inline-flex items-center gap-1">
+                                <b className="text-[#4f93ea] font-semibold">A</b>
+                                <Money value={floors?.alliance} size="sm" tone="muted" />
+                              </span>
+                              <span className="inline-flex items-center gap-1">
+                                <b className="text-[#e0ad4a] font-semibold">B</b>
+                                <Money value={floors?.neutral} size="sm" tone="muted" />
+                              </span>
+                            </div>
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 text-right align-middle">
+                          <Money
+                            value={item.profit}
+                            sign={pos ? "+" : neg ? "−" : ""}
+                            tone={pos ? "positive" : neg ? "negative" : "muted"}
+                            emptyText="Unlisted"
+                          />
+                          <div
+                            className={`text-[11px] font-bold mt-0.5 tabular ${
+                              pos ? "text-[#7fbf84]" : neg ? "text-[#d0806f]" : "text-[#6e6354]"
+                            }`}
+                          >
+                            {item.roi !== null ? `${pos ? "+" : ""}${roiPercent(item.roi)}` : "Check AH"}
+                          </div>
+                        </td>
+
+                        <td className="py-2.5 px-3 text-right align-middle">
+                          <StockSpeed demand={item.demand} stockDays={item.stockDays} stockQty={item.stockQty} />
+                        </td>
+
+                        <td className="py-2.5 px-3 text-right align-middle">
+                          <Money value={pos && item.demand > 0 ? item.potential : null} tone="gold" />
+                        </td>
+
+                        <td className="py-2.5 pl-1 pr-3 text-right">
+                          <ChevronDown
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
+                              open ? "rotate-180 text-[#f3c95f]" : ""
+                            }`}
+                          />
+                        </td>
+                      </tr>
+                      {open && (
+                        <tr>
+                          <td colSpan={7} className="p-0">
+                            <OpportunityExpandedDetail
+                              item={item}
+                              vendors={vendors}
+                              floors={floors}
+                              isWatched={watchlistSet.has(item.id)}
+                              isIgnored={ignoredSet.has(item.id)}
+                              onToggleWatchlist={onToggleWatchlist}
+                              onToggleIgnored={onToggleIgnored}
+                            />
+                          </td>
+                        </tr>
+                      )}
+                    </Fragment>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(214,177,120,0.12)] text-xs text-[#978a73]">
+          <span>
+            Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()} items
+          </span>
+          {filtered.length > limit && (
+            <button
+              type="button"
+              onClick={() => setLimit(l => l + 50)}
+              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
+            >
+              Show 50 more
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}

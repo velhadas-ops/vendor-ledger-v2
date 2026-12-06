@@ -13,7 +13,7 @@ const response = input ? await readFile(path.resolve(input), "utf8") : await (as
 const payload = JSON.parse(response);
 if (!Array.isArray(payload.data) || payload.data.length < 1000) throw new Error("Unexpected NPC catalog format");
 
-const vendorItems = JSON.parse(await readFile(path.join(root, "dist", "vendor-items.json"), "utf8"));
+const vendorItems = JSON.parse(await readFile(path.join(root, "public", "vendor-items.json"), "utf8"));
 const ids = new Set(Object.values(vendorItems).map(item => Number(item.npc)).filter(Number.isSafeInteger));
 const names = new Map(payload.data.filter(npc => ids.has(Number(npc.id)) && npc.name).map(npc => [Number(npc.id), { name: npc.name, zone: npc.zone || null }]));
 // NPCs absent from the Everlook export, checked against Forever Quest Log, Out of Games,
@@ -31,6 +31,6 @@ const extras = {
 for (const [id, npc] of Object.entries(extras)) if (ids.has(Number(id))) names.set(Number(id), npc);
 const catalog = Object.fromEntries([...names].sort(([a], [b]) => a - b));
 const output = `// Vendor NPC names from ${source}; waypoint coordinates are kept separately.\nexport const VENDOR_NPCS = Object.freeze(${JSON.stringify(catalog, null, 2)});\n`;
-await writeFile(path.join(root, "dist", "vendor-npcs.js"), output);
+await writeFile(path.join(root, "src", "data", "vendor-npcs.js"), output);
 const missing = [...ids].filter(id => !names.has(id)).sort((a, b) => a - b);
 console.log(`Saved ${names.size}/${ids.size} vendor names. Missing NPC IDs: ${missing.join(", ") || "none"}.`);

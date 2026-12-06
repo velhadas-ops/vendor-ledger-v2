@@ -1,0 +1,627 @@
+import { useEffect, useMemo, useState } from "react";
+import {
+  AlertTriangle,
+  ArrowLeftRight,
+  BadgePercent,
+  Flame,
+  Hammer,
+  Menu,
+  Radio,
+  RefreshCw,
+  Repeat2,
+  Search,
+  Star,
+  Store,
+  Target,
+  X
+} from "lucide-react";
+import { tradePicks } from "./domain/opportunities.ts";
+import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
+import { CompanionModal } from "./components/CompanionModal.tsx";
+import { useMarketData } from "./hooks/useMarketData.ts";
+import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
+import { CraftingView } from "./views/CraftingView.tsx";
+import { CrossHouseView } from "./views/CrossHouseView.tsx";
+import { GoldGoalView } from "./views/GoldGoalView.tsx";
+import { ItemLookupView } from "./views/ItemLookupView.tsx";
+import { OpportunitiesView } from "./views/OpportunitiesView.tsx";
+import { ReverseFlipsView } from "./views/ReverseFlipsView.tsx";
+import { TradeNowView } from "./views/TradeNowView.tsx";
+import { WatchlistView } from "./views/WatchlistView.tsx";
+
+const HASH_TO_VIEW: Record<string, ViewId> = {
+  "#trade-now": "trade",
+  "#opportunities": "opportunities",
+  "#crafting": "crafting",
+  "#cross-house": "cross",
+  "#reverse-flips": "reverse",
+  "#gold-goal": "goal",
+  "#item-lookup": "lookup",
+  "#watchlist": "watchlist"
+};
+
+const VIEW_TO_HASH: Record<ViewId, string> = {
+  trade: "#trade-now",
+  opportunities: "#opportunities",
+  crafting: "#crafting",
+  cross: "#cross-house",
+  reverse: "#reverse-flips",
+  goal: "#gold-goal",
+  lookup: "#item-lookup",
+  watchlist: "#watchlist"
+};
+
+function initialViewFromHash(): ViewId {
+  if (typeof window === "undefined") return "crafting";
+  return HASH_TO_VIEW[location.hash] || "trade";
+}
+
+export function App() {
+  const {
+    prefs,
+    watchlistSet,
+    ignoredSet,
+    goalCheckedSet,
+    toggleHonored,
+    toggleVendorReagents,
+    toggleHideSpikes,
+    toggleWatchlist,
+    toggleIgnored,
+    clearIgnored,
+    toggleGoalChecked,
+    clearGoalChecked,
+    setProfessionSkill
+  } = useTraderPrefs();
+
+  const market = useMarketData(prefs.honoredDiscount);
+
+  const [view, setView] = useState<ViewId>(initialViewFromHash);
+  const [lookupQuery, setLookupQuery] = useState("");
+  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [companionModalOpen, setCompanionModalOpen] = useState(false);
+  const [mobileNavOpen, setMobileNavOpen] = useState(false);
+
+  const selectView = (next: ViewId) => {
+    setView(next);
+    setMobileNavOpen(false);
+    const hash = VIEW_TO_HASH[next];
+    if (location.hash !== hash) history.replaceState(null, "", hash);
+  };
+
+  useEffect(() => {
+    const onHash = () => {
+      const mapped = HASH_TO_VIEW[location.hash];
+      if (mapped) setView(mapped);
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K or "/" opens Command Palette
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        setPaletteOpen(open => !open);
+        return;
+      }
+      if (
+        e.key === "/" &&
+        !paletteOpen &&
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement)
+      ) {
+        e.preventDefault();
+        setPaletteOpen(true);
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [paletteOpen]);
+
+  const fastFlipsCount = useMemo(
+    () => tradePicks(market.opportunities, { hideSpikes: prefs.hideSpikes, ignoredIds: ignoredSet }).length,
+    [market.opportunities, prefs.hideSpikes, ignoredSet]
+  );
+
+  const scanFreshness = useMemo(() => {
+    if (market.source === "local") {
+      return market.localModified
+        ? `Auctionator · ${new Date(market.localModified).toLocaleTimeString()}`
+        : "Waiting for local scan";
+    }
+    if (!market.onlineScan) return market.loading ? "Connecting…" : "No snapshot";
+    const mins = Math.max(0, Math.round((Date.now() - market.onlineScan.ts * 1000) / 60000));
+    return mins < 2 ? "Blizzard update · just now" : `Blizzard update · ${mins}m ago`;
+  }, [market.source, market.localModified, market.onlineScan, market.loading]);
+
+  const navItems: {
+    id: ViewId;
+    label: string;
+    sub: string;
+    count?: number | string;
+    icon: React.ComponentType<{ className?: string }>;
+    highlight?: boolean;
+  }[] = [
+    { id: "trade", label: "Trade now", sub: "Fast-selling Horde flips", count: fastFlipsCount, icon: Flame },
+    {
+      id: "opportunities",
+      label: "Vendor opportunities",
+      sub: "All vendor → AH flips",
+      count: market.opportunities.length,
+      icon: Store
+    },
+    {
+      id: "crafting",
+      label: "Crafting profits",
+      sub: "8 professions · vendor mats",
+      count: market.recipeData?.recipes.length,
+      icon: Hammer,
+      highlight: true
+    },
+    {
+      id: "cross",
+      label: "Cross-house",
+      sub: "Horde ↔ Blackwater ↔ Ally",
+      count: market.crossHouseDeals.length,
+      icon: ArrowLeftRight
+    },
+    {
+      id: "reverse",
+      label: "AH to vendor",
+      sub: "Instant sellbacks (0% cut)",
+      count: market.reverseOpportunities.length,
+      icon: Repeat2
+    },
+    { id: "goal", label: "Gold goal", sub: "Multi-wave route planner", icon: Target },
+    { id: "lookup", label: "Item lookup", sub: "Full catalog & 3-house check", icon: Search },
+    {
+      id: "watchlist",
+      label: "Watchlist",
+      sub: "Starred & hidden items",
+      count: prefs.watchlistIds.length || undefined,
+      icon: Star
+    }
+  ];
+
+  const handleGlobalSearch = (q: string) => {
+    setLookupQuery(q);
+    selectView("lookup");
+  };
+
+  return (
+    <div className="min-h-dvh flex flex-col">
+      {/* Top Global Bar matching Umbral Market .unav */}
+      <header
+        className="sticky top-0 z-40 h-[56px] border-b border-[rgba(214,177,120,0.16)] px-4 sm:px-6 flex items-center justify-between gap-3"
+        style={{
+          background: "linear-gradient(180deg, rgba(23,19,16,0.96) 0%, rgba(15,12,10,0.98) 100%)",
+          backdropFilter: "blur(12px)"
+        }}
+      >
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={() => setMobileNavOpen(o => !o)}
+            className="lg:hidden p-1.5 rounded-[7px] fv-btn-ghost cursor-pointer"
+            aria-label="Toggle navigation menu"
+          >
+            {mobileNavOpen ? <X className="w-4 h-4" /> : <Menu className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => selectView("trade")}
+            className="inline-flex items-center gap-2.5 text-left cursor-pointer group"
+          >
+            <span className="w-8 h-8 rounded-[7px] grid place-items-center bg-[#1b1612] border border-[#c9a36b]/55 shadow-[0_0_16px_-6px_rgba(243,201,95,0.65)]">
+              <svg className="w-5 h-5 stroke-[#f3c95f] fill-[#231c16]" viewBox="0 0 40 40" strokeWidth="2.1">
+                <path d="M20 3 35 11v18L20 37 5 29V11Z" />
+                <path d="M12 16h16M14 22h12M20 9v22" />
+              </svg>
+            </span>
+            <span className="leading-none">
+              <span className="font-display text-[14px] font-bold tracking-[0.16em] text-[#f3e9d7] block">
+                VENDOR <span className="text-[#f3c95f]">LEDGER</span>
+              </span>
+              <span className="text-[9.5px] font-bold tracking-[0.18em] uppercase text-[#978a73] block mt-0.5">
+                WOW FOREVER · V2
+              </span>
+            </span>
+          </button>
+
+          <span className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold fv-horde-pill">
+            <span className="w-1.5 h-1.5 rounded-full bg-[#e0503f]" />
+            EU · PvP · Horde
+          </span>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Live freshness pill */}
+          <div className="hidden md:inline-flex items-center gap-2 px-2.5 py-1 rounded-[7px] bg-[#0d0b09] border border-[rgba(214,177,120,0.12)] text-[11px] text-[#cdbfa7]">
+            <span
+              className={`w-2 h-2 rounded-full ${
+                market.marketError
+                  ? "bg-[#f07a62]"
+                  : market.loading
+                    ? "bg-[#f3c95f] animate-pulse"
+                    : "bg-[#8fd494] shadow-[0_0_8px_#8fd494]"
+              }`}
+            />
+            <span>{market.marketError ? "Feed offline" : scanFreshness}</span>
+          </div>
+
+          {/* Honored -10% toggle */}
+          <button
+            type="button"
+            onClick={toggleHonored}
+            title="Apply 10% Honored faction reputation discount to vendor buy prices"
+            className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+              prefs.honoredDiscount ? "fv-pill-active" : "fv-btn-ghost"
+            }`}
+          >
+            <BadgePercent className="w-3.5 h-3.5" />
+            <span>Honored −10%</span>
+          </button>
+
+          {/* Hide Spike Traps toggle */}
+          <button
+            type="button"
+            onClick={toggleHideSpikes}
+            title="Hide items where AH floor is ≥2.2× market value (reset / bait traps)"
+            className={`hidden xl:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+              prefs.hideSpikes ? "fv-pill-active" : "fv-btn-ghost"
+            }`}
+          >
+            <AlertTriangle className="w-3.5 h-3.5" />
+            <span>Hide traps</span>
+          </button>
+
+          {/* Refresh button */}
+          <button
+            type="button"
+            onClick={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
+            disabled={market.loading}
+            className="fv-btn-primary h-8 px-3 rounded-[7px] text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+          >
+            <RefreshCw className={`w-3.5 h-3.5 ${market.loading ? "animate-spin" : ""}`} />
+            <span className="hidden sm:inline">Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      {/* Umbral-style Sticky Market Utility Bar */}
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-4">
+        <div className="fv-bar px-3.5 py-2.5 flex flex-wrap items-center gap-3">
+          {/* Source Switcher */}
+          <div className="fv-inset rounded-[9px] p-0.5 inline-flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => market.setSource("api")}
+              className={`px-3 h-8 rounded-[7px] text-xs font-semibold cursor-pointer transition-colors ${
+                market.source === "api" ? "fv-horde-pill" : "text-[#978a73] hover:text-[#f3e9d7]"
+              }`}
+            >
+              Online AH (EU PvP Horde)
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                market.setSource("local");
+                void market.pollLocal();
+              }}
+              className={`px-3 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                market.source === "local" ? "fv-pill-active" : "text-[#978a73] hover:text-[#f3e9d7]"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${market.companionOnline ? "bg-[#8fd494]" : "bg-[#6e6354]"}`}
+              />
+              Auctionator Local
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setCompanionModalOpen(true)}
+            className="fv-btn-ghost h-8 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Radio className="w-3.5 h-3.5 text-[#c9a36b]" />
+            <span className="hidden md:inline">Companion</span>
+          </button>
+
+          {/* Command Palette / Quick Search Bar */}
+          <button
+            type="button"
+            onClick={() => setPaletteOpen(true)}
+            className="fv-inset h-9 px-3.5 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[13px] text-[#6e6354] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
+          >
+            <span className="inline-flex items-center gap-2 truncate">
+              <Search className="w-4 h-4 text-[#978a73] shrink-0" />
+              <span className="truncate">Search any EU PvP item, ID, or jump to a desk…</span>
+            </span>
+            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#1b1612] border border-[rgba(214,177,120,0.2)] text-[10px] font-bold text-[#c9a36b]">
+              / or Ctrl K
+            </kbd>
+          </button>
+
+          {/* Quick counts summary */}
+          <div className="hidden xl:flex items-center gap-4 text-xs text-[#978a73] pl-1">
+            <div>
+              <span className="text-[10px] uppercase tracking-wider block text-[#6e6354]">SCANNED</span>
+              <span className="font-bold text-[#f3e9d7] tabular">
+                {market.activeScan ? market.activeScan.rows.length.toLocaleString() : "—"}
+              </span>
+            </div>
+            <div className="h-6 w-px bg-[rgba(214,177,120,0.14)]" />
+            <div>
+              <span className="text-[10px] uppercase tracking-wider block text-[#6e6354]">HORDE FLIPS</span>
+              <span className="font-bold text-[#8fd494] tabular">{market.opportunities.length.toLocaleString()}</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* Main 2-Column Workspace */}
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
+        {/* Left Sidebar (Umbral Browse panel) */}
+        <aside className={`${mobileNavOpen ? "block" : "hidden"} lg:block lg:sticky lg:top-[74px] space-y-3`}>
+          <nav className="fv-panel p-3" aria-label="Trading desks">
+            <div className="px-2.5 pt-1 pb-2.5">
+              <span className="fv-diamond-head font-ui text-[15.5px] font-bold text-[#f3c95f]">
+                Browse Desks
+              </span>
+            </div>
+
+            <div className="space-y-1">
+              {navItems.map(item => {
+                const Icon = item.icon;
+                const active = view === item.id;
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => selectView(item.id)}
+                    className={`w-full flex items-center justify-between gap-2.5 px-2.5 py-2 rounded-[7px] text-left transition-all cursor-pointer ${
+                      active
+                        ? "fv-pill-active"
+                        : item.highlight
+                          ? "bg-[#f3c95f]/[0.04] border border-[rgba(243,201,95,0.22)] hover:border-[rgba(243,201,95,0.45)] text-[#f3e9d7]"
+                          : "border border-transparent hover:bg-[#231c16]/80 text-[#cdbfa7] hover:text-[#f3e9d7]"
+                    }`}
+                  >
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <span
+                        className={`w-7 h-7 rounded-[6px] grid place-items-center shrink-0 border ${
+                          active
+                            ? "bg-[#231c16] border-[#f3c95f]/45 text-[#ffdf8e]"
+                            : "bg-[#110e0b] border-[rgba(214,177,120,0.14)] text-[#c9a36b]"
+                        }`}
+                      >
+                        <Icon className="w-3.5 h-3.5" />
+                      </span>
+                      <div className="min-w-0">
+                        <div className="font-ui text-[14px] font-bold leading-tight truncate">{item.label}</div>
+                        <div className="text-[10.5px] text-[#6e6354] truncate">{item.sub}</div>
+                      </div>
+                    </div>
+                    {item.count !== undefined && (
+                      <span
+                        className={`text-[11px] font-semibold tabular shrink-0 ${
+                          active ? "text-[#ffdf8e]" : "text-[#6e6354]"
+                        }`}
+                      >
+                        {item.count.toLocaleString()}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </nav>
+
+          {/* Compact Trader Toggles on Sidebar */}
+          <div className="fv-panel p-3.5 space-y-2.5 text-xs">
+            <div className="text-[10px] font-bold uppercase tracking-[0.15em] text-[#978a73]">
+              TRADER MODIFIERS
+            </div>
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+              <span>Honored vendor −10%</span>
+              <input
+                type="checkbox"
+                checked={prefs.honoredDiscount}
+                onChange={toggleHonored}
+                className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+              <span>Vendor mats in crafting</span>
+              <input
+                type="checkbox"
+                checked={prefs.useVendorReagents}
+                onChange={toggleVendorReagents}
+                className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
+              />
+            </label>
+            <label className="flex items-center justify-between gap-2 cursor-pointer text-[#cdbfa7]">
+              <span>Hide ≥2.2× spike traps</span>
+              <input
+                type="checkbox"
+                checked={prefs.hideSpikes}
+                onChange={toggleHideSpikes}
+                className="accent-[#f3c95f] w-4 h-4 cursor-pointer"
+              />
+            </label>
+          </div>
+        </aside>
+
+        {/* Active Desk View */}
+        <main className="min-w-0">
+          {market.marketError && (
+            <div className="mb-4 p-3.5 rounded-[9px] bg-[#f07a62]/10 border border-[#f07a62]/30 text-xs text-[#f07a62] flex items-center justify-between gap-3">
+              <span>Could not load Umbral Market EU PvP Horde feed: {market.marketError}</span>
+              <button
+                type="button"
+                onClick={() => market.loadMarket(true)}
+                className="fv-btn-ghost px-2.5 py-1 rounded-[6px] text-xs font-semibold shrink-0 cursor-pointer"
+              >
+                Retry
+              </button>
+            </div>
+          )}
+
+          {view === "trade" && (
+            <TradeNowView
+              items={market.opportunities}
+              vendors={market.vendors}
+              houseFloors={market.houseFloors}
+              hideSpikes={prefs.hideSpikes}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+            />
+          )}
+
+          {view === "opportunities" && (
+            <OpportunitiesView
+              items={market.opportunities}
+              firstAidBooks={market.firstAidBooks}
+              vendors={market.vendors}
+              houseFloors={market.houseFloors}
+              hideSpikes={prefs.hideSpikes}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+              onOpenLookup={handleGlobalSearch}
+            />
+          )}
+
+          {view === "crafting" && (
+            <CraftingView
+              recipeData={market.recipeData}
+              recipeLoading={market.recipeLoading}
+              recipeError={market.recipeError}
+              onlineScan={market.onlineScan}
+              houseScans={market.houseScans}
+              localScan={market.localScan}
+              itemCatalog={market.itemCatalog}
+              vendors={market.vendors}
+              honoredDiscount={prefs.honoredDiscount}
+              useVendorReagents={prefs.useVendorReagents}
+              hideSpikes={prefs.hideSpikes}
+              onToggleVendorReagents={toggleVendorReagents}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+              myProfessions={prefs.myProfessions}
+              onSetProfessionSkill={setProfessionSkill}
+            />
+          )}
+
+          {view === "cross" && (
+            <CrossHouseView
+              deals={market.crossHouseDeals}
+              houseScans={market.houseScans}
+              loading={market.crossLoading}
+              error={market.crossError}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+            />
+          )}
+
+          {view === "reverse" && (
+            <ReverseFlipsView
+              items={market.reverseOpportunities}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+            />
+          )}
+
+          {view === "goal" && (
+            <GoldGoalView
+              items={market.opportunities}
+              vendors={market.vendors}
+              ignoredSet={ignoredSet}
+              goalCheckedSet={goalCheckedSet}
+              onToggleGoalChecked={toggleGoalChecked}
+              onClearGoalChecked={clearGoalChecked}
+            />
+          )}
+
+          {view === "lookup" && (
+            <ItemLookupView
+              items={market.lookupItems}
+              vendors={market.vendors}
+              honoredDiscount={prefs.honoredDiscount}
+              query={lookupQuery}
+              onQueryChange={setLookupQuery}
+              watchlistSet={watchlistSet}
+              onToggleWatchlist={toggleWatchlist}
+            />
+          )}
+
+          {view === "watchlist" && (
+            <WatchlistView
+              lookupItems={market.lookupItems}
+              vendors={market.vendors}
+              honoredDiscount={prefs.honoredDiscount}
+              watchlistIds={prefs.watchlistIds}
+              ignoredIds={prefs.ignoredIds}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
+              onClearIgnored={clearIgnored}
+            />
+          )}
+        </main>
+      </div>
+
+      {/* Footer matching Umbral Market .fv-foot */}
+      <footer className="mt-8 border-t border-[rgba(214,177,120,0.12)] py-6 px-4 text-center text-xs text-[#6e6354] space-y-2">
+        <p>
+          Auction prices & recipes powered by{" "}
+          <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
+            Umbral Market
+          </a>{" "}
+          · Vendor prices via{" "}
+          <a href="https://github.com/erorus/shatari-data" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
+            Project Shatari / Wowhead
+          </a>{" "}
+          · Sellbacks via{" "}
+          <a href="https://gblaku.github.io/wow-forever-kb/" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
+            Forever KB
+          </a>{" "}
+          · Waypoints via{" "}
+          <a href="https://azeroth.wiki/forever/map" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
+            Azeroth Wiki
+          </a>
+        </p>
+        <p className="text-[11px] text-[#6e6354]/80">
+          Vendor Ledger v2 · EU PvP Horde · Always verify live listings, stack sizes, vendor stock, and AH deposits in game before trading.
+        </p>
+      </footer>
+
+      <CommandPalette
+        open={paletteOpen}
+        onClose={() => setPaletteOpen(false)}
+        lookupItems={market.lookupItems}
+        onSelectView={selectView}
+        onInspectLookupQuery={handleGlobalSearch}
+      />
+
+      <CompanionModal
+        open={companionModalOpen}
+        onClose={() => setCompanionModalOpen(false)}
+        runningLocally={market.runningLocally}
+        companionOnline={market.companionOnline}
+        localStatus={market.localStatus}
+        onCheckNow={() => void market.pollLocal()}
+      />
+    </div>
+  );
+}

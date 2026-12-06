@@ -1,13 +1,33 @@
 {
-  "name": "forever-vendor-ledger",
+  "name": "vendor-ledger-v2",
   "private": true,
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
-    "build": "npm test",
-    "test": "node --test tests/*.test.js",
-    "update:sellbacks": "node scripts/update-sellbacks.mjs",
-    "update:vendor-npcs": "node scripts/update-vendor-npcs.mjs",
+    "dev": "vite",
+    "build": "npm run typecheck && npm test && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "companion": "node scripts/companion-server.mjs",
     "start": "node scripts/companion-server.mjs",
-    "serve": "node scripts/companion-server.mjs"
+    "update:sellbacks": "node scripts/update-sellbacks.mjs",
+    "update:vendor-npcs": "node scripts/update-vendor-npcs.mjs"
+  },
+  "dependencies": {
+    "lucide-react": "^0.511.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.4",
+    "@types/react": "^19.1.2",
+    "@types/react-dom": "^19.1.2",
+    "@vitejs/plugin-react": "^4.4.1",
+    "tailwindcss": "^4.1.4",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.3",
+    "vitest": "^3.1.2"
   }
 }
