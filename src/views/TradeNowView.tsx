@@ -8,7 +8,7 @@ import {
   FAST_SALE_MIN_PROFIT,
   tradePicks
 } from "../domain/opportunities.ts";
-import type { HouseKey, HouseScans, OpportunityItem, VendorCatalog } from "../domain/types.ts";
+import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -16,7 +16,6 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
-import { TransmuteArbRadar } from "../components/TransmuteArbRadar.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
 import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
@@ -24,17 +23,12 @@ interface TradeNowViewProps {
   items: OpportunityItem[];
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
-  houseScans: HouseScans | null;
-  crossLoading: boolean;
-  crossError: string;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
-  onOpenCrossHouse: () => void;
-  onOpenLookup: (query: string) => void;
 }
 
 type SortKey = "demand" | "profit" | "potential" | "stockDays" | "roi" | "cost" | "floor";
@@ -236,17 +230,12 @@ export function TradeNowView({
   items,
   vendors,
   houseFloors,
-  houseScans,
-  crossLoading,
-  crossError,
   hideSpikes,
   hideAllianceVendors,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
-  onToggleIgnored,
-  onOpenCrossHouse,
-  onOpenLookup
+  onToggleIgnored
 }: TradeNowViewProps) {
   const [query, setQuery] = useSessionState("trade:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -381,15 +370,6 @@ export function TradeNowView({
           </div>
         </div>
       </section>
-
-      {/* Always-live Horde ↔ Blackwater Transmute & High-Velocity Arbitrage Radar */}
-      <TransmuteArbRadar
-        houseScans={houseScans}
-        loading={crossLoading}
-        error={crossError}
-        onOpenCrossHouse={onOpenCrossHouse}
-        onOpenLookup={onOpenLookup}
-      />
 
       {/* Category & Quick Speed Chips */}
       <div className="flex flex-wrap items-center justify-between gap-2">

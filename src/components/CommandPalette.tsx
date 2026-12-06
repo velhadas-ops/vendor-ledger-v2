@@ -6,6 +6,7 @@ import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
 
 export type ViewId =
+  | "sniper"
   | "trade"
   | "opportunities"
   | "crafting"
@@ -24,14 +25,15 @@ interface CommandPaletteProps {
 }
 
 const VIEWS: { id: ViewId; label: string; desc: string }[] = [
-  { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips (≤3d stock)" },
-  { id: "crafting", label: "Crafting profits", desc: "8 professions with vendor-mat optimization" },
+  { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, epics & gear (≥2g)" },
+  { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips" },
+  { id: "crafting", label: "Crafting profits", desc: "9 professions with vendor-mat & BH hints" },
   { id: "opportunities", label: "Vendor opportunities", desc: "All vendor-to-AH flips & First Aid books" },
-  { id: "cross", label: "Cross-house", desc: "Horde ↔ Blackwater ↔ Alliance spreads" },
+  { id: "cross", label: "Cross-house", desc: "Horde ↔ Blackwater spreads & Transmutes tab" },
   { id: "reverse", label: "AH to vendor", desc: "Buy on AH below instant vendor sellback" },
-  { id: "goal", label: "Gold goal", desc: "Multi-wave Horde vendor route planner" },
+  { id: "goal", label: "Gold goal", desc: "Character-tailored campaign & cooldown tracker" },
   { id: "lookup", label: "Item lookup", desc: "Search every WoW Forever item & variant" },
-  { id: "watchlist", label: "Watchlist & Ignored", desc: "Your starred items & hidden vendors" }
+  { id: "watchlist", label: "Watchlist & Alerts", desc: "Starred items, 5m price alerts & hidden items" }
 ];
 
 export function CommandPalette({

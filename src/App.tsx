@@ -4,6 +4,7 @@ import {
   ArrowLeftRight,
   BadgePercent,
   BellRing,
+  Crosshair,
   Flame,
   Hammer,
   Menu,
@@ -21,15 +22,18 @@ import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
+import { buildSniperDeals, filterSniperDeals } from "./domain/sniper.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
 import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
-import { TransmuteTickerBar } from "./components/TransmuteTickerBar.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
 import { TradeNowView } from "./views/TradeNowView.tsx";
 
+const SniperView = lazy(() =>
+  import("./views/SniperView.tsx").then(m => ({ default: m.SniperView }))
+);
 const CraftingView = lazy(() =>
   import("./views/CraftingView.tsx").then(m => ({ default: m.CraftingView }))
 );
@@ -53,6 +57,7 @@ const WatchlistView = lazy(() =>
 );
 
 const HASH_TO_VIEW: Record<string, ViewId> = {
+  "#sniper": "sniper",
   "#trade-now": "trade",
   "#opportunities": "opportunities",
   "#crafting": "crafting",
@@ -64,6 +69,7 @@ const HASH_TO_VIEW: Record<string, ViewId> = {
 };
 
 const VIEW_TO_HASH: Record<ViewId, string> = {
+  sniper: "#sniper",
   trade: "#trade-now",
   opportunities: "#opportunities",
   crafting: "#crafting",
@@ -219,6 +225,23 @@ export function App() {
     return evaluatePriceAlerts(prefs.priceAlerts, byId).filter(a => a.triggered);
   }, [prefs.priceAlerts, market.lookupItems]);
 
+  const sniperDeals = useMemo(
+    () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans),
+    [market.activeScan, market.onlineScan, market.houseScans]
+  );
+
+  const hotSniperCount = useMemo(
+    () =>
+      filterSniperDeals(sniperDeals, {
+        hotOnly: true,
+        minProfitGold: "2",
+        minDiscountPct: "18",
+        minSaleRatePct: "20",
+        ignoredIds: ignoredSet
+      }).length,
+    [sniperDeals, ignoredSet]
+  );
+
   const freshness = useMemo(() => {
     if (market.source === "local") {
       return {
@@ -247,6 +270,14 @@ export function App() {
     icon: React.ComponentType<{ className?: string }>;
     highlight?: boolean;
   }[] = [
+    {
+      id: "sniper",
+      label: "AH Sniper",
+      sub: "Underpriced BoE weapons & epics",
+      count: hotSniperCount,
+      icon: Crosshair,
+      highlight: true
+    },
     { id: "trade", label: "Trade now", sub: "Fast-selling Horde flips", count: fastFlipsCount, icon: Flame },
     {
       id: "opportunities",
@@ -260,13 +291,12 @@ export function App() {
       label: "Crafting profits",
       sub: "9 professions · vendor mats",
       count: market.recipeData?.recipes.filter(r => r.profession in CRAFTING_PROFESSIONS).length,
-      icon: Hammer,
-      highlight: true
+      icon: Hammer
     },
     {
       id: "cross",
       label: "Cross-house",
-      sub: "Horde ↔ Blackwater ↔ Ally",
+      sub: "Horde ↔ BH · Transmutes tab",
       count: realisticCrossHouseCount,
       icon: ArrowLeftRight
     },
@@ -282,19 +312,19 @@ export function App() {
     {
       id: "watchlist",
       label: "Watchlist",
-      sub: "Starred & hidden items",
+      sub: "Starred, alerts & hidden",
       count: prefs.watchlistIds.length || undefined,
       icon: Star
     }
   ];
 
   const topNavOrder: ViewId[] = [
-    "opportunities",
-    "lookup",
+    "sniper",
     "trade",
-    "reverse",
-    "cross",
+    "opportunities",
     "crafting",
+    "cross",
+    "reverse",
     "goal"
   ];
   const topNavItems = topNavOrder.map(id => navItems.find(n => n.id === id)!);
@@ -366,7 +396,9 @@ export function App() {
                   ? "Opportunities"
                   : item.id === "crafting"
                     ? "Crafting"
-                    : item.label;
+                    : item.id === "sniper"
+                      ? "Sniper"
+                      : item.label;
               return (
                 <button
                   key={item.id}
@@ -379,6 +411,11 @@ export function App() {
                 >
                   <Icon className="vl-tab-icon w-[13.5px] h-[13.5px] shrink-0" />
                   <span>{shortLabel}</span>
+                  {item.id === "sniper" && hotSniperCount > 0 && (
+                    <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#7fd693]/20 text-[#9ee0ad] border border-[#7fd693]/40 tabular leading-none">
+                      {hotSniperCount}
+                    </span>
+                  )}
                 </button>
               );
             })}
@@ -532,15 +569,6 @@ export function App() {
         </div>
       </div>
 
-      {/* Always-on-top Non-Scrolling >=2g Horde <-> Blackwater Arbitrage Strip */}
-      <TransmuteTickerBar
-        deals={market.crossHouseDeals}
-        loading={market.crossLoading}
-        ignoredSet={ignoredSet}
-        onOpenLookup={handleGlobalSearch}
-        onOpenCrossHouse={() => selectView("cross")}
-      />
-
       {/* Main 2-Column Workspace */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
         {/* Left Sidebar (Umbral Browse panel) */}
@@ -660,17 +688,12 @@ export function App() {
               items={market.opportunities}
               vendors={market.vendors}
               houseFloors={market.houseFloors}
-              houseScans={market.houseScans}
-              crossLoading={market.crossLoading}
-              crossError={market.crossError}
               hideSpikes={prefs.hideSpikes}
               hideAllianceVendors={prefs.hideAllianceVendors}
               watchlistSet={watchlistSet}
               ignoredSet={ignoredSet}
               onToggleWatchlist={toggleWatchlist}
               onToggleIgnored={toggleIgnored}
-              onOpenCrossHouse={() => selectView("cross")}
-              onOpenLookup={handleGlobalSearch}
             />
           )}
 
@@ -681,6 +704,17 @@ export function App() {
               </div>
             }
           >
+            {view === "sniper" && (
+              <SniperView
+                deals={sniperDeals}
+                loading={market.loading}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+              />
+            )}
+
             {view === "opportunities" && (
               <OpportunitiesView
                 items={market.opportunities}
@@ -732,6 +766,7 @@ export function App() {
                 ignoredSet={ignoredSet}
                 onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
+                onOpenLookup={handleGlobalSearch}
               />
             )}
 

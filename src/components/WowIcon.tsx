@@ -22,6 +22,7 @@ export const HOUSE_ICONS: Record<HouseKey | "local", string> = {
 };
 
 export const DESK_ICONS = {
+  sniper: "ability_hunter_snipershot",
   trade: "inv_misc_coin_01",
   opportunities: "inv_misc_bag_08",
   crafting: "trade_blacksmithing",

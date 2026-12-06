@@ -1,0 +1,252 @@
+import type { AuctionScan, HouseScans } from "./types.ts";
+
+export type SniperCategory = "weapon" | "armor";
+export type SniperTier = "hot" | "watch";
+
+export interface SniperDeal {
+  id: number;
+  name: string;
+  icon: string;
+  quality: number;
+  itemLevel: number;
+  reqLevel: number;
+  category: SniperCategory;
+  floor: number;
+  market: number;
+  median: number;
+  targetResale: number;
+  netResale: number;
+  profit: number;
+  roi: number;
+  discountPct: number;
+  change24: number;
+  demand: number;
+  saleRate: number;
+  auctions: number;
+  qty: number;
+  allianceFloor: number | null;
+  tier: SniperTier;
+  reason: string;
+}
+
+export interface SniperFilterState {
+  query?: string;
+  segment?: "all" | "weapon" | "armor" | "epic" | "rare";
+  hotOnly?: boolean;
+  minProfitGold?: number | string;
+  minDiscountPct?: number | string;
+  minSaleRatePct?: number | string;
+  maxBuyoutGold?: number | string;
+  sort?: "profit" | "discountPct" | "roi" | "demand" | "floor" | "saleRate" | "name";
+  direction?: "asc" | "desc";
+  ignoredIds?: ReadonlySet<number>;
+}
+
+interface AllyRef {
+  floor: number;
+  median: number;
+}
+
+function indexAllianceGear(scan: AuctionScan | null | undefined): Map<number, AllyRef> {
+  const map = new Map<number, AllyRef>();
+  if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return map;
+  const idx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
+  if (idx.id === undefined || idx.minp === undefined) return map;
+
+  for (const row of scan.rows) {
+    if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) {
+      continue;
+    }
+    const cls = idx.cls === undefined ? 0 : Number(row[idx.cls]);
+    if (cls !== 2 && cls !== 4) continue;
+    const id = Number(row[idx.id]);
+    const floor = Number(row[idx.minp]);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
+    const prev = map.get(id);
+    if (prev && prev.floor <= floor) continue;
+    map.set(id, {
+      floor,
+      median: idx.med === undefined ? 0 : Math.max(0, Number(row[idx.med]) || 0)
+    });
+  }
+  return map;
+}
+
+export function buildSniperDeals(
+  hordeScan: AuctionScan | null | undefined,
+  houseScans?: Partial<HouseScans> | null
+): SniperDeal[] {
+  if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return [];
+  const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
+  for (const req of ["id", "name", "cls", "minp", "mkt"]) {
+    if (!(req in idx)) return [];
+  }
+
+  const allyMap = indexAllianceGear(houseScans?.alliance);
+  const bestById = new Map<number, SniperDeal>();
+
+  for (const row of hordeScan.rows) {
+    if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) {
+      continue;
+    }
+    const cls = Number(row[idx.cls]);
+    if (cls !== 2 && cls !== 4) continue; // Weapons (2) & Armor (4)
+
+    const quality = idx.q === undefined ? 1 : Number(row[idx.q]) || 0;
+    if (quality < 2) continue; // Skip poor/common vendor trash
+
+    const id = Number(row[idx.id]);
+    const floor = Number(row[idx.minp]);
+    const market = Number(row[idx.mkt]) || 0;
+    const median = idx.med === undefined ? 0 : Number(row[idx.med]) || 0;
+    const change24 = idx.chg24 === undefined ? 0 : Number(row[idx.chg24]) || 0;
+    const auctions = idx.n === undefined ? 0 : Math.max(0, Number(row[idx.n]) || 0);
+    const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
+    const demand = idx.sold_per_day === undefined ? 0 : Math.max(0, Number(row[idx.sold_per_day]) || 0);
+    const saleRate = idx.sale_rate === undefined ? 0 : Math.max(0, Number(row[idx.sale_rate]) || 0);
+
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0 || market <= 0) {
+      continue;
+    }
+    // Require at least 2 active auctions on Horde so a lone item doesn't manufacture fake market depth
+    if (auctions < 2) continue;
+
+    // Liquidity gate: steady sales for rares/uncommons; epics move slower but carry huge margins
+    const isLiquid =
+      (demand >= 0.8 && saleRate >= 0.20) ||
+      (quality >= 4 && demand >= 0.15);
+    if (!isLiquid) continue;
+
+    const ally = allyMap.get(id);
+    const allyRef = ally ? (ally.median > 0 ? ally.median : ally.floor) : 0;
+
+    // Anti-trap fair value: cap Horde median and 24h recovery price against Alliance median (+15%)
+    // so an artificially inflated Horde wall never creates a fake snipe signal.
+    const saneMed =
+      median > 0
+        ? allyRef > 0
+          ? Math.min(median, Math.round(allyRef * 1.15))
+          : median
+        : 0;
+    const yesterday =
+      change24 <= -15 && change24 > -90
+        ? Math.round(floor / (1 + change24 / 100))
+        : 0;
+    const saneYesterday =
+      yesterday > 0
+        ? allyRef > 0
+          ? Math.min(yesterday, Math.round(allyRef * 1.15))
+          : yesterday
+        : 0;
+
+    const targetResale = Math.max(market, saneMed, saneYesterday);
+    if (targetResale <= floor) continue;
+
+    const netResale = Math.floor((targetResale * 95) / 100);
+    const profit = netResale - floor;
+    const discountPct = Math.round((1 - floor / targetResale) * 100);
+    if (profit < 10_000 || discountPct < 15) continue; // Keep >= 1g floor in raw pool, filter defaults to >= 2g
+
+    const reasons: string[] = [];
+    if (floor <= market * 0.88) {
+      reasons.push(`Undercut ${Math.round((1 - floor / market) * 100)}% below wall`);
+    }
+    if (change24 <= -18) {
+      reasons.push(`Dropped ${Math.abs(Math.round(change24))}% in 24h`);
+    }
+    if (ally && floor <= ally.floor * 0.82) {
+      reasons.push(`${Math.round((1 - floor / ally.floor) * 100)}% below Alliance`);
+    }
+
+    const tier: SniperTier = reasons.length > 0 ? "hot" : "watch";
+    if (!reasons.length) {
+      reasons.push(`${discountPct}% below Horde median`);
+    }
+
+    const prev = bestById.get(id);
+    if (prev && prev.floor <= floor) continue;
+
+    bestById.set(id, {
+      id,
+      name: String(row[idx.name] || `Item #${id}`),
+      icon: idx.icon === undefined ? "" : String(row[idx.icon] || ""),
+      quality,
+      itemLevel: idx.ilvl === undefined ? 0 : Number(row[idx.ilvl]) || 0,
+      reqLevel: idx.req === undefined ? 0 : Number(row[idx.req]) || 0,
+      category: cls === 2 ? "weapon" : "armor",
+      floor,
+      market,
+      median,
+      targetResale,
+      netResale,
+      profit,
+      roi: profit / floor,
+      discountPct,
+      change24,
+      demand,
+      saleRate,
+      auctions,
+      qty,
+      allianceFloor: ally?.floor ?? null,
+      tier,
+      reason: reasons.join(" · ")
+    });
+  }
+
+  return [...bestById.values()].sort(
+    (a, b) =>
+      (b.tier === "hot" ? 1 : 0) - (a.tier === "hot" ? 1 : 0) ||
+      b.profit - a.profit ||
+      b.demand - a.demand
+  );
+}
+
+export function filterSniperDeals(
+  deals: SniperDeal[],
+  filters: SniperFilterState = {}
+): SniperDeal[] {
+  const query = String(filters.query || "").trim().toLowerCase();
+  const segment = filters.segment || "all";
+  const hotOnly = Boolean(filters.hotOnly);
+  const minProfit = Math.max(0, Number(filters.minProfitGold) || 0) * 10000;
+  const minDiscount = Math.max(0, Number(filters.minDiscountPct) || 0);
+  const minSaleRate = Math.max(0, Number(filters.minSaleRatePct) || 0) / 100;
+  const maxBuyout =
+    Number(filters.maxBuyoutGold) > 0 ? Number(filters.maxBuyoutGold) * 10000 : Infinity;
+
+  const sort = filters.sort || "profit";
+  const dir =
+    filters.direction === "asc"
+      ? 1
+      : filters.direction === "desc"
+        ? -1
+        : sort === "floor" || sort === "name"
+          ? 1
+          : -1;
+
+  return deals
+    .filter(item => {
+      if (filters.ignoredIds?.has(item.id)) return false;
+      if (hotOnly && item.tier !== "hot") return false;
+      if (segment === "weapon" && item.category !== "weapon") return false;
+      if (segment === "armor" && item.category !== "armor") return false;
+      if (segment === "epic" && item.quality < 4) return false;
+      if (segment === "rare" && item.quality !== 3) return false;
+      if (query && !item.name.toLowerCase().includes(query) && !String(item.id).includes(query)) {
+        return false;
+      }
+      if (item.profit < minProfit) return false;
+      if (item.discountPct < minDiscount) return false;
+      // Allow Epics (q >= 4) through even if saleRate is lower than rare gear floor
+      if (minSaleRate > 0 && item.quality < 4 && item.saleRate < minSaleRate) return false;
+      if (item.floor > maxBuyout) return false;
+      return true;
+    })
+    .sort((a, b) => {
+      const cmp =
+        sort === "name"
+          ? a.name.localeCompare(b.name)
+          : (Number(a[sort]) - Number(b[sort])) * dir;
+      return cmp || b.profit - a.profit || a.name.localeCompare(b.name);
+    });
+}

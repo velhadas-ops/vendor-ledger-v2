@@ -29,6 +29,7 @@ import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
 import { buildForeverFallbackTooltip } from "../src/domain/itemTooltip.ts";
 import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
+import { buildSniperDeals, filterSniperDeals } from "../src/domain/sniper.ts";
 import { buildTransmuteRadar } from "../src/domain/transmuteRadar.ts";
 import { auctionatorToScan, parseAuctionator } from "../src/domain/auctionator.ts";
 import {
@@ -662,5 +663,31 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(foreverTip.lines.some(l => l.tone === "green" && l.text.includes("Teaches you how to craft Major Healing Potion"))).toBe(true);
     expect(foreverTip.lines.some(l => l.tone === "amber" && l.text.includes("First Aid (275)"))).toBe(true);
     expect(foreverTip.lines.some(l => l.tone === "sellprice" && l.copperValue === 2500)).toBe(true);
+  });
+
+  it("detects underpriced Horde BoE weapons & epics while capping inflated medians against Alliance", () => {
+    const h = makeScan([
+      // Real epic weapon crash: Blade of Hanna 750g (-41% 24h, med 1285g, Ally 990g)
+      [2801, "", "", "Blade of Hanna", 4, "", 2, 7500000, 7500000, 12850000, 3, 3, -41, 0.38, 0.1],
+      // Fake Horde wall inflation: Frostreaver Crown 4.5g, Horde med 19.4g, Ally med 4.0g -> capped!
+      [13127, "", "", "Frostreaver Crown", 3, "", 4, 45000, 45000, 194508, 40, 40, 54.9, 4.18, 0.6],
+      // Real rare weapon snipe: Earthen Rod 4.99g (-66% 24h, Ally 9g, 41% sell)
+      [9381, "", "", "Earthen Rod", 3, "", 2, 49900, 49900, 108000, 12, 12, -66, 1.22, 0.41]
+    ]);
+    const a = makeScan([
+      [2801, "", "", "Blade of Hanna", 4, "", 2, 9909000, 9909000, 10500000, 4, 4, 0, 0.38, 0.1],
+      [13127, "", "", "Frostreaver Crown", 3, "", 4, 39099, 39099, 40000, 20, 20, 0, 4.18, 0.6],
+      [9381, "", "", "Earthen Rod", 3, "", 2, 90000, 90000, 95000, 10, 10, 0, 1.22, 0.41]
+    ]);
+
+    const deals = buildSniperDeals(h, { alliance: a });
+    // Frostreaver Crown's inflated 19.4g Horde median is capped by Alliance 4g * 1.15 = 4.6g -> rejected!
+    expect(deals.some(d => d.id === 13127)).toBe(false);
+    expect(deals.map(d => d.id)).toEqual([2801, 9381]);
+    expect(deals[0].tier).toBe("hot");
+    expect(deals[0].reason).toContain("Dropped 41% in 24h");
+
+    const affordable = filterSniperDeals(deals, { hotOnly: true, minProfitGold: 2, maxBuyoutGold: 10 });
+    expect(affordable.map(d => d.id)).toEqual([9381]);
   });
 });

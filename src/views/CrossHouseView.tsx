@@ -26,6 +26,7 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
+import { TransmuteArbRadar } from "../components/TransmuteArbRadar.tsx";
 import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CrossHouseViewProps {
@@ -37,6 +38,7 @@ interface CrossHouseViewProps {
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
+  onOpenLookup: (query: string) => void;
 }
 
 type SortKey =
@@ -102,8 +104,10 @@ export function CrossHouseView({
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
-  onToggleIgnored
+  onToggleIgnored,
+  onOpenLookup
 }: CrossHouseViewProps) {
+  const [deskTab, setDeskTab] = useSessionState<"routes" | "transmutes">("cross:tab", "routes");
   const [route, setRoute] = useSessionState("cross:route", "horde");
   const [query, setQuery] = useSessionState("cross:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -295,7 +299,41 @@ export function CrossHouseView({
         </div>
       </section>
 
+      {/* Clean Desk Mode Switcher: All Routes vs Transmutes & Staples */}
       <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="fv-inset p-1 rounded-[9px] inline-flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setDeskTab("routes")}
+            className={`h-[32px] px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
+              deskTab === "routes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+            }`}
+          >
+            All cross-house routes ({filtered.length})
+          </button>
+          <button
+            type="button"
+            onClick={() => setDeskTab("transmutes")}
+            className={`h-[32px] px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
+              deskTab === "transmutes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+            }`}
+          >
+            Transmutes &amp; high-velocity staples
+          </button>
+        </div>
+      </div>
+
+      {deskTab === "transmutes" ? (
+        <TransmuteArbRadar
+          houseScans={houseScans}
+          loading={loading}
+          error={error}
+          onOpenCrossHouse={() => setDeskTab("routes")}
+          onOpenLookup={onOpenLookup}
+        />
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {[
             ["horde", "Horde routes"],
@@ -709,6 +747,8 @@ export function CrossHouseView({
           )}
         </div>
       </section>
+        </>
+      )}
     </div>
   );
 }
