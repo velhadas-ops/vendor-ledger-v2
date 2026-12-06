@@ -374,19 +374,32 @@ function icon(item) {
   return el;
 }
 
-function itemCell(item) {
+function itemCell(item, onOpen) {
   const outer = document.createElement("div");
   outer.className = "item-cell";
   const words = document.createElement("span");
-  const name = document.createElement("span");
-  name.className = "item-name";
+  const name = document.createElement(onOpen ? "button" : "span");
+  name.className = onOpen ? "item-name item-open" : "item-name";
   name.textContent = item.name;
+  if (onOpen) {
+    name.type = "button";
+    name.setAttribute("aria-label", `Open details for ${item.name}`);
+    name.addEventListener("click", onOpen);
+  }
   const meta = document.createElement("span");
   meta.className = "item-meta";
   meta.textContent = `#${item.id} · ${item.category === "supplies" ? "Other supplies" : item.category[0].toUpperCase() + item.category.slice(1)}`;
   words.append(name, meta);
   outer.append(icon(item), words);
   return outer;
+}
+
+function clickableRow(row, onOpen) {
+  row.classList.add("openable-row");
+  row.addEventListener("click", event => {
+    if (event.target instanceof Element && event.target.closest("button, a")) return;
+    onOpen();
+  });
 }
 
 function render() {
@@ -414,7 +427,9 @@ function render() {
   }
   for (const item of subset) {
     const row = document.createElement("tr");
-    cell(row, itemCell(item));
+    const open = () => openItem(item);
+    clickableRow(row, open);
+    cell(row, itemCell(item, open));
     cell(row, money(item.cost), "num");
     cell(row, item.listed === false ? "No listing" : money(item.floor), "num");
     const profitCell = cell(row, "", `num profit${item.profit === null ? " unavailable" : item.profit < 0 ? " loss" : ""}`);
@@ -477,12 +492,14 @@ function renderTrade() {
   }
   for (const [index, item] of picks.slice(0, tradeLimit).entries()) {
     const row = document.createElement("tr");
+    const open = () => openItem(item, true);
+    clickableRow(row, open);
     const itemWrap = document.createElement("div");
     itemWrap.className = "trade-item";
     const rank = document.createElement("span");
     rank.className = "trade-rank";
     rank.textContent = String(index + 1).padStart(2, "0");
-    itemWrap.append(rank, itemCell(item));
+    itemWrap.append(rank, itemCell(item, open));
     cell(row, itemWrap);
     const sales = cell(row, "", "num trade-sales");
     const salesNumber = document.createElement("span");
@@ -542,12 +559,14 @@ function renderReverse() {
   }
   for (const [index, item] of picks.slice(0, reverseLimit).entries()) {
     const row = document.createElement("tr");
+    const open = () => openReverseItem(item);
+    clickableRow(row, open);
     const itemWrap = document.createElement("div");
     itemWrap.className = "trade-item";
     const rank = document.createElement("span");
     rank.className = "trade-rank";
     rank.textContent = String(index + 1).padStart(2, "0");
-    itemWrap.append(rank, itemCell(item));
+    itemWrap.append(rank, itemCell(item, open));
     cell(row, itemWrap);
     cell(row, money(item.ah), "num");
     cell(row, money(item.sell), "num");
@@ -621,12 +640,14 @@ function renderCross() {
   }
   for (const [index, item] of picks.slice(0, crossLimit).entries()) {
     const row = document.createElement("tr");
+    const open = () => openCrossItem(item);
+    clickableRow(row, open);
     const itemWrap = document.createElement("div");
     itemWrap.className = "trade-item";
     const rank = document.createElement("span");
     rank.className = "trade-rank";
     rank.textContent = String(index + 1).padStart(2, "0");
-    itemWrap.append(rank, itemCell(item));
+    itemWrap.append(rank, itemCell(item, open));
     cell(row, itemWrap);
     const prices = document.createElement("div");
     prices.className = "cross-prices";
@@ -729,7 +750,9 @@ function renderGoal() {
       body.append(heading);
     }
     const row = document.createElement("tr");
-    const itemWrap = itemCell(item);
+    const open = () => openItem(item, true);
+    clickableRow(row, open);
+    const itemWrap = itemCell(item, open);
     const vendorLink = document.createElement("a");
     vendorLink.className = "goal-vendor";
     vendorLink.href = `https://www.wowhead.com/forever/npc=${route.npc}`;
@@ -791,163 +814,196 @@ function selectView(view) {
   updateMetrics();
 }
 
-function stat(label, value, green = false) {
-  const div = document.createElement("div");
-  div.className = `dialog-stat${green ? " green" : ""}`;
-  const caption = document.createElement("span");
-  caption.textContent = label;
-  const strong = document.createElement("strong");
-  if (value instanceof Node) strong.append(value);
-  else strong.textContent = value;
-  div.append(caption, strong);
-  return div;
+function detailNode(tag, className = "", text = undefined) {
+  const element = document.createElement(tag);
+  element.className = className;
+  if (text !== undefined) element.textContent = text;
+  return element;
+}
+
+function detailValue(container, value) {
+  if (value instanceof Node) container.append(value);
+  else container.textContent = value;
+}
+
+function detailHeader(item, kind, subtitle) {
+  const header = detailNode("header", "detail-header");
+  const copy = detailNode("div", "detail-header-copy");
+  copy.append(
+    detailNode("span", "detail-kicker", kind),
+    detailNode("h2", "", item.name),
+    detailNode("p", "", `Item #${item.id} · ${subtitle}`)
+  );
+  copy.querySelector("h2").id = "detail-title";
+  header.append(icon(item), copy);
+  return header;
+}
+
+function detailLead(label, value, context, tone = "") {
+  const lead = detailNode("section", `detail-lead ${tone}`.trim());
+  lead.setAttribute("aria-label", label);
+  const main = detailNode("div", "detail-lead-main");
+  const amount = detailNode("strong", "detail-lead-value");
+  detailValue(amount, value);
+  main.append(detailNode("span", "detail-lead-label", label), amount);
+  lead.append(main, detailNode("p", "detail-lead-context", context));
+  return lead;
+}
+
+function detailFlow(steps) {
+  const section = detailNode("section", "detail-section");
+  section.append(detailNode("h3", "detail-section-title", "THE TRADE"));
+  const grid = detailNode("div", "detail-flow");
+  for (const [index, step] of steps.entries()) {
+    const card = detailNode("div", `detail-flow-step${index === steps.length - 1 ? " final" : ""}${step.tone ? ` ${step.tone}` : ""}`);
+    const amount = detailNode("strong", "detail-flow-value");
+    detailValue(amount, step.value);
+    card.append(detailNode("span", "detail-flow-label", step.label), amount);
+    if (step.note) card.append(detailNode("small", "", step.note));
+    grid.append(card);
+  }
+  section.append(grid);
+  return section;
+}
+
+function detailFacts(facts, title = "MARKET SIGNALS") {
+  const section = detailNode("section", "detail-section");
+  section.append(detailNode("h3", "detail-section-title", title));
+  const grid = detailNode("div", "detail-facts");
+  for (const fact of facts) {
+    const card = detailNode("div", "detail-fact");
+    const value = detailNode("strong", "detail-fact-value");
+    detailValue(value, fact.value);
+    card.append(detailNode("span", "detail-fact-label", fact.label), value);
+    if (fact.note) card.append(detailNode("small", "", fact.note));
+    if (fact.bar) card.append(fact.bar);
+    grid.append(card);
+  }
+  section.append(grid);
+  return section;
+}
+
+function detailAction(title, steps) {
+  const section = detailNode("section", "detail-action");
+  section.append(detailNode("h3", "", title));
+  const list = detailNode("ul");
+  for (const step of steps) list.append(detailNode("li", "", step));
+  section.append(list);
+  return section;
+}
+
+function detailMethod(text) {
+  const details = detailNode("details", "detail-method");
+  details.append(detailNode("summary", "", "How these numbers are estimated"), detailNode("p", "", text));
+  return details;
+}
+
+function detailLinks(links) {
+  const nav = detailNode("nav", "detail-links");
+  nav.setAttribute("aria-label", "Item links");
+  for (const [index, [label, href]] of links.entries()) {
+    const link = detailNode("a", index === 0 ? "primary" : "", `${label} ↗`);
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    nav.append(link);
+  }
+  return nav;
+}
+
+function showDetail(...sections) {
+  const dialog = $("item-dialog");
+  $("dialog-content").replaceChildren(...sections);
+  if (!dialog.open) dialog.showModal();
+  dialog.scrollTop = 0;
 }
 
 function openItem(item, tradeAction = false) {
-  const content = $("dialog-content");
-  content.replaceChildren();
-  const top = document.createElement("div");
-  top.className = "dialog-top";
-  const title = document.createElement("div");
-  const h2 = document.createElement("h2");
-  h2.textContent = item.name;
-  const subtitle = document.createElement("p");
-  subtitle.textContent = `Item #${item.id} · EU PvP Horde`;
-  title.append(h2, subtitle);
-  top.append(icon(item), title);
-  const stats = document.createElement("div");
-  stats.className = "dialog-stats";
-  stats.append(
-    stat("Vendor catalog cost", money(item.cost)),
-    stat("Lowest AH buyout", item.listed === false ? "No listing" : money(item.floor)),
-    stat("Profit after 5% cut", item.profit === null ? "Unavailable" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), item.profit > 0),
-    stat("TSM estimated sales / day · average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
-    stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString()),
-    stat("Est. days of stock · speed proxy", item.stockDays === null ? "Unavailable" : `${stockDaysText(item.stockDays)} days · ${speedLabel(item.stockDays)}`),
-    stat(item.source === "local" ? "API market value" : "Market value", item.market ? money(item.market) : "Unavailable")
+  const hasListing = item.listed !== false && item.profit !== null;
+  const hasProfit = hasListing && item.profit > 0;
+  const result = !hasListing ? "No listing" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+");
+  const returnText = item.roi === null ? "No auction price to compare" : `${Math.round(item.roi * 100).toLocaleString()}% return on vendor cost`;
+  const signals = [
+    { label: "EST. SALES / DAY", value: item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable", note: "TSM regional average house" },
+    { label: "STOCK SPEED", value: item.stockDays === null ? "Unavailable" : speedLabel(item.stockDays), note: item.stockDays === null ? "No usable stock estimate" : `${stockDaysText(item.stockDays)} days of listed stock`, bar: stockSpeedBar(item) },
+    { label: item.source === "local" ? "MAX UNITS SEEN" : "UNITS LISTED", value: (item.qty ?? 0).toLocaleString(), note: item.source === "local" ? "Highest seen on scan day" : "Online snapshot" },
+    { label: "MARKET VALUE", value: item.market ? money(item.market) : "Unavailable", note: item.source === "local" ? "Online reference value" : "Online snapshot" }
+  ];
+  const action = hasProfit
+    ? ["Confirm the vendor is accessible and has stock at this price.", "Check the live Horde AH floor, stack size, and deposit.", "Start with one copy and wait for sales before restocking."]
+    : ["Check the live Horde AH price before buying.", "Wait for a positive margin after the 5% auction cut."];
+  const method = `Vendor catalog cost is matched to the ${item.source === "local" ? "last Auctionator minimum observed on the scan day" : "hourly online auction snapshot"}. The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. Stock speed divides ${item.stockSource === "local-peak" ? "the highest quantity Auctionator saw that day" : "online listed units"} by TSM regional estimated daily sales. It is a proxy, not a measured sale time. Deposits, vendor access, unsold listings, and price changes can reduce or erase the margin.`;
+  showDetail(
+    detailHeader(item, tradeAction ? "TRADE NOW · VENDOR TO AH" : "VENDOR TO AUCTION HOUSE", `EU PvP Horde · ${item.source === "local" ? "Saved Auctionator scan" : "Online AH snapshot"}`),
+    detailLead(hasProfit ? "NET PROFIT / ITEM" : "CURRENT MARGIN / ITEM", result, `${returnText} · 5% auction cut included`, hasProfit ? "positive" : "caution"),
+    detailFlow([
+      { label: "BUY FROM VENDOR", value: money(item.cost), note: "Catalog price per unit" },
+      { label: "SELL ON HORDE AH", value: hasListing ? money(item.floor) : "No listing", note: "Lowest observed buyout" },
+      { label: "RECEIVE AFTER 5% CUT", value: hasListing ? money(item.cost + item.profit) : "Unavailable", note: "Before deposit or unsold listings", tone: hasProfit ? "" : "caution" }
+    ]),
+    detailFacts(signals),
+    detailAction(hasProfit ? "BEFORE YOU BUY" : "WAIT FOR A BETTER PRICE", action),
+    detailMethod(method),
+    detailLinks([
+      ["Check AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
+      ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
+      ...(item.vendorNpc ? [["Example vendor", `https://www.wowhead.com/forever/npc=${item.vendorNpc}`]] : [])
+    ])
   );
-  const note = document.createElement("p");
-  note.className = "dialog-note";
-  note.textContent = `The catalog records ${item.vendorCount ?? "an unknown number of"} vendor sources. ${item.listed === false ? "This item had no listing in the selected scan. " : ""}${item.source === "local" ? "Auctionator's price is the last observed minimum for this item on the latest scan day, not an exact live listing. " : ""}Check a Horde-accessible seller and the actual per-unit cost, stock, and AH deposit in game. Stock speed divides ${item.stockSource === "local-peak" ? "Auctionator's highest quantity seen that day" : "current online listed units"} by TSM regional estimated daily sales for an average auction house. It is a proxy, not observed sale time; daily potential assumes you capture all estimated sales.`;
-  const links = document.createElement("div");
-  links.className = "dialog-links";
-  for (const [label, href] of [
-    ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
-    ["View AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
-    ...(item.vendorNpc ? [["Example vendor · verify access", `https://www.wowhead.com/forever/npc=${item.vendorNpc}`]] : [])
-  ]) {
-    const a = document.createElement("a");
-    a.textContent = label;
-    a.href = href;
-    a.target = "_blank";
-    a.rel = "noopener noreferrer";
-    links.append(a);
-  }
-  content.append(top, stats);
-  if (tradeAction) {
-    const checklist = document.createElement("div");
-    checklist.className = "trade-checklist";
-    const heading = document.createElement("strong");
-    heading.textContent = "Before you buy and list";
-    const list = document.createElement("ol");
-    for (const instruction of [
-      "Find a Horde-accessible vendor and confirm the per-unit price and stock.",
-      "Check the current Horde AH floor and deposit in game.",
-      "Buy a small quantity first, then list below the current floor only if the net margin remains positive."
-    ]) { const li = document.createElement("li"); li.textContent = instruction; list.append(li); }
-    checklist.append(heading, list);
-    content.append(checklist);
-  }
-  content.append(note, links);
-  $("item-dialog").showModal();
 }
 
 function openReverseItem(item) {
-  const content = $("dialog-content");
-  content.replaceChildren();
-  const top = document.createElement("div");
-  top.className = "dialog-top";
-  const title = document.createElement("div");
-  const h2 = document.createElement("h2");
-  h2.textContent = item.name;
-  const subtitle = document.createElement("p");
-  subtitle.textContent = `Item #${item.id} · EU PvP Horde · AH to vendor`;
-  title.append(h2, subtitle);
-  top.append(icon(item), title);
-  const stats = document.createElement("div");
-  stats.className = "dialog-stats";
-  stats.append(
-    stat("AH buyout per unit", money(item.ah)),
-    stat("Vendor sellback per unit", money(item.sell)),
-    stat("Profit per unit · no AH cut", money(item.profit, "+"), true),
-    stat("Return on AH cost", roiPercent(item.roi)),
-    stat(item.source === "local" ? "Max units seen that day" : "Units currently listed", item.qty.toLocaleString())
+  const method = `${item.source === "local" ? "Auctionator recorded this minimum earlier on the scan day; it is not a live listing." : "The API price is an hourly snapshot, not a live order."} The floor is a per-unit price and does not reveal the cheapest listing's full stack or remaining quantity. Verify the total buyout and the vendor's actual sellback value before buying. Sellback data comes from the WoW Forever client item data.`;
+  showDetail(
+    detailHeader(item, "AH TO VENDOR · DIRECT SELLBACK", `EU PvP Horde · ${item.source === "local" ? "Saved Auctionator scan" : "Online AH snapshot"}`),
+    detailLead("NET PROFIT / ITEM", money(item.profit, "+"), `${roiPercent(item.roi)} return on AH cost · no auction cut`, "positive"),
+    detailFlow([
+      { label: "BUY ON HORDE AH", value: money(item.ah), note: "Observed per-unit floor" },
+      { label: "SELL TO VENDOR", value: money(item.sell), note: "Verified client sellback" },
+      { label: "KEEP PER UNIT", value: money(item.profit, "+"), note: "No AH resale fee" }
+    ]),
+    detailFacts([
+      { label: item.source === "local" ? "MAX UNITS SEEN" : "UNITS LISTED", value: (item.qty ?? 0).toLocaleString(), note: item.source === "local" ? "Highest seen on scan day" : "Online snapshot" },
+      { label: "RETURN ON BUYOUT", value: roiPercent(item.roi), note: "Profit divided by AH cost" }
+    ], "QUICK CHECK"),
+    detailAction("VERIFY BEFORE BUYING", ["Open the exact AH listing and confirm its total stack buyout.", "Check the in-game vendor sell value before buying the item."]),
+    detailMethod(method),
+    detailLinks([
+      ["Check AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
+      ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
+      ["Sellback data", "https://gblaku.github.io/wow-forever-kb/"]
+    ])
   );
-  const note = document.createElement("p");
-  note.className = "dialog-note";
-  note.textContent = `${item.source === "local" ? "Auctionator recorded this minimum earlier on the latest scan day; it is not a live listing. " : "The API price is a market snapshot, not a live order. "}The per-unit floor does not reveal the cheapest listing's stack size or remaining quantity. Verify the total AH buyout and the vendor's actual sell value before buying. The sellback value comes from visible WoW Forever client item data.`;
-  const links = document.createElement("div");
-  links.className = "dialog-links";
-  for (const [label, href] of [
-    ["View item on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`],
-    ["View AH prices", `https://umbralmarket.com/forever/item/${item.id}`],
-    ["Sellback data source", "https://gblaku.github.io/wow-forever-kb/"]
-  ]) {
-    const link = document.createElement("a");
-    link.textContent = label;
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    links.append(link);
-  }
-  content.append(top, stats, note, links);
-  $("item-dialog").showModal();
 }
 
 function openCrossItem(item) {
-  const content = $("dialog-content");
-  content.replaceChildren();
-  const top = document.createElement("div");
-  top.className = "dialog-top";
-  const title = document.createElement("div");
-  const heading = document.createElement("h2");
-  heading.textContent = item.name;
-  const subtitle = document.createElement("p");
-  subtitle.textContent = `Item #${item.id} · EU PvP · ${CROSS_HOUSES[item.buyHouse]} → ${CROSS_HOUSES[item.sellHouse]}`;
-  title.append(heading, subtitle);
-  top.append(icon(item), title);
-  const stats = document.createElement("div");
-  stats.className = "dialog-stats";
-  for (const [house, label] of Object.entries(CROSS_HOUSES)) {
-    stats.append(stat(`${label} AH floor / unit`, item.prices[house] === null ? "No listing" : money(item.prices[house])));
-  }
-  stats.append(
-    stat(`Buy on ${CROSS_HOUSES[item.buyHouse]}`, money(item.buy)),
-    stat(`Sell on ${CROSS_HOUSES[item.sellHouse]} · after ${item.cutPercent}% cut`, money(item.resaleAfterCut)),
-    stat("Profit / unit · before deposit", money(item.profit, "+"), true),
-    stat("Return on buyout · before deposit", roiPercent(item.roi)),
-    stat("Est. sales / day · regional average house", item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable"),
-    stat("Destination stock · speed proxy", item.stockDays === null ? "Unavailable" : `${item.stockQty.toLocaleString()} listed · ${stockDaysText(item.stockDays)} days`)
+  const route = `${CROSS_HOUSES[item.buyHouse]} → ${CROSS_HOUSES[item.sellHouse]}`;
+  const method = "All three prices are hourly snapshots of the cheapest per-unit listing. A listing may contain only one unit. The destination house cut is included; deposit, travel, price changes, and unsold listings are not. Sales per day are a TSM regional estimate, not confirmed EU PvP sales. Verify house access and trade one unit at a time.";
+  showDetail(
+    detailHeader(item, "CROSS-HOUSE · THREE MARKET ROUTE", `EU PvP · ${route}`),
+    detailLead("NET PROFIT / UNIT", money(item.profit, "+"), `${roiPercent(item.roi)} return · ${item.cutPercent}% selling house cut included`, "positive"),
+    detailFlow([
+      { label: `BUY · ${CROSS_HOUSES[item.buyHouse].toUpperCase()}`, value: money(item.buy), note: "Cheapest observed unit" },
+      { label: `SELL · ${CROSS_HOUSES[item.sellHouse].toUpperCase()}`, value: money(item.prices[item.sellHouse]), note: "Observed floor before cut" },
+      { label: "KEEP AFTER HOUSE CUT", value: money(item.profit, "+"), note: "Before deposit and travel" }
+    ]),
+    detailFacts(Object.entries(CROSS_HOUSES).map(([house, label]) => ({
+      label: `${label.toUpperCase()} AH FLOOR`,
+      value: item.prices[house] === null ? "No listing" : money(item.prices[house]),
+      note: house === item.buyHouse ? "Buy here" : house === item.sellHouse ? "Sell here" : "Reference house"
+    })), "ALL THREE HOUSES"),
+    detailFacts([
+      { label: "EST. SALES / DAY", value: item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable", note: "TSM regional average house" },
+      { label: "DESTINATION STOCK", value: item.stockDays === null ? "Unavailable" : `${stockDaysText(item.stockDays)} days`, note: item.stockDays === null ? "No usable stock estimate" : `${(item.stockQty ?? 0).toLocaleString()} units · ${speedLabel(item.stockDays)}`, bar: stockSpeedBar(item) }
+    ]),
+    detailAction("BEFORE MOVING STOCK", ["Check the exact buy listing, destination floor, and deposit in game.", "Confirm character access to both houses and move one unit first."]),
+    detailMethod(method),
+    detailLinks([
+      ["Three-house prices", `https://umbralmarket.com/forever/item/${item.id}`],
+      ["Booty Bay Broker", "https://bootybaybroker.com/forever/arbitrage?region=eu&realm=camwow-eu4-realm-2-pvp"],
+      ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`]
+    ])
   );
-  const note = document.createElement("p");
-  note.className = "dialog-note";
-  note.textContent = "Prices are hourly snapshots and show the cheapest per-unit listing, which may contain only one unit. Deposit, travel, resale price changes, and unsold listings can erase the margin. Sales per day are a regional estimate, not confirmed sales on this realm. Check the exact listing, house access, and deposit in game before moving one unit at a time.";
-  const links = document.createElement("div");
-  links.className = "dialog-links";
-  for (const [label, href] of [
-    ["View three-house prices", `https://umbralmarket.com/forever/item/${item.id}`],
-    ["Compare with Booty Bay Broker", "https://bootybaybroker.com/forever/arbitrage?region=eu&realm=camwow-eu4-realm-2-pvp"],
-    ["View item on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`]
-  ]) {
-    const link = document.createElement("a");
-    link.textContent = label;
-    link.href = href;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    links.append(link);
-  }
-  content.append(top, stats, note, links);
-  $("item-dialog").showModal();
 }
 
 function exportCSV() {
