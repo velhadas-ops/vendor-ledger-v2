@@ -293,9 +293,9 @@ export function OpportunitiesView({
                     VENDOR {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[180px]">
+                <th className="py-3 px-3 text-right w-[198px]">
                   <button type="button" onClick={() => toggleSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    AH FLOORS (H · A · B) {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
+                    AH FLOORS {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th className="py-3 px-3 text-right w-[140px]">
@@ -365,22 +365,38 @@ export function OpportunitiesView({
                           <Money value={item.cost} />
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle">
-                          <div className="flex flex-col items-end gap-0.5">
-                            <div className="inline-flex items-center gap-1.5">
-                              <span className="text-[10px] font-bold text-[#e0503f]">H</span>
+                        <td className="py-2 px-3 align-middle">
+                          <div className="flex flex-col gap-0.5 min-w-[172px]">
+                            <div
+                              className="flex items-center justify-between gap-2 px-2 py-0.5 rounded-[5px] bg-[#19212c] border border-[#e0503f]/30"
+                              title="Horde AH lowest buyout (used for profit unless Local Auctionator is active)"
+                            >
+                              <span className="text-[10.5px] font-bold tracking-wide text-[#e56352]">Horde</span>
                               <Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="sm" />
                             </div>
-                            <div className="inline-flex items-center gap-2 text-[11px] text-[#909aa8]">
-                              <span className="inline-flex items-center gap-1">
-                                <b className="text-[#4f93ea] font-semibold">A</b>
-                                <Money value={floors?.alliance} size="sm" tone="muted" />
-                              </span>
-                              <span className="inline-flex items-center gap-1">
-                                <b className="text-[#e0ad4a] font-semibold">B</b>
-                                <Money value={floors?.neutral} size="sm" tone="muted" />
-                              </span>
+                            <div
+                              className="flex items-center justify-between gap-2 px-2 py-[1px]"
+                              title="Alliance AH reference floor"
+                            >
+                              <span className="text-[10.5px] font-medium text-[#5a9cf0]">Alliance</span>
+                              <Money value={floors?.alliance} size="sm" tone="muted" />
                             </div>
+                            <div
+                              className="flex items-center justify-between gap-2 px-2 py-[1px]"
+                              title="Blackwater AH reference floor"
+                            >
+                              <span className="text-[10.5px] font-medium text-[#e4b354]">Blackwater</span>
+                              <Money value={floors?.neutral} size="sm" tone="muted" />
+                            </div>
+                            {item.source === "local" && (
+                              <div
+                                className="flex items-center justify-between gap-2 px-2 py-0.5 mt-0.5 rounded-[5px] bg-[#1a2934] border border-[#f3c95f]/35"
+                                title="Saved Auctionator Horde price driving Net Profit"
+                              >
+                                <span className="text-[10px] font-bold text-[#ffdf8e]">Local</span>
+                                <Money value={item.listed === false ? null : item.floor} size="sm" tone="gold" />
+                              </div>
+                            )}
                           </div>
                         </td>
 
