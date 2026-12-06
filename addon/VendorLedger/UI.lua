@@ -55,12 +55,16 @@ local function attachItemTooltip(frame, itemId)
   end)
 end
 
-local activeTab = "prof"
+local activeTab = "bags"
+local bagFilter = "ALL"
+local bagIncludeBank = true
 local profSubView = "route"
 local selectedHub = "All"
 local flipSearch = ""
 local tabButtons = {}
 local tabPanels = {}
+local bagRows = {}
+local bagFilterButtons = {}
 local profRows = {}
 local profRouteButtons = {}
 local rareRows = {}
@@ -72,7 +76,7 @@ ns.selectedProfScope = "step"
 
 function ns:InitUI()
   local f = CreateFrame("Frame", "VendorLedgerMainFrame", UIParent, "BackdropTemplate")
-  f:SetSize(740, 500)
+  f:SetSize(760, 510)
   f:SetPoint("CENTER")
   f:SetMovable(true)
   f:EnableMouse(true)
@@ -126,19 +130,20 @@ function ns:InitUI()
   tabBar:SetHeight(28)
 
   local tabs = {
+    { key = "bags", label = "Bag & Bank" },
     { key = "prof", label = "Prof & AH" },
-    { key = "rare", label = "Rare Vendors (37)" },
+    { key = "rare", label = "Rare Vendors" },
     { key = "flips", label = "Vendor Flips" },
     { key = "goal", label = "Gold Goal" },
     { key = "cooldowns", label = "Cooldowns" }
   }
   local prevTab = nil
   for _, t in ipairs(tabs) do
-    local b = makeButton(tabBar, t.label, 136, 26, function()
+    local b = makeButton(tabBar, t.label, 118, 26, function()
       ns:OpenTab(t.key)
     end)
     if prevTab then
-      b:SetPoint("LEFT", prevTab, "RIGHT", 6, 0)
+      b:SetPoint("LEFT", prevTab, "RIGHT", 5, 0)
     else
       b:SetPoint("LEFT", 0, 0)
     end
@@ -150,9 +155,106 @@ function ns:InitUI()
   content:SetPoint("TOPLEFT", 12, -90)
   content:SetPoint("BOTTOMRIGHT", -12, 12)
 
+  -- ==================== TAB 00: BAG & BANK ANALYZER ====================
+  local bagsPanel = CreateFrame("Frame", nil, content)
+  bagsPanel:SetAllPoints()
+  tabPanels.bags = bagsPanel
+
+  local bagCard = CreateFrame("Frame", nil, bagsPanel, "BackdropTemplate")
+  bagCard:SetPoint("TOPLEFT", 0, 0)
+  bagCard:SetPoint("TOPRIGHT", 0, 0)
+  bagCard:SetHeight(68)
+  stylePanel(bagCard, BG_CARD, BORDER_SUB)
+
+  local bagSummaryTxt = bagCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bagSummaryTxt:SetPoint("TOPLEFT", 10, -8)
+  bagSummaryTxt:SetPoint("TOPRIGHT", -10, -8)
+  bagSummaryTxt:SetJustifyH("LEFT")
+  bagsPanel.summaryTxt = bagSummaryTxt
+
+  local bagHintTxt = bagCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  bagHintTxt:SetPoint("TOPLEFT", bagSummaryTxt, "BOTTOMLEFT", 0, -4)
+  bagHintTxt:SetPoint("TOPRIGHT", bagSummaryTxt, "BOTTOMRIGHT", 0, -4)
+  bagHintTxt:SetJustifyH("LEFT")
+  bagHintTxt:SetTextColor(0.56, 0.60, 0.66)
+  bagsPanel.hintTxt = bagHintTxt
+
+  local filterDefs = {
+    { key = "ALL", label = "All", w = 44 },
+    { key = "AH", label = "|cff7fd693Sell AH|r", w = 74 },
+    { key = "DE", label = "|cffb589f7Disenchant|r", w = 88 },
+    { key = "VENDOR", label = "|cfff3c95fVendor It|r", w = 82 },
+    { key = "KEEP", label = "|cff7ec8e3Keep|r", w = 58 }
+  }
+  local prevF = nil
+  for _, fd in ipairs(filterDefs) do
+    local fb = makeButton(bagCard, fd.label, fd.w, 22, function()
+      bagFilter = fd.key
+      ns:RefreshBagsTab()
+    end)
+    if prevF then
+      fb:SetPoint("LEFT", prevF, "RIGHT", 5, 0)
+    else
+      fb:SetPoint("BOTTOMLEFT", 10, 7)
+    end
+    bagFilterButtons[fd.key] = fb
+    prevF = fb
+  end
+
+  local btnSellSafe = makeButton(bagCard, "|cfff3c95fSell Safe Trash|r", 112, 22, function()
+    if ns.SellSafeVendorItems then ns:SellSafeVendorItems() end
+    C_Timer.After(0.25, function() ns:RefreshBagsTab() end)
+  end)
+  btnSellSafe:SetPoint("BOTTOMRIGHT", -10, 7)
+  bagsPanel.btnSellSafe = btnSellSafe
+
+  local btnBankToggle = makeButton(bagCard, "Bags + Bank", 96, 22, function()
+    bagIncludeBank = not bagIncludeBank
+    ns:RefreshBagsTab()
+  end)
+  btnBankToggle:SetPoint("RIGHT", btnSellSafe, "LEFT", -6, 0)
+  bagsPanel.btnBankToggle = btnBankToggle
+
+  local bagHeader = CreateFrame("Frame", nil, bagsPanel, "BackdropTemplate")
+  bagHeader:SetPoint("TOPLEFT", 0, -72)
+  bagHeader:SetPoint("TOPRIGHT", -24, -72)
+  bagHeader:SetHeight(22)
+  stylePanel(bagHeader, { 0.06, 0.08, 0.11, 0.96 }, BORDER_SUB)
+
+  local function makeBagCol(text, point, x, width, align)
+    local fs = bagHeader:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint(point, x, 0)
+    if width then fs:SetWidth(width) end
+    fs:SetJustifyH(align or "LEFT")
+    fs:SetTextColor(0.60, 0.65, 0.72)
+    fs:SetText(text)
+    return fs
+  end
+  makeBagCol("ITEM, LOCATION & REASON", "LEFT", 10, 315, "LEFT")
+  makeBagCol("VERDICT", "LEFT", 332, 108, "CENTER")
+  makeBagCol("NPC VENDOR", "LEFT", 446, 105, "RIGHT")
+  makeBagCol("BEST VALUE & GAIN", "RIGHT", -12, 148, "RIGHT")
+
+  local bagScroll = CreateFrame("ScrollFrame", nil, bagsPanel, "UIPanelScrollFrameTemplate")
+  bagScroll:SetPoint("TOPLEFT", 0, -96)
+  bagScroll:SetPoint("BOTTOMRIGHT", -24, 0)
+  local bagChild = CreateFrame("Frame", nil, bagScroll)
+  bagChild:SetSize(710, 1)
+  bagScroll:SetScrollChild(bagChild)
+
+  local bagEmpty = bagChild:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  bagEmpty:SetPoint("TOPLEFT", 14, -20)
+  bagEmpty:SetWidth(660)
+  bagEmpty:SetJustifyH("LEFT")
+  bagEmpty:SetTextColor(0.60, 0.65, 0.72)
+  bagEmpty:Hide()
+  bagsPanel.empty = bagEmpty
+  bagsPanel.child = bagChild
+
   -- ==================== TAB 0: PROFPLANNER & AUCTIONATOR ====================
   local profPanel = CreateFrame("Frame", nil, content)
   profPanel:SetAllPoints()
+  profPanel:Hide()
   tabPanels.prof = profPanel
 
   -- Row 1: Profession Picker Bar
@@ -775,6 +877,131 @@ function ns:RefreshCooldownsTab()
   child:SetHeight(math.max(1, #ns.Data.Cooldowns * rowH))
 end
 
+function ns:RefreshBagsTab()
+  local p = tabPanels.bags
+  local child = p.child
+  for _, row in ipairs(bagRows) do row:Hide() end
+
+  local inv = ns.ScanInventory and ns:ScanInventory(bagIncludeBank)
+    or { items = {}, bankSource = "none", totals = { AH = { count = 0, value = 0, gain = 0 }, DE = { count = 0, value = 0, gain = 0 }, VENDOR = { count = 0, value = 0, gain = 0 }, KEEP = { count = 0, value = 0, gain = 0 } } }
+  local t = inv.totals
+
+  p.summaryTxt:SetText(
+    "|cff7fd693Sell AH:|r " .. ns:FormatMoney(t.AH.value) .. " (" .. t.AH.count .. ")" ..
+    "   ·   |cffb589f7Disenchant:|r " .. ns:FormatMoney(t.DE.value) .. " (" .. t.DE.count .. ")" ..
+    "   ·   |cfff3c95fVendor It:|r " .. ns:FormatMoney(t.VENDOR.value) .. " (" .. t.VENDOR.count .. ")" ..
+    "   ·   |cff7ec8e3Keep:|r " .. t.KEEP.count
+  )
+
+  local bankNote = bagIncludeBank
+    and (inv.bankSource == "cached" and "Bank synced" or (inv.bankSource == "ProfPlanner" and "Bank via ProfPlanner" or "Open Bank once to include bank items"))
+    or "Showing Bags only"
+  local extraTotal = (t.AH.gain or 0) + (t.DE.gain or 0)
+  p.hintTxt:SetText(
+    "Extra profit by NOT vendoring AH/DE items: " .. ns:FormatMoney(extraTotal, true) ..
+    "   ·   " .. bankNote
+  )
+
+  for key, btn in pairs(bagFilterButtons) do
+    btn._active = (bagFilter == key)
+    stylePanel(btn, btn._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, btn._active and BORDER_GOLD or BORDER_SUB)
+  end
+  p.btnBankToggle.label:SetText(bagIncludeBank and "|cff7ec8e3Bags + Bank|r" or "Bags Only")
+
+  local filtered = {}
+  for _, it in ipairs(inv.items) do
+    if bagFilter == "ALL" or it.verdict == bagFilter then
+      table.insert(filtered, it)
+    end
+  end
+
+  local rowH = 42
+  if #filtered == 0 then
+    p.empty:SetText(
+      "No matching items found in this view.\n\n" ..
+      "Tip: Run an |cfff3c95fAuctionator Full Scan|r at the AH so Vendor Ledger can compare every item in your bags & bank against live AH and Disenchant prices."
+    )
+    p.empty:Show()
+  else
+    p.empty:Hide()
+    local maxShow = math.min(#filtered, 80)
+    for idx = 1, maxShow do
+      local it = filtered[idx]
+      local row = bagRows[idx]
+      if not row then
+        row = CreateFrame("Frame", nil, child, "BackdropTemplate")
+        row:SetSize(710, rowH - 2)
+        row.icon = row:CreateTexture(nil, "ARTWORK")
+        row.icon:SetSize(26, 26)
+        row.icon:SetPoint("LEFT", 8, 0)
+
+        row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        row.nameText:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, -1)
+        row.nameText:SetWidth(285)
+        row.nameText:SetJustifyH("LEFT")
+
+        row.subText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.subText:SetPoint("TOPLEFT", row.nameText, "BOTTOMLEFT", 0, -1)
+        row.subText:SetWidth(285)
+        row.subText:SetJustifyH("LEFT")
+        row.subText:SetTextColor(0.60, 0.65, 0.72)
+
+        row.verdictText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        row.verdictText:SetPoint("LEFT", 332, 0)
+        row.verdictText:SetWidth(108)
+        row.verdictText:SetJustifyH("CENTER")
+
+        row.vendorText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.vendorText:SetPoint("LEFT", 446, 0)
+        row.vendorText:SetWidth(105)
+        row.vendorText:SetJustifyH("RIGHT")
+
+        row.bestTop = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+        row.bestTop:SetPoint("RIGHT", -12, 7)
+        row.bestTop:SetWidth(148)
+        row.bestTop:SetJustifyH("RIGHT")
+
+        row.bestBot = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+        row.bestBot:SetPoint("RIGHT", -12, -7)
+        row.bestBot:SetWidth(148)
+        row.bestBot:SetJustifyH("RIGHT")
+
+        bagRows[idx] = row
+      end
+
+      row:ClearAllPoints()
+      row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
+      stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
+      row.icon:SetTexture(ns:GetItemIcon(it.id))
+
+      local qColors = { [0] = "|cff9d9d9d", [1] = "|cfff1efe9", [2] = "|cff1eff00", [3] = "|cff0070dd", [4] = "|cffa335ee" }
+      local qc = qColors[it.quality or 1] or "|cfff1efe9"
+      row.nameText:SetText(qc .. it.name .. "|r  |cff909aa8" .. it.locText .. "|r")
+      row.subText:SetText(it.reason or "")
+      row.verdictText:SetText(it.badge)
+      row.vendorText:SetText(it.vendorTotal > 0 and ns:FormatMoney(it.vendorTotal) or "|cff667080—|r")
+
+      if it.verdict == "AH" then
+        row.bestTop:SetText(ns:FormatMoney(it.ahNetTotal))
+        row.bestBot:SetText(it.gainVsVendor > 0 and ("|cff7fd693" .. ns:FormatMoney(it.gainVsVendor, true) .. " vs NPC|r") or "|cff909aa8AH net (-5%)|r")
+      elseif it.verdict == "DE" then
+        row.bestTop:SetText("|cffb589f7" .. ns:FormatMoney(it.deTotal) .. "|r")
+        row.bestBot:SetText("|cff7fd693" .. ns:FormatMoney(it.gainVsVendor, true) .. " vs NPC|r")
+      elseif it.verdict == "VENDOR" then
+        row.bestTop:SetText(ns:FormatMoney(it.vendorTotal))
+        row.bestBot:SetText("|cff909aa8Safe to vendor|r")
+      else
+        row.bestTop:SetText("|cff7ec8e3Protected|r")
+        row.bestBot:SetText("|cff909aa8ProfPlanner route|r")
+      end
+
+      attachItemTooltip(row, it.id)
+      row:Show()
+    end
+    child:SetHeight(math.max(1, maxShow * rowH))
+  end
+end
+
 function ns:RefreshProfTab()
   local p = tabPanels.prof
   local child = p.child
@@ -1090,7 +1317,9 @@ function ns:RefreshUI()
     panel:SetShown(activeTab == key)
   end
 
-  if activeTab == "prof" then
+  if activeTab == "bags" then
+    ns:RefreshBagsTab()
+  elseif activeTab == "prof" then
     ns:RefreshProfTab()
   elseif activeTab == "rare" then
     ns:RefreshRareTab()

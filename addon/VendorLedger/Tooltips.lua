@@ -87,16 +87,12 @@ local function appendVendorLedgerLines(tooltip, itemId)
     )
   end
 
-  -- For crafted/looted gear (e.g. ProfPlanner leveling crafts): show if Disenchanting beats vendoring/AH
-  if deValue and deValue > 0 and (not sellback or deValue > sellback) then
-    local ahNet = ahPrice and math.floor(ahPrice * 0.95) or 0
-    if deValue >= ahNet then
+  -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
+  if ns.AnalyzeItemExit then
+    local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false)
+    if verdictInfo then
       ensureHeader()
-      local bestExit = sellback and (deValue - sellback) or deValue
-      tooltip:AddDoubleLine(
-        "|cffb589f7Best Exit: Disenchant|r",
-        ns:FormatMoney(deValue) .. (sellback and (" (+" .. ns:FormatMoney(bestExit) .. " vs vendor)") or "")
-      )
+      tooltip:AddDoubleLine("Verdict: " .. verdictInfo.badge, "|cffc5cbd6" .. verdictInfo.reason .. "|r")
     end
   end
 end

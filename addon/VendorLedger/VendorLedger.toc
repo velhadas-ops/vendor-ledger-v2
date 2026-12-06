@@ -13,6 +13,7 @@
 Data.lua
 Core.lua
 Integrations.lua
+Inventory.lua
 Tooltips.lua
 Merchant.lua
 UI.lua

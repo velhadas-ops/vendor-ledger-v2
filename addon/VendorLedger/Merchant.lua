@@ -2,6 +2,66 @@ local _, ns = ...
 
 local overlays = {}
 local lastAlertNpcGuid = nil
+local sellSafeBtn = nil
+
+local function updateMerchantSellButton()
+  if not MerchantFrame or not MerchantFrame:IsShown() then
+    if sellSafeBtn then sellSafeBtn:Hide() end
+    return
+  end
+  if not sellSafeBtn then
+    sellSafeBtn = CreateFrame("Button", "VendorLedgerMerchantSellBtn", MerchantFrame, "BackdropTemplate")
+    sellSafeBtn:SetSize(142, 22)
+    sellSafeBtn:SetPoint("TOPRIGHT", MerchantFrame, "TOPRIGHT", -34, -30)
+    sellSafeBtn:SetBackdrop({
+      bgFile = "Interface\\Buttons\\WHITE8X8",
+      edgeFile = "Interface\\Buttons\\WHITE8X8",
+      edgeSize = 1,
+      insets = { left = 1, right = 1, top = 1, bottom = 1 }
+    })
+    sellSafeBtn:SetBackdropColor(0.08, 0.11, 0.15, 0.96)
+    sellSafeBtn:SetBackdropBorderColor(0.82, 0.68, 0.41, 0.7)
+    local lbl = sellSafeBtn:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    lbl:SetPoint("CENTER")
+    sellSafeBtn.label = lbl
+    sellSafeBtn:SetScript("OnEnter", function(self)
+      self:SetBackdropBorderColor(0.95, 0.79, 0.37, 1)
+      GameTooltip:SetOwner(self, "ANCHOR_TOP")
+      GameTooltip:AddLine("|cfff3c95fVendor Ledger — Safe Sell|r")
+      GameTooltip:AddLine("Sells ONLY grey junk & non-route white items where NPC vendor beats AH.", 1, 1, 1, true)
+      GameTooltip:AddLine("|cff7fd693Never sells AH-profitable, Disenchant, Green+ gear, or ProfPlanner items.|r", 0.5, 0.85, 0.58, true)
+      GameTooltip:Show()
+    end)
+    sellSafeBtn:SetScript("OnLeave", function(self)
+      self:SetBackdropBorderColor(0.82, 0.68, 0.41, 0.7)
+      GameTooltip:Hide()
+    end)
+    sellSafeBtn:SetScript("OnClick", function()
+      if ns.SellSafeVendorItems then
+        ns:SellSafeVendorItems()
+        C_Timer.After(0.25, updateMerchantSellButton)
+      end
+    end)
+  end
+
+  if ns.ScanInventory then
+    local inv = ns:ScanInventory(false)
+    local safeVal, safeStacks = 0, 0
+    for _, it in ipairs(inv.items) do
+      if it.verdict == "VENDOR" and (it.quality == 0 or it.quality == 1) and it.bagCount > 0 then
+        safeStacks = safeStacks + 1
+        safeVal = safeVal + (it.vendorTotal or 0)
+      end
+    end
+    if safeStacks > 0 then
+      sellSafeBtn.label:SetText("|cfff3c95fSell Safe|r (" .. ns:FormatMoney(safeVal) .. ")")
+      sellSafeBtn:Show()
+    else
+      sellSafeBtn.label:SetText("|cff909aa8Bags Clean (VL)|r")
+      sellSafeBtn:Show()
+    end
+  end
+end
 
 local function getOrCreateOverlay(slotIndex)
   if overlays[slotIndex] then return overlays[slotIndex] end
@@ -174,11 +234,13 @@ function ns:InitMerchant()
     if event == "MERCHANT_CLOSED" then
       lastAlertNpcGuid = nil
       clearOverlays()
+      if sellSafeBtn then sellSafeBtn:Hide() end
       return
     end
     C_Timer.After(0.05, function()
       scanRareMerchantStock()
       updateMerchantHighlights()
+      updateMerchantSellButton()
     end)
   end)
 
