@@ -21,18 +21,53 @@ test("crafting applies output yield and the selected house cut to one complete r
   assert.deepEqual(horde.taughtBy, [50]);
 });
 
-test("crafting excludes missing reagents, insufficient listed units, and variants", () => {
+test("crafting keeps recipes with missing or insufficient materials without inventing profit", () => {
   const recipes = { recipes: [
     { name: "No herb", profession: "alchemy", product: 10, qty: 1, reagents: [[1, 3]] },
     { name: "Variant reagent", profession: "alchemy", product: 10, qty: 1, reagents: [[2, 1]] }
   ] };
-  assert.deepEqual(buildCraftingDeals(recipes, scan([row(10, "Potion", 20000, 1, 10), row(1, "Herb", 5000, 2), row(2, "Odd vial", 500, 4, 0, "bonus")])).map(item => item.name), []);
+  const deals = buildCraftingDeals(recipes, scan([row(10, "Potion", 20000, 1, 10), row(1, "Herb", 5000, 2), row(2, "Odd vial", 500, 4, 0, "bonus")]));
+  assert.equal(deals.length, 2);
+  assert.deepEqual(deals.map(item => item.profit), [null, null]);
+  assert.deepEqual(deals.map(item => item.materials[0].missingReason), ["Only 2 listed", "No AH listing"]);
 });
 
 test("repeated reagent entries cannot use the same listed units twice", () => {
   const recipes = { recipes: [{ name: "Repeated herb", profession: "alchemy", product: 10, qty: 1, reagents: [[1, 2], [1, 2]] }] };
-  assert.equal(buildCraftingDeals(recipes, scan([row(10, "Potion", 20000, 4, 10), row(1, "Herb", 1000, 3)])).length, 0);
+  const missing = buildCraftingDeals(recipes, scan([row(10, "Potion", 20000, 4, 10), row(1, "Herb", 1000, 3)]));
+  assert.equal(missing.length, 1);
+  assert.equal(missing[0].cost, null);
+  assert.equal(missing[0].profit, null);
   assert.equal(buildCraftingDeals(recipes, scan([row(10, "Potion", 20000, 4, 10), row(1, "Herb", 1000, 4)]))[0].cost, 4000);
+});
+
+test("full crafting catalog includes unlisted outputs, losses, and enchants; filters narrow only on request", () => {
+  const recipes = { recipes: [
+    { recipe: 7, name: "Mooncloth", profession: "tailoring", product: 10, qty: 1, reagents: [[1, 1]] },
+    { recipe: 8, name: "Unlisted gloves", profession: "leatherworking", product: 11, qty: 1, reagents: [[1, 1]] },
+    { recipe: null, spell: 42, name: "Enchant Gloves", profession: "enchanting", product: null, qty: 1, reagents: [[1, 1]] },
+    { recipe: 9, name: "Catch a fish", profession: "fishing", product: 12, qty: 1, reagents: [] }
+  ] };
+  const catalog = { items: [[10, "Mooncloth"], [11, "Leather Gloves"], [1, "Felcloth"]] };
+  const deals = buildCraftingDeals(recipes, scan([row(10, "Mooncloth", 1000, 1, 2), row(1, "Felcloth", 5000, 2)]), "horde", catalog);
+  assert.equal(deals.length, 3);
+  assert.equal(deals[0].profit, -4050);
+  assert.equal(deals[1].name, "Leather Gloves");
+  assert.equal(deals[1].profit, null);
+  assert.equal(deals[2].productId, null);
+  assert.equal(deals[2].profit, null);
+  assert.equal(filterCraftingDeals(deals, { query: "felcloth" }).length, 3);
+  assert.equal(filterCraftingDeals(deals, { minProfit: 0 }).length, 0);
+  assert.equal(buildCraftingDeals(recipes, null, "horde", catalog).length, 3);
+});
+
+test("an exact crafted-item search ranks the item ahead of recipes using it as material", () => {
+  const recipes = { recipes: [
+    { name: "Mooncloth", profession: "tailoring", product: 10, qty: 1, reagents: [[1, 1]] },
+    { name: "Argent Shoulders", profession: "tailoring", product: 11, qty: 1, reagents: [[10, 4]] }
+  ] };
+  const deals = buildCraftingDeals(recipes, null, "horde", { items: [[10, "Mooncloth"], [11, "Argent Shoulders"], [1, "Felcloth"]] });
+  assert.deepEqual(filterCraftingDeals(deals, { query: "mooncloth", sort: "name", direction: "asc" }).map(item => item.name), ["Mooncloth", "Argent Shoulders"]);
 });
 
 test("known Mooncloth and Arcanite cooldowns cap per-character daily potential", () => {

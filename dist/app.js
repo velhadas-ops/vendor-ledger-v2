@@ -14,12 +14,12 @@ const tradeState = { query: "", category: "all", minSales: FAST_SALE_MIN_DAILY, 
 const reverseState = { query: "", category: "all", minProfit: 1, minRoi: 0, maxCost: "", sort: "profit", direction: "desc" };
 const crossState = { query: "", route: "horde", minProfit: 1, minRoi: 5, minDaily: 10, maxStockDays: 3, sort: "profit", direction: "desc" };
 const lookupState = { query: "", sort: "relevance" };
-const craftingState = { house: "horde", profession: "all", query: "", minDaily: 10, minSaleRate: 33, minProfit: 0.05, maxStockDays: 3, maxSkill: "", source: "all", sort: "dailyPotential", direction: "desc" };
+const craftingState = { house: "horde", profession: "all", query: "", minDaily: "", minSaleRate: 0, minProfit: "", maxStockDays: "", maxSkill: "", source: "all", sort: "name", direction: "asc" };
 let craftingLimit = 50;
 let recipeData = null;
 let recipeLoading = false;
 let recipeError = "";
-let craftingCache = { recipeData: null, scan: null, house: "", deals: [] };
+let craftingCache = { recipeData: null, scan: null, itemCatalog: null, house: "", deals: [] };
 let localCraftingScan = { version: null, online: null, scan: null };
 let lookupLimit = 50;
 let lookupCache = null;
@@ -66,15 +66,15 @@ function updateMetrics() {
   if (crafting) {
     const scan = craftingScan();
     let deals = [];
-    if (scan && recipeData) {
+    if (recipeData) {
       try { deals = craftingDeals(); }
       catch { /* The crafting panel shows the feed error. */ }
     }
     $("metric-matches-label").textContent = "PRICEABLE RECIPES";
-    $("metric-matches").textContent = scan && recipeData ? deals.length.toLocaleString() : "—";
+    $("metric-matches").textContent = recipeData ? deals.filter(item => item.profit !== null).length.toLocaleString() : "—";
     $("metric-matches-sub").textContent = "All materials and output listed";
     $("metric-catalog-label").textContent = "RECIPES INDEXED";
-    $("metric-catalog").textContent = recipeData ? recipeData.recipes.length.toLocaleString() : "—";
+    $("metric-catalog").textContent = recipeData ? deals.length.toLocaleString() : "—";
     $("metric-catalog-sub").textContent = "Eight crafting professions";
     $("metric-scanned").textContent = scan ? scan.rows.length.toLocaleString() : "—";
     $("metric-scanned-sub").textContent = "Rows in selected price source";
@@ -295,9 +295,9 @@ function craftingScan() {
 
 function craftingDeals() {
   const scan = craftingScan();
-  if (!scan || !recipeData) return [];
-  if (craftingCache.recipeData !== recipeData || craftingCache.scan !== scan || craftingCache.house !== craftingState.house) {
-    craftingCache = { recipeData, scan, house: craftingState.house, deals: buildCraftingDeals(recipeData, scan, craftingState.house) };
+  if (!recipeData) return [];
+  if (craftingCache.recipeData !== recipeData || craftingCache.scan !== scan || craftingCache.itemCatalog !== itemCatalog || craftingCache.house !== craftingState.house) {
+    craftingCache = { recipeData, scan, itemCatalog, house: craftingState.house, deals: buildCraftingDeals(recipeData, scan, craftingState.house, itemCatalog) };
   }
   return craftingCache.deals;
 }
@@ -464,9 +464,17 @@ function updateSortHeadings() {
   }
 }
 
+const RARITY_NAMES = ["Poor", "Common", "Uncommon", "Rare", "Epic", "Legendary", "Artifact", "Heirloom"];
+
+function rarityClass(item) {
+  if (item.quality == null) return "";
+  const quality = Number(item.quality);
+  return Number.isInteger(quality) && quality >= 0 && quality < RARITY_NAMES.length && (quality > 0 || item.icon) ? `rarity-${quality}` : "";
+}
+
 function icon(item) {
   const el = document.createElement("span");
-  el.className = "item-icon";
+  el.className = `item-icon ${rarityClass(item)}`.trim();
   el.setAttribute("aria-hidden", "true");
   const fallback = item.category === "recipes" ? "✧" : item.category === "manuals" ? "≡" : item.category === "potions" ? "◈" : "✦";
   if (/^[a-z0-9_]+$/i.test(item.icon)) {
@@ -525,11 +533,12 @@ function vendorInfo(item, route = null) {
 
 function itemCell(item, onOpen, route = null, showVendor = true) {
   const outer = document.createElement("div");
-  outer.className = "item-cell";
+  outer.className = `item-cell ${rarityClass(item)}`.trim();
   const words = document.createElement("span");
   const name = document.createElement(onOpen ? "button" : "span");
   name.className = onOpen ? "item-name item-open" : "item-name";
   name.textContent = item.name;
+  if (rarityClass(item)) name.title = `${RARITY_NAMES[Number(item.quality)]} quality`;
   if (onOpen) {
     name.type = "button";
     name.setAttribute("aria-label", `Open details for ${item.name}`);
@@ -937,7 +946,7 @@ function renderCross() {
   results.replaceChildren();
   if (!picks.length) {
     const row = document.createElement("tr");
-    cell(row, !crossScans ? "Waiting for all three online auction houses." : "No cross-house routes match these filters. Lower the thresholds or try another direction.", "loading-cell").colSpan = 7;
+    cell(row, !crossScans ? "Waiting for all three online auction houses." : "No cross-house routes match these filters. Lower the thresholds or try another direction.", "loading-cell").colSpan = 6;
     results.append(row);
   }
   for (const [index, item] of picks.slice(0, crossLimit).entries()) {
@@ -982,13 +991,6 @@ function renderCross() {
     salesNumber.className = "trade-sales-number";
     salesNumber.textContent = item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—";
     sales.append(salesNumber, stockSpeedBar(item), stockSpeed(item));
-    const button = document.createElement("button");
-    button.className = "trade-action";
-    button.type = "button";
-    button.textContent = "Details ↗";
-    button.setAttribute("aria-label", `Cross-house details for ${item.name}, ${CROSS_HOUSES[item.buyHouse]} to ${CROSS_HOUSES[item.sellHouse]}`);
-    button.addEventListener("click", () => openCrossItem(item));
-    cell(row, button);
     results.append(row);
   }
   $("cross-more").hidden = picks.length <= crossLimit;
@@ -1011,11 +1013,11 @@ function renderCrafting() {
     status.textContent = `This house's prices are unavailable: ${crossError}. Refresh market to retry.`;
     status.className = "notice error";
   } else if (!scan || !recipeData) {
-    status.textContent = !recipeData ? "Loading WoW Forever recipes…" : `Waiting for ${CRAFTING_HOUSES[craftingState.house]} auction prices…`;
+    status.textContent = !recipeData ? "Loading WoW Forever recipes…" : `Showing the full recipe catalog. Waiting for ${CRAFTING_HOUSES[craftingState.house]} auction prices…`;
     status.className = "notice";
   } else {
     const scanDate = new Date(Number(scan.ts) * 1000);
-    status.textContent = `${CRAFTING_HOUSES[craftingState.house]} · ${craftingState.house === "local" ? "saved Auctionator observations" : `online snapshot ${scanDate.toLocaleString()}`} · ${deals.length.toLocaleString()} recipes have every material and a listed output. Lowest per-unit reagent prices still need an in-game stack check.`;
+    status.textContent = `${CRAFTING_HOUSES[craftingState.house]} · ${craftingState.house === "local" ? "saved Auctionator observations" : `online snapshot ${scanDate.toLocaleString()}`} · ${deals.length.toLocaleString()} recipes in the catalog. Missing listings and losses remain visible. Check material stack prices in game before crafting.`;
     status.className = "notice";
   }
   for (const button of $("crafting-houses").querySelectorAll("button")) {
@@ -1045,12 +1047,12 @@ function renderCrafting() {
     button.querySelector(".sort-arrow").textContent = active ? craftingState.direction === "asc" ? "↑" : "↓" : "↕";
   }
   const matches = filterCraftingDeals(deals, craftingState);
-  $("crafting-count").textContent = `${matches.length.toLocaleString()} matching · ${deals.filter(item => item.profit > 0).length.toLocaleString()} profitable recipes`;
+  $("crafting-count").textContent = `${matches.length.toLocaleString()} of ${deals.length.toLocaleString()} recipes · ${deals.filter(item => item.profit !== null).length.toLocaleString()} priced · ${deals.filter(item => item.profit > 0).length.toLocaleString()} profitable`;
   const body = $("crafting-results");
   body.replaceChildren();
   if (!matches.length) {
     const row = document.createElement("tr");
-    cell(row, !scan || !recipeData ? "Waiting for recipe and auction data." : "No priced recipes match these filters. Lower the sales threshold or change the profession.", "loading-cell").colSpan = 6;
+    cell(row, !recipeData ? "Waiting for the recipe catalog." : "No recipes match these filters. Clear filters to browse the full catalog.", "loading-cell").colSpan = 6;
     body.append(row);
   }
   for (const item of matches.slice(0, craftingLimit)) {
@@ -1060,24 +1062,28 @@ function renderCrafting() {
     const named = itemCell(item, open, null, false);
     named.querySelector(".item-meta").textContent = `${item.recipeName !== item.name ? `${item.recipeName} · ` : ""}${CRAFTING_PROFESSIONS[item.profession] || item.profession} · ${item.skill === null ? "Skill unknown" : `Skill ${item.skill}`} · ${item.yieldQty} made${item.cooldownHours ? ` · ${cooldownText(item.cooldownHours)}` : ""}`;
     cell(row, named);
-    const materialCell = cell(row, money(item.cost), "num");
+    const sourceCell = cell(row, item.taughtBy.length ? "Recipe item" : "Trainer / spell", "craft-source");
+    if (item.taughtBy.length) {
+      const sourceName = itemCatalog?.items?.find(entry => entry[0] === item.taughtBy[0])?.[1];
+      if (sourceName) sourceCell.append(detailNode("span", "item-meta", sourceName));
+    }
+    const materialCell = cell(row, item.cost === null ? "Price unavailable" : money(item.cost), "num");
     const materialNote = document.createElement("span");
     materialNote.className = "item-meta";
-    materialNote.textContent = `${item.materials.length} ${item.materials.length === 1 ? "reagent" : "reagents"} / craft`;
+    materialNote.textContent = item.cost === null ? `${item.materials.filter(material => material.subtotal === null).length || item.materials.length} material prices missing` : `${item.materials.length} ${item.materials.length === 1 ? "reagent" : "reagents"} / craft`;
     materialCell.append(materialNote);
-    cell(row, money(item.floor), "num");
-    const profitCell = cell(row, money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), `num profit${item.profit < 0 ? " loss" : ""}`);
+    cell(row, item.floor === null ? "No AH listing" : money(item.floor), "num");
+    const profitCell = cell(row, item.profit === null ? "Not priced" : money(Math.abs(item.profit), item.profit < 0 ? "−" : "+"), `num profit${item.profit < 0 ? " loss" : item.profit === null ? " unavailable" : ""}`);
     const roi = document.createElement("span");
     roi.className = "item-meta";
-    roi.textContent = `${roiPercent(item.roi)} return`;
+    roi.textContent = item.roi === null ? "Need output + materials" : `${roiPercent(item.roi)} return`;
     profitCell.append(roi);
-    const demandCell = cell(row, item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "—", "num trade-sales");
-    demandCell.append(stockSpeedBar(item), stockSpeed(item));
+    const demandCell = cell(row, item.demand === null ? "Unknown" : item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }), "num trade-sales");
+    if (item.demand !== null) demandCell.append(stockSpeedBar(item), stockSpeed(item));
     const rate = document.createElement("span");
     rate.className = "item-meta";
     rate.textContent = item.saleRate === null ? "Sale rate unavailable" : `${Math.round(item.saleRate * 100)}% regional sale rate`;
     demandCell.append(rate);
-    cell(row, item.dailyPotential > 0 ? money(item.dailyPotential) : "—", "num potential");
     body.append(row);
   }
   $("crafting-more").hidden = matches.length <= craftingLimit;
@@ -1191,7 +1197,7 @@ function selectView(view) {
   $("notice").hidden = cross || lookup || crafting;
   $("view-eyebrow").textContent = crafting ? "THE CRAFTING DESK" : lookup ? "THE FULL MARKET" : cross ? "THREE-HOUSE PRICES" : reverse ? "THE REVERSE FLIP" : goal ? "THE PLAN" : trade ? "THE SHORTLIST" : "THE WATCHLIST";
   $("view-title").textContent = crafting ? "Crafting profits" : lookup ? "Item lookup" : cross ? "Cross-house" : reverse ? "AH to vendor" : goal ? "Gold goal" : trade ? "Trade now" : "Vendor opportunities";
-  $("view-description").textContent = crafting ? "Price every reagent against the selected auction house, then compare the crafted output after its selling cut. Fast-sale filters keep slow markets off your shortlist." : lookup ? "Find any item in the game catalog, then compare its available EU PvP auction prices." : cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
+  $("view-description").textContent = crafting ? "Browse every recipe across eight crafting professions. Compare materials, output prices, and selling signals, including crafts with losses or missing listings." : lookup ? "Find any item in the game catalog, then compare its available EU PvP auction prices." : cross ? "Compare Alliance, Horde, and Blackwater on EU PvP." : reverse ? "Find AH buyouts below the amount a vendor pays you." : goal ? "Build a restrained buy list toward the gold you need." : trade ? "The busiest profitable vendor flips in your selected AH price source." : "Match vendor purchase prices against your selected Horde price source.";
   $("export").hidden = trade || reverse || cross || goal || lookup || crafting;
   for (const link of document.querySelectorAll(".rail-link, .sidebar-link")) {
     const active = link.getAttribute("href") === (crafting ? "#crafting" : lookup ? "#item-lookup" : cross ? "#cross-house" : reverse ? "#reverse-flips" : goal ? "#gold-goal" : trade ? "#trade-now" : "#opportunities");
@@ -1236,11 +1242,12 @@ function detailValue(container, value) {
 
 function detailHeader(item, kind, subtitle, showVendor = true) {
   const header = detailNode("header", "detail-header");
+  header.classList.add(...(rarityClass(item) ? [rarityClass(item)] : []));
   const copy = detailNode("div", "detail-header-copy");
   copy.append(
     detailNode("span", "detail-kicker", kind),
     detailNode("h2", "", item.name),
-    detailNode("p", "", `Item #${item.id} · ${subtitle}`)
+    detailNode("p", "", `${item.category === "crafted" && !item.productId ? `Spell #${item.spell || item.id}` : `Item #${item.id}`} · ${subtitle}`)
   );
   copy.querySelector("h2").id = "detail-title";
   const vendor = showVendor ? vendorInfo(item) : null;
@@ -1427,7 +1434,7 @@ function openCraftingItem(item) {
     link.href = `https://umbralmarket.com/forever/item/${reagent.id}`;
     link.target = "_blank";
     link.rel = "noopener noreferrer";
-    line.append(link, money(reagent.subtotal));
+    line.append(link, reagent.subtotal === null ? detailNode("span", "item-meta", reagent.missingReason || "Price unavailable") : money(reagent.subtotal));
     list.append(line);
   }
   materials.append(list);
@@ -1447,26 +1454,28 @@ function openCraftingItem(item) {
     sources.append(line);
   }
   const positive = item.profit > 0;
+  const noPrice = item.profit === null;
+  const priceOrMissing = value => value === null ? "Price unavailable" : money(value);
   showDetail(
     detailHeader(item, "PROFESSION CRAFT · AUCTION RESALE", `${item.recipeName !== item.name ? `${item.recipeName} · ` : ""}${CRAFTING_PROFESSIONS[item.profession] || item.profession} · ${CRAFTING_HOUSES[item.house]}`, false),
-    detailLead("NET PROFIT / CRAFT", money(Math.abs(item.profit), positive ? "+" : "−"), `${roiPercent(item.roi)} return · ${item.yieldQty} output · ${item.cutPercent}% selling cut included`, positive ? "positive" : "caution"),
+    detailLead("NET PROFIT / CRAFT", noPrice ? "Not priced" : money(Math.abs(item.profit), positive ? "+" : "−"), `${noPrice ? "Output or material listing missing" : `${roiPercent(item.roi)} return`} · ${item.yieldQty} output · ${item.cutPercent}% selling cut`, positive ? "positive" : "caution"),
     detailFlow([
-      { label: "BUY ALL MATERIALS", value: money(item.cost), note: "Lowest listed per-unit prices" },
-      { label: `SELL ${item.yieldQty} OUTPUT`, value: money(item.gross), note: `At ${CRAFTING_HOUSES[item.house]} floor` },
-      { label: "RECEIVE AFTER CUT", value: money(item.net), note: "Before deposit or unsold listings" }
+      { label: "BUY ALL MATERIALS", value: priceOrMissing(item.cost), note: "Lowest listed per-unit prices" },
+      { label: `SELL ${item.yieldQty} OUTPUT`, value: priceOrMissing(item.gross), note: `At ${CRAFTING_HOUSES[item.house]} floor` },
+      { label: "RECEIVE AFTER CUT", value: priceOrMissing(item.net), note: "Before deposit or unsold listings" }
     ]),
     materials,
     detailFacts([
       { label: "EST. SALES / DAY", value: item.demand ? item.demand.toLocaleString(undefined, { maximumFractionDigits: 1 }) : "Unavailable", note: "Regional TSM average per item" },
       { label: "SALE RATE", value: item.saleRate === null ? "Unavailable" : `${Math.round(item.saleRate * 100)}%`, note: "Regional TSM estimate, not realm sales" },
-      { label: "LISTED OUTPUT UNITS", value: item.stockQty.toLocaleString(), note: item.house === "local" ? "Highest seen on scan day" : "Selected AH snapshot" },
+      { label: "LISTED OUTPUT UNITS", value: item.stockQty === null ? "No listing" : item.stockQty.toLocaleString(), note: item.house === "local" ? "Highest seen on scan day" : "Selected AH snapshot" },
       { label: "STOCK SPEED", value: item.stockDays === null ? "Unavailable" : speedLabel(item.stockDays), note: item.stockDays === null ? "No usable demand estimate" : `${stockDaysText(item.stockDays)} days of listed stock`, bar: stockSpeedBar(item) },
       { label: "DAILY POTENTIAL", value: item.dailyPotential ? money(item.dailyPotential) : "Unavailable", note: item.cooldownHours ? `One character · ${cooldownText(item.cooldownHours)} included` : "Capped at three crafts per day; check cooldowns" }
     ]),
     sources,
     detailAction("BEFORE YOU CRAFT", ["Confirm the entire reagent quantity is available at the assumed per-unit prices.", "Check recipe access, skill, cooldown, output stack size, and deposit in game.", "Start with one craft to avoid flooding a slow market."]),
     detailMethod("Material cost sums each required reagent at its lowest plain-item per-unit buyout. The feed reports total listed units, not how many are available at that floor. Revenue is output quantity times the product floor, less the selected house cut. Sales/day is a regional TSM estimate, stock speed is listed units divided by that estimate, and daily potential is capped at three crafts or a known cooldown per character. Other cooldowns, recipe acquisition, deposits, relisting, and unsold stock can reduce the result."),
-    detailLinks([["Check crafted item", `https://umbralmarket.com/forever/item/${item.id}`], ["View crafting market", "https://umbralmarket.com/forever/crafting?region=eu"], ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.id}`]])
+    detailLinks([...(item.productId ? [["Check crafted item", `https://umbralmarket.com/forever/item/${item.productId}`], ["View on Wowhead", `https://www.wowhead.com/forever/item=${item.productId}`]] : []), ["View crafting market", "https://umbralmarket.com/forever/crafting?region=eu"]])
   );
 }
 
@@ -1528,7 +1537,7 @@ $("crafting-ranks").addEventListener("click", event => {
   const button = event.target.closest("button[data-craft-sort]");
   if (!button) return;
   craftingState.sort = button.dataset.craftSort;
-  craftingState.direction = craftingState.sort === "stockDays" ? "asc" : "desc";
+  craftingState.direction = ["name", "stockDays"].includes(craftingState.sort) ? "asc" : "desc";
   craftingLimit = 50;
   renderCrafting();
 });
@@ -1553,8 +1562,8 @@ for (const [id, key] of [["crafting-search", "query"], ["crafting-min-daily", "m
 }
 $("crafting-source").addEventListener("change", event => { craftingState.source = event.target.value; craftingLimit = 50; renderCrafting(); });
 $("crafting-reset").addEventListener("click", () => {
-  Object.assign(craftingState, { profession: "all", query: "", minDaily: 10, minSaleRate: 33, minProfit: 0.05, maxStockDays: 3, maxSkill: "", source: "all", sort: "dailyPotential", direction: "desc" });
-  for (const [id, value] of [["crafting-search", ""], ["crafting-min-daily", "10"], ["crafting-min-profit", "0.05"], ["crafting-max-stock", "3"], ["crafting-max-skill", ""], ["crafting-source", "all"]]) $(id).value = value;
+  Object.assign(craftingState, { profession: "all", query: "", minDaily: "", minSaleRate: 0, minProfit: "", maxStockDays: "", maxSkill: "", source: "all", sort: "name", direction: "asc" });
+  for (const [id, value] of [["crafting-search", ""], ["crafting-min-daily", ""], ["crafting-min-profit", ""], ["crafting-max-stock", ""], ["crafting-max-skill", ""], ["crafting-source", "all"]]) $(id).value = value;
   craftingLimit = 50;
   renderCrafting();
 });

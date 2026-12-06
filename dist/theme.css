@@ -485,6 +485,40 @@ footer a:hover { color: var(--gold-bright); }
   .goal-summary > div:nth-child(-n+2) { border-bottom: 1px solid var(--line); }
 }
 
+/* Market tables: keep each house and each decision signal on its own line. */
+.cross-table { min-width: 1160px; }
+.cross-table th:nth-child(1) { width: 23%; }
+.cross-table th:nth-child(2) { width: 18%; }
+.cross-table th:nth-child(3) { width: 15%; }
+.cross-table th:nth-child(4) { width: 15%; }
+.cross-table th:nth-child(5) { width: 7%; }
+.cross-table th:nth-child(6) { width: 15%; }
+.cross-table th:nth-child(7) { width: 7%; }
+.cross-table td { vertical-align: middle; }
+.cross-table .trade-item { align-items: flex-start; }
+.cross-price-headings, .cross-prices { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px; }
+.cross-price-headings .sort-heading { width: 100%; padding: 1px 5px; justify-content: space-between; font-size: 9px; }
+.cross-price { display: flex; justify-content: space-between; min-width: 0; min-height: 23px; padding: 2px 6px; border-radius: 4px; background: transparent; }
+.cross-price b { flex: none; font-size: 9px; }
+.cross-price .money { gap: 2px; font-size: 10px; }
+.cross-price .money-part { gap: 1px; }
+.cross-route { font-size: 11px; line-height: 1.4; }
+.cross-table .trade-profit { white-space: nowrap; }
+.cross-table .trade-sales { text-align: left; }
+.cross-table .trade-sales-bar { margin: 6px 0 0; width: 100%; }
+.cross-table .stock-speed { line-height: 1.25; }
+.cross-table .trade-action { width: 100%; }
+.crafting-table { min-width: 1050px; }
+.crafting-table th:nth-child(1) { width: 30%; }
+.crafting-table th:nth-child(2) { width: 15%; }
+.crafting-table th:nth-child(3) { width: 14%; }
+.crafting-table th:nth-child(4) { width: 13%; }
+.crafting-table th:nth-child(5) { width: 14%; }
+.crafting-table th:nth-child(6) { width: 14%; }
+.crafting-table .craft-source { color: var(--gold-bright); font-weight: 700; }
+.crafting-table .craft-source .item-meta { display: block; margin-top: 3px; color: var(--muted); font-weight: 400; }
+.crafting-table .unavailable { color: var(--muted); }
+
 @media (max-width: 430px) {
   .rail-bottom .realm-glyph { display: none; }
   .rail-bottom strong { font-size: 9px; }
@@ -726,3 +760,34 @@ footer a { color: #baa174; }
   .table-wrap th:first-child, .trade-table-wrap th:first-child { background: #1b140f; }
   .table-wrap tbody tr:hover td:first-child, .trade-table-wrap tbody tr:hover td:first-child { background: #302719; }
 }
+
+.cross-table { min-width: 990px; }
+.cross-table th:nth-child(1) { width: 23%; }
+.cross-table th:nth-child(2) { width: 20%; }
+.cross-table th:nth-child(3) { width: 16%; }
+.cross-table th:nth-child(4) { width: 18%; }
+.cross-table th:nth-child(5) { width: 9%; }
+.cross-table th:nth-child(6) { width: 14%; }
+.cross-table .trade-profit { font-size: 11px; }
+.cross-table .trade-rank { width: 18px; }
+.crafting-table td:not(:first-child) { white-space: normal; }
+.crafting-table .craft-source { text-align: left; line-height: 1.3; }
+.crafting-table .craft-source .item-meta { overflow-wrap: anywhere; }
+.crafting-table .num { text-align: right; }
+
+.item-cell.rarity-0 .item-name, .detail-header.rarity-0 h2 { color: #a4a4a4; }
+.item-cell.rarity-1 .item-name, .detail-header.rarity-1 h2 { color: #f0eee9; }
+.item-cell.rarity-2 .item-name, .detail-header.rarity-2 h2 { color: #6ee05b; }
+.item-cell.rarity-3 .item-name, .detail-header.rarity-3 h2 { color: #57a9f6; }
+.item-cell.rarity-4 .item-name, .detail-header.rarity-4 h2 { color: #c687f5; }
+.item-cell.rarity-5 .item-name, .detail-header.rarity-5 h2 { color: #ffac58; }
+.item-cell.rarity-6 .item-name, .detail-header.rarity-6 h2 { color: #e6cc80; }
+.item-cell.rarity-7 .item-name, .detail-header.rarity-7 h2 { color: #76cbed; }
+.item-icon.rarity-0 { border-color: #777; box-shadow: 0 0 0 2px #0e0c0a; }
+.item-icon.rarity-1 { border-color: #bfb9ab; box-shadow: 0 0 0 2px #0e0c0a; }
+.item-icon.rarity-2 { border-color: #54b94b; box-shadow: 0 0 0 2px #0e0c0a, 0 0 9px #54b94b38; }
+.item-icon.rarity-3 { border-color: #4299dd; box-shadow: 0 0 0 2px #0e0c0a, 0 0 9px #4299dd40; }
+.item-icon.rarity-4 { border-color: #ae6be4; box-shadow: 0 0 0 2px #0e0c0a, 0 0 9px #ae6be43d; }
+.item-icon.rarity-5 { border-color: #e28b38; box-shadow: 0 0 0 2px #0e0c0a, 0 0 9px #e28b3840; }
+.item-icon.rarity-6 { border-color: #d3b864; box-shadow: 0 0 0 2px #0e0c0a; }
+.item-icon.rarity-7 { border-color: #55b8dd; box-shadow: 0 0 0 2px #0e0c0a; }
