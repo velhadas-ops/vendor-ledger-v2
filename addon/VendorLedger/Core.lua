@@ -403,6 +403,8 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     ns:ToggleUI()
   elseif cmd == "bags" or cmd == "bag" or cmd == "bank" or cmd == "inv" then
     ns:OpenTab("bags")
+  elseif cmd == "sellback" or cmd == "ah" or cmd == "snipe" then
+    ns:OpenTab("sellback")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
     VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
     if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
@@ -427,7 +429,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl · /vl bags · /vl badges · /vl rare · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl badges · /vl rare · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
   end
 end
 

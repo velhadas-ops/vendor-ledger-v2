@@ -129,6 +129,126 @@ function ns:GetProfPlannerNeedForItem(itemId)
   return getMyProfPlannerNeedMap()[itemId]
 end
 
+-- On-demand AH -> Vendor scanner (0 background CPU: runs ONLY when tab/button is used, cached 60s).
+local sellbackCache = nil
+local sellbackCacheAt = 0
+
+function ns:ScanSellbackDeals(minProfitCopper, forceRefresh)
+  minProfitCopper = tonumber(minProfitCopper) or 25
+  local now = GetTime()
+  if not forceRefresh and sellbackCache and (now - sellbackCacheAt) < 60 then
+    local filtered = {}
+    for _, s in ipairs(sellbackCache) do
+      if s.profit >= minProfitCopper then
+        table.insert(filtered, s)
+      end
+    end
+    return filtered, #sellbackCache
+  end
+
+  local results = {}
+  local db = Auctionator and Auctionator.Database and Auctionator.Database.db
+  if type(db) == "table" then
+    local vendorCache = rawget(_G, "AUCTIONATOR_VENDOR_PRICE_CACHE")
+    local hasAge = Auctionator.Database.GetPriceAge ~= nil
+    for dbKey, entry in pairs(db) do
+      local itemId = tonumber(dbKey)
+      if itemId and itemId > 0 and type(entry) == "table" and type(entry.m) == "number" and entry.m > 0 then
+        local sellback = (type(vendorCache) == "table" and vendorCache[dbKey]) or nil
+        if not sellback and C_Item and C_Item.GetItemInfo then
+          local _, _, _, _, _, _, _, _, _, _, sp = C_Item.GetItemInfo(itemId)
+          sellback = sp
+        end
+        if type(sellback) == "number" and sellback > entry.m then
+          local profit = sellback - entry.m
+          if profit >= 25 then
+            local age = hasAge and Auctionator.Database:GetPriceAge(dbKey) or 0
+            if age == nil or age <= 1 then
+              local name = ns:GetItemNameSafe(itemId)
+              if name then
+                local quality = 1
+                if C_Item and C_Item.GetItemInfo then
+                  local _, _, q = C_Item.GetItemInfo(itemId)
+                  if q then quality = q end
+                end
+                table.insert(results, {
+                  id = itemId,
+                  name = name,
+                  quality = quality,
+                  ah = entry.m,
+                  sellback = sellback,
+                  profit = profit,
+                  roi = profit / entry.m
+                })
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  table.sort(results, function(a, b)
+    if a.profit ~= b.profit then return a.profit > b.profit end
+    return a.name < b.name
+  end)
+
+  sellbackCache = results
+  sellbackCacheAt = now
+
+  local filtered = {}
+  for _, s in ipairs(results) do
+    if s.profit >= minProfitCopper then
+      table.insert(filtered, s)
+    end
+  end
+  return filtered, #results
+end
+
+-- Runs a clean TEMPORARY Auctionator search capped strictly at (sellback - 1c).
+-- Every result Auctionator displays is guaranteed instant profit when vendored!
+function ns:SearchSellbacksInAH(deals, maxCount)
+  local isAHOpen = (AuctionFrame and AuctionFrame:IsShown()) or (AuctionHouseFrame and AuctionHouseFrame:IsShown())
+  if not isAHOpen then
+    ns:Print("Open the |cfff3c95fAuction House|r first, then click Search AH — every result shown will be strictly below NPC vendor price.")
+    return false
+  end
+  local api = getAuctionatorV1()
+  if not api or type(api.MultiSearchAdvanced) ~= "function" then
+    ns:Print("|cfff07a62Auctionator v1 search API not available.|r")
+    return false
+  end
+
+  local terms = {}
+  local limit = maxCount or 10
+  for _, s in ipairs(deals or {}) do
+    if #terms >= limit then break end
+    local cleaned = type(s.name) == "string" and s.name:gsub('["%;%^]', "") or ""
+    if cleaned ~= "" and s.sellback and s.sellback > 1 then
+      table.insert(terms, {
+        searchString = cleaned,
+        isExact = true,
+        categoryKey = "",
+        maxPrice = math.floor(s.sellback - 1)
+      })
+    end
+  end
+
+  if #terms == 0 then
+    ns:Print("No AH -> Vendor items to search. Run an |cfff3c95fAuctionator Full Scan|r first.")
+    return false
+  end
+
+  local ok, err = pcall(api.MultiSearchAdvanced, ns.ADDON_NAME, terms)
+  if ok then
+    ns:Print(string.format("Searching |cff7fd693%d AH -> Vendor deal(s)|r capped below NPC sell price (buy anything that shows up & vendor it!).", #terms))
+    return true
+  else
+    ns:Print("|cfff07a62Auctionator search error:|r " .. tostring(err))
+    return false
+  end
+end
+
 function ns:InitIntegrations()
   -- Only listen for AH closing so newly scanned Auctionator prices refresh our lightweight caches
   local f = CreateFrame("Frame")
@@ -136,6 +256,8 @@ function ns:InitIntegrations()
   f:SetScript("OnEvent", function()
     ppNeedCache = nil
     ppNeedCacheAt = 0
+    sellbackCache = nil
+    sellbackCacheAt = 0
     if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
   end)
 end

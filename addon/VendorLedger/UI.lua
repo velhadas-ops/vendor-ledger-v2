@@ -65,12 +65,15 @@ end
 local activeTab = "bags"
 local bagFilter = "ALL"
 local bagIncludeBank = true
+local sellbackMinCopper = 50
 local selectedHub = "All"
 
 local tabButtons = {}
 local tabPanels = {}
 local bagRows = {}
 local bagFilterButtons = {}
+local sellbackRows = {}
+local sellbackFilterButtons = {}
 local rareRows = {}
 local hubFilterButtons = {}
 local cdRows = {}
@@ -125,7 +128,7 @@ function ns:InitUI()
   badgesBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
   f.badgesBtn = badgesBtn
 
-  -- 3 Spacious Tabs
+  -- 4 Clean Tabs
   local tabBar = CreateFrame("Frame", nil, f)
   tabBar:SetPoint("TOPLEFT", 12, -54)
   tabBar:SetPoint("TOPRIGHT", -12, -54)
@@ -133,12 +136,13 @@ function ns:InitUI()
 
   local tabs = {
     { key = "bags", label = "Bag & Bank" },
-    { key = "rare", label = "Rare Vendors (37)" },
+    { key = "sellback", label = "AH -> Vendor" },
+    { key = "rare", label = "Rare Vendors" },
     { key = "cooldowns", label = "Cooldowns & Goal" }
   }
   local prevTab = nil
   for _, t in ipairs(tabs) do
-    local b = makeButton(tabBar, t.label, 165, 26, function()
+    local b = makeButton(tabBar, t.label, 168, 26, function()
       ns:OpenTab(t.key)
     end)
     if prevTab then
@@ -248,7 +252,99 @@ function ns:InitUI()
   bagsPanel.empty = bagEmpty
   bagsPanel.child = bagChild
 
-  -- ==================== TAB 2: RARE VENDORS ====================
+  -- ==================== TAB 2: AH -> VENDOR (0% CUT) ====================
+  local sbPanel = CreateFrame("Frame", nil, content)
+  sbPanel:SetAllPoints()
+  sbPanel:Hide()
+  tabPanels.sellback = sbPanel
+
+  local sbCard = CreateFrame("Frame", nil, sbPanel, "BackdropTemplate")
+  sbCard:SetPoint("TOPLEFT", 0, 0)
+  sbCard:SetPoint("TOPRIGHT", 0, 0)
+  sbCard:SetHeight(66)
+  stylePanel(sbCard, BG_CARD, BORDER_SUB)
+
+  local sbSummaryTxt = sbCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  sbSummaryTxt:SetPoint("TOPLEFT", 10, -8)
+  sbSummaryTxt:SetPoint("TOPRIGHT", -10, -8)
+  sbSummaryTxt:SetJustifyH("LEFT")
+  sbPanel.summaryTxt = sbSummaryTxt
+
+  local sbHintTxt = sbCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+  sbHintTxt:SetPoint("TOPLEFT", sbSummaryTxt, "BOTTOMLEFT", 0, -4)
+  sbHintTxt:SetPoint("TOPRIGHT", sbSummaryTxt, "BOTTOMRIGHT", 0, -4)
+  sbHintTxt:SetJustifyH("LEFT")
+  sbHintTxt:SetTextColor(0.56, 0.60, 0.66)
+  sbHintTxt:SetText("Buy ONLY below the NPC Vendor column -> sell straight to any NPC for instant 0%-cut gold.")
+
+  local sbFilters = {
+    { min = 25, label = "All (25c+)", w = 78 },
+    { min = 50, label = "50c+ / ea", w = 76 },
+    { min = 100, label = "|cff7fd6931s+ (Best)|r", w = 88 }
+  }
+  local prevSb = nil
+  for _, sf in ipairs(sbFilters) do
+    local b = makeButton(sbCard, sf.label, sf.w, 22, function()
+      sellbackMinCopper = sf.min
+      ns:RefreshSellbackTab()
+    end)
+    if prevSb then
+      b:SetPoint("LEFT", prevSb, "RIGHT", 5, 0)
+    else
+      b:SetPoint("BOTTOMLEFT", 10, 7)
+    end
+    sellbackFilterButtons[sf.min] = b
+    prevSb = b
+  end
+
+  local btnSbRefresh = makeButton(sbCard, "Refresh", 64, 22, function()
+    ns:RefreshSellbackTab(true)
+  end)
+  btnSbRefresh:SetPoint("BOTTOMRIGHT", -10, 7)
+
+  local btnSbSearchAll = makeButton(sbCard, "|cff7fd693Search Top 10 in AH|r", 142, 22, function()
+    local deals = ns.ScanSellbackDeals and ns:ScanSellbackDeals(sellbackMinCopper, false) or {}
+    ns:SearchSellbacksInAH(deals, 10)
+  end, true)
+  btnSbSearchAll:SetPoint("RIGHT", btnSbRefresh, "LEFT", -6, 0)
+
+  local sbHeader = CreateFrame("Frame", nil, sbPanel, "BackdropTemplate")
+  sbHeader:SetPoint("TOPLEFT", 0, -70)
+  sbHeader:SetPoint("TOPRIGHT", -24, -70)
+  sbHeader:SetHeight(22)
+  stylePanel(sbHeader, { 0.06, 0.08, 0.11, 0.96 }, BORDER_SUB)
+
+  local function makeSbCol(text, point, x, width, align)
+    local fs = sbHeader:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    fs:SetPoint(point, x, 0)
+    if width then fs:SetWidth(width) end
+    fs:SetJustifyH(align or "LEFT")
+    fs:SetTextColor(0.60, 0.65, 0.72)
+    fs:SetText(text)
+  end
+  makeSbCol("ITEM (BUY BELOW NPC PRICE)", "LEFT", 10, 260, "LEFT")
+  makeSbCol("AH FLOOR", "LEFT", 280, 92, "RIGHT")
+  makeSbCol("NPC PAYS (MAX)", "LEFT", 380, 102, "RIGHT")
+  makeSbCol("PROFIT / EA", "LEFT", 490, 96, "RIGHT")
+  makeSbCol("ACTION", "RIGHT", -12, 74, "CENTER")
+
+  local sbScroll = CreateFrame("ScrollFrame", nil, sbPanel, "UIPanelScrollFrameTemplate")
+  sbScroll:SetPoint("TOPLEFT", 0, -94)
+  sbScroll:SetPoint("BOTTOMRIGHT", -24, 0)
+  local sbChild = CreateFrame("Frame", nil, sbScroll)
+  sbChild:SetSize(670, 1)
+  sbScroll:SetScrollChild(sbChild)
+
+  local sbEmpty = sbChild:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
+  sbEmpty:SetPoint("TOPLEFT", 14, -20)
+  sbEmpty:SetWidth(630)
+  sbEmpty:SetJustifyH("LEFT")
+  sbEmpty:SetTextColor(0.60, 0.65, 0.72)
+  sbEmpty:Hide()
+  sbPanel.empty = sbEmpty
+  sbPanel.child = sbChild
+
+  -- ==================== TAB 3: RARE VENDORS ====================
   local rarePanel = CreateFrame("Frame", nil, content)
   rarePanel:SetAllPoints()
   rarePanel:Hide()
@@ -499,6 +595,98 @@ function ns:RefreshBagsTab()
   child:SetHeight(math.max(1, maxShow * rowH))
 end
 
+function ns:RefreshSellbackTab(forceRefresh)
+  local p = tabPanels.sellback
+  local child = p.child
+  for _, row in ipairs(sellbackRows) do row:Hide() end
+
+  local deals, totalAll = {}, 0
+  if ns.ScanSellbackDeals then
+    deals, totalAll = ns:ScanSellbackDeals(sellbackMinCopper, forceRefresh)
+  end
+
+  for minVal, btn in pairs(sellbackFilterButtons) do
+    btn._active = (sellbackMinCopper == minVal)
+    stylePanel(btn, btn._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, btn._active and BORDER_GOLD or BORDER_SUB)
+  end
+
+  p.summaryTxt:SetText(
+    string.format(
+      "|cff7fd693%d item(s) below NPC vendor price|r  |cff909aa8(%d total >=25c in your latest Auctionator scan · 0%% AH cut)|r",
+      #deals, totalAll or #deals
+    )
+  )
+
+  local rowH = 38
+  if #deals == 0 then
+    p.empty:SetText(
+      "No fresh AH -> Vendor deals found at this minimum profit.\n\n" ..
+      "1. Run an |cfff3c95fAuctionator Full Scan|r at the Auction House.\n" ..
+      "2. Click |cfff3c95fRefresh|r (or try |cfff3c95fAll (25c+)|r above)."
+    )
+    p.empty:Show()
+    child:SetHeight(1)
+    return
+  end
+  p.empty:Hide()
+
+  local qColors = { [0] = "|cff9d9d9d", [1] = "|cfff1efe9", [2] = "|cff1eff00", [3] = "|cff0070dd", [4] = "|cffa335ee" }
+  local maxShow = math.min(#deals, 60)
+  for idx = 1, maxShow do
+    local s = deals[idx]
+    local row = sellbackRows[idx]
+    if not row then
+      row = CreateFrame("Frame", nil, child, "BackdropTemplate")
+      row:SetSize(670, rowH - 2)
+      row.icon = row:CreateTexture(nil, "ARTWORK")
+      row.icon:SetSize(24, 24)
+      row.icon:SetPoint("LEFT", 8, 0)
+
+      row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.nameText:SetPoint("LEFT", row.icon, "RIGHT", 8, 0)
+      row.nameText:SetWidth(235)
+      row.nameText:SetJustifyH("LEFT")
+
+      row.ahText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+      row.ahText:SetPoint("LEFT", 280, 0)
+      row.ahText:SetWidth(92)
+      row.ahText:SetJustifyH("RIGHT")
+
+      row.npcText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.npcText:SetPoint("LEFT", 380, 0)
+      row.npcText:SetWidth(102)
+      row.npcText:SetJustifyH("RIGHT")
+
+      row.profitText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+      row.profitText:SetPoint("LEFT", 490, 0)
+      row.profitText:SetWidth(96)
+      row.profitText:SetJustifyH("RIGHT")
+
+      row.searchBtn = makeButton(row, "Search AH", 74, 22, nil)
+      row.searchBtn:SetPoint("RIGHT", -8, 0)
+
+      sellbackRows[idx] = row
+    end
+
+    row:ClearAllPoints()
+    row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
+    stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
+    row.icon:SetTexture(ns:GetItemIcon(s.id))
+    local qc = qColors[s.quality or 1] or "|cfff1efe9"
+    row.nameText:SetText(qc .. s.name .. "|r")
+    row.ahText:SetText(ns:FormatMoney(s.ah))
+    row.npcText:SetText("|cfff3c95f" .. ns:FormatMoney(s.sellback) .. "|r")
+    row.profitText:SetText(ns:FormatMoney(s.profit, true))
+    attachItemTooltip(row, s.id)
+
+    row.searchBtn:SetScript("OnClick", function()
+      ns:SearchSellbacksInAH({ s }, 1)
+    end)
+    row:Show()
+  end
+  child:SetHeight(math.max(1, maxShow * rowH))
+end
+
 function ns:RefreshRareTab()
   local p = tabPanels.rare
   local child = p.child
@@ -725,6 +913,8 @@ function ns:RefreshUI()
 
   if activeTab == "bags" then
     ns:RefreshBagsTab()
+  elseif activeTab == "sellback" then
+    ns:RefreshSellbackTab()
   elseif activeTab == "rare" then
     ns:RefreshRareTab()
   elseif activeTab == "cooldowns" then
