@@ -18,7 +18,7 @@ import {
   filterCraftingDeals
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
-import { roiPercent, speedLabel, stockDaysText } from "../domain/money.ts";
+import { speedLabel, stockDaysText } from "../domain/money.ts";
 import type {
   AuctionScan,
   CraftingDeal,
@@ -34,6 +34,7 @@ import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
 import { HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
@@ -1039,8 +1040,6 @@ export function CraftingView({
                     {group.items.map(deal => {
                       const rowKey = `${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
                       const open = expandedKey === rowKey;
-                      const pos = deal.profit !== null && deal.profit > 0;
-                      const neg = deal.profit !== null && deal.profit < 0;
                       return (
                         <Fragment key={rowKey}>
                           <tr
@@ -1115,19 +1114,7 @@ export function CraftingView({
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">
-                              <Money
-                                value={deal.profit}
-                                sign={pos ? "+" : neg ? "−" : ""}
-                                tone={pos ? "positive" : neg ? "negative" : "muted"}
-                                emptyText="—"
-                              />
-                              <div
-                                className={`text-[11px] font-bold mt-0.5 tabular ${
-                                  pos ? "text-[#7fbf84]" : neg ? "text-[#d0806f]" : "text-[#667080]"
-                                }`}
-                              >
-                                {deal.roi !== null ? `${pos ? "+" : ""}${roiPercent(deal.roi)}` : "—"}
-                              </div>
+                              <ProfitCell profit={deal.profit} roi={deal.roi} />
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">

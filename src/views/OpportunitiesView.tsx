@@ -1,12 +1,12 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { ChevronDown, Download, RotateCcw, Search } from "lucide-react";
 import { downloadCsv } from "../domain/csv.ts";
-import { roiPercent } from "../domain/money.ts";
 import { filterAndSort } from "../domain/opportunities.ts";
 import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
 import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
@@ -343,7 +343,6 @@ export function OpportunitiesView({
                   const open = expandedId === item.id;
                   const floors = houseFloors.get(item.id);
                   const pos = item.profit !== null && item.profit > 0;
-                  const neg = item.profit !== null && item.profit < 0;
                   return (
                     <Fragment key={item.id}>
                       <tr
@@ -415,19 +414,12 @@ export function OpportunitiesView({
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle">
-                          <Money
-                            value={item.profit}
-                            sign={pos ? "+" : neg ? "−" : ""}
-                            tone={pos ? "positive" : neg ? "negative" : "muted"}
+                          <ProfitCell
+                            profit={item.profit}
+                            roi={item.roi}
                             emptyText="Unlisted"
+                            emptyRoiText="Check AH"
                           />
-                          <div
-                            className={`text-[11px] font-bold mt-0.5 tabular ${
-                              pos ? "text-[#7fbf84]" : neg ? "text-[#d0806f]" : "text-[#667080]"
-                            }`}
-                          >
-                            {item.roi !== null ? `${pos ? "+" : ""}${roiPercent(item.roi)}` : "Check AH"}
-                          </div>
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle">

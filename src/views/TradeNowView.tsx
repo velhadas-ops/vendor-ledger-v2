@@ -13,6 +13,7 @@ import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
 import { CATEGORY_ICONS, WowIcon } from "../components/WowIcon.tsx";
@@ -553,10 +554,7 @@ export function TradeNowView({
                           <Money value={item.floor} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">
-                          <Money value={item.profit} sign="+" tone="positive" />
-                          <div className="text-[11px] font-bold text-[#7fbf84] mt-0.5 tabular">
-                            +{item.roi !== null ? roiPercent(item.roi) : "—"}
-                          </div>
+                          <ProfitCell profit={item.profit} roi={item.roi} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">
                           <StockSpeed demand={item.demand} stockDays={item.stockDays} stockQty={item.stockQty} />

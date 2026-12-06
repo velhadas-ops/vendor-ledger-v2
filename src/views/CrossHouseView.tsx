@@ -2,10 +2,10 @@ import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { ArrowRight, ChevronDown, Download, ExternalLink, EyeOff, RotateCcw, Search, Star } from "lucide-react";
 import { CROSS_HOUSES, filterCrossHouseDeals } from "../domain/crossHouse.ts";
 import { downloadCsv } from "../domain/csv.ts";
-import { roiPercent } from "../domain/money.ts";
 import type { CrossHouseDeal, HouseKey, HouseScans } from "../domain/types.ts";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
@@ -349,10 +349,7 @@ export function CrossHouseView({
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle">
-                          <Money value={deal.profit} sign="+" tone="positive" />
-                          <div className="text-[11px] font-bold text-[#7fbf84] mt-0.5 tabular">
-                            +{roiPercent(deal.roi)}
-                          </div>
+                          <ProfitCell profit={deal.profit} roi={deal.roi} />
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle">
