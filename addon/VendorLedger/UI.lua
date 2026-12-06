@@ -320,6 +320,13 @@ function ns:InitUI()
   btnScopeFull:SetPoint("LEFT", btnScopeStep, "RIGHT", 6, 0)
   profPanel.btnScopeFull = btnScopeFull
 
+  local btnCraftToggle = makeButton(profCard, "Craft Raw: ON", 104, 22, function()
+    VendorLedgerDB.craftIntermediates = not (VendorLedgerDB.craftIntermediates ~= false)
+    ns:RefreshProfTab()
+  end)
+  btnCraftToggle:SetPoint("LEFT", btnScopeFull, "RIGHT", 6, 0)
+  profPanel.btnCraftToggle = btnCraftToggle
+
   local btnSendSnipes = makeButton(profCard, "|cff7fd693Snipe Sellbacks|r", 112, 22, function()
     ns:SendSellbacksToAuctionator()
   end)
@@ -1076,6 +1083,7 @@ function ns:RefreshProfTab()
     )
     p.btnScopeStep:Hide()
     p.btnScopeFull:Hide()
+    p.btnCraftToggle:Hide()
     p.btnSendMats:Hide()
     p.col1:SetText("ITEM (BUY ON AH -> SELL TO NPC)")
     p.col2:SetText("AH BUY")
@@ -1094,12 +1102,14 @@ function ns:RefreshProfTab()
       p.budgetTxt:SetText("You can still use |cff7fd693Sellbacks (" .. #snipes .. ")|r, Rare Vendors, and Vendor Flips.")
       p.btnScopeStep:Hide()
       p.btnScopeFull:Hide()
+      p.btnCraftToggle:Hide()
       p.btnSendMats:Hide()
     elseif not rt then
       p.routesTxt:SetText("|cfff3c95fProfPlanner connected|r — open any profession window once to generate your route.")
       p.budgetTxt:SetText("Once opened, your professions will appear in the picker bar above with exact buy quantities.")
       p.btnScopeStep:Hide()
       p.btnScopeFull:Hide()
+      p.btnCraftToggle:Hide()
       p.btnSendMats:Hide()
     else
       local whoPrefix = rt.isMe and "" or ("|cff909aa8" .. rt.charName .. "'s |r")
@@ -1120,28 +1130,37 @@ function ns:RefreshProfTab()
         scopeWord .. ": " .. ns:FormatMoney(detail.totalCost) ..
         "  ·  " .. coverTxt ..
         string.format("  ·  |cff7ec8e3%d AH|r / |cffc9a36b%d NPC|r", detail.ahCount, detail.vendorCount) ..
+        (detail.craftSavings and detail.craftSavings > 0 and ("  ·  |cff7fd693Craft Saves " .. ns:FormatMoney(detail.craftSavings, true) .. "|r") or "") ..
         (detail.vendorSavings > 0 and ("  ·  Save " .. ns:FormatMoney(detail.vendorSavings, true) .. " at NPCs") or "")
       )
 
       p.btnScopeStep:SetShown(detail.hasStepItems)
       p.btnScopeFull:Show()
+      p.btnCraftToggle:Show()
       p.btnSendMats:Show()
 
       p.btnScopeStep._active = (ns.selectedProfScope == "step")
       stylePanel(p.btnScopeStep, p.btnScopeStep._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, p.btnScopeStep._active and BORDER_GOLD or BORDER_SUB)
-      p.btnScopeStep.label:SetText("Current Step (" .. ns:FormatMoney(detail.stepCost) .. ")")
-      p.btnScopeStep:SetWidth(155)
+      p.btnScopeStep.label:SetText("Step (" .. ns:FormatMoney(detail.stepCost) .. ")")
+      p.btnScopeStep:SetWidth(124)
 
       p.btnScopeFull._active = (ns.selectedProfScope == "milestone")
       stylePanel(p.btnScopeFull, p.btnScopeFull._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, p.btnScopeFull._active and BORDER_GOLD or BORDER_SUB)
       p.btnScopeFull:ClearAllPoints()
       if detail.hasStepItems then
-        p.btnScopeFull:SetPoint("LEFT", p.btnScopeStep, "RIGHT", 6, 0)
+        p.btnScopeFull:SetPoint("LEFT", p.btnScopeStep, "RIGHT", 5, 0)
       else
         p.btnScopeFull:SetPoint("BOTTOMLEFT", 10, 7)
       end
       p.btnScopeFull.label:SetText("Full " .. rt.target .. " (" .. ns:FormatMoney(detail.milestoneCost) .. ")")
-      p.btnScopeFull:SetWidth(145)
+      p.btnScopeFull:SetWidth(134)
+
+      local craftOn = (VendorLedgerDB == nil) or (VendorLedgerDB.craftIntermediates ~= false)
+      p.btnCraftToggle._active = craftOn
+      stylePanel(p.btnCraftToggle, craftOn and { 0.12, 0.24, 0.18, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, craftOn and BORDER_GOLD or BORDER_SUB)
+      p.btnCraftToggle.label:SetText(craftOn and "|cff7fd693Craft Raw: ON|r" or "Craft Raw: OFF")
+      p.btnCraftToggle:ClearAllPoints()
+      p.btnCraftToggle:SetPoint("LEFT", p.btnScopeFull, "RIGHT", 5, 0)
 
       p.btnSendMats.label:SetText("|cff7ec8e3Send " .. rt.prof .. " -> AH|r")
     end
@@ -1216,7 +1235,9 @@ function ns:RefreshProfTab()
         row.icon:SetTexture(ns:GetItemIcon(m.id))
         row.nameText:SetText("|cfff1efe9" .. m.name .. "|r")
 
-        if m.useVendor then
+        if m.craftNote then
+          row.subText:SetText("|cff7fd693" .. m.craftNote .. "|r")
+        elseif m.useVendor then
           local loc = (m.vName or "Vendor") .. (m.vZone and m.vZone ~= "" and (" · " .. m.vZone) or "")
           row.subText:SetText("|cffc9a36bNPC: " .. loc .. "|r")
         else
@@ -1237,7 +1258,9 @@ function ns:RefreshProfTab()
           row.costTop:SetText("|cff7fd6930c|r")
         end
 
-        if m.flipProfit then
+        if m.craftSavings and m.craftSavings > 0 then
+          row.costBot:SetText("|cff7fd693Save " .. ns:FormatMoney(m.craftSavings) .. " vs buying finished!|r")
+        elseif m.flipProfit then
           row.costBot:SetText("|cff7fd693Buy extra " .. ns:FormatMoney(m.flipProfit, true) .. " flip!|r")
         elseif m.vendorSaving > 0 then
           row.costBot:SetText("|cff7fd693Save " .. ns:FormatMoney(m.vendorSaving) .. " vs AH|r")

@@ -370,6 +370,7 @@ initFrame:SetScript("OnEvent", function(_, event, arg1)
     if VendorLedgerDB.minFlipCopper == nil then VendorLedgerDB.minFlipCopper = 500 end
     if VendorLedgerDB.soundAlert == nil then VendorLedgerDB.soundAlert = true end
     if VendorLedgerDB.bagOverlays == nil then VendorLedgerDB.bagOverlays = true end
+    if VendorLedgerDB.craftIntermediates == nil then VendorLedgerDB.craftIntermediates = true end
     VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
 
     VendorLedgerCharDB = VendorLedgerCharDB or {}

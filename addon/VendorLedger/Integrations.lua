@@ -447,10 +447,41 @@ function ns:GetProfPlannerNeedForItem(itemId)
   return getMyProfPlannerNeedMap()[itemId]
 end
 
+-- Classic intermediate crafts: when crafting from raw mats is cheaper than buying
+-- the finished intermediate (e.g. 5x Mageweave Cloth -> 1x Bolt of Mageweave),
+-- Vendor Ledger automatically switches the buy plan to the raw mat and shows your savings!
+local CRAFT_INTERMEDIATES = {
+  -- Tailoring Bolts
+  [2996]  = { prof = "Tailoring",      rawId = 2589,  rawName = "Linen Cloth",          qty = 2 }, -- Bolt of Linen Cloth
+  [2997]  = { prof = "Tailoring",      rawId = 2592,  rawName = "Wool Cloth",           qty = 3 }, -- Bolt of Woolen Cloth
+  [4305]  = { prof = "Tailoring",      rawId = 4306,  rawName = "Silk Cloth",           qty = 4 }, -- Bolt of Silk Cloth
+  [4339]  = { prof = "Tailoring",      rawId = 4338,  rawName = "Mageweave Cloth",      qty = 5 }, -- Bolt of Mageweave
+  [14048] = { prof = "Tailoring",      rawId = 14047, rawName = "Runecloth",            qty = 5 }, -- Bolt of Runecloth
+  -- Engineering Blasting Powders
+  [4357]  = { prof = "Engineering",    rawId = 2835,  rawName = "Rough Stone",          qty = 1 }, -- Rough Blasting Powder
+  [4364]  = { prof = "Engineering",    rawId = 2836,  rawName = "Coarse Stone",         qty = 1 }, -- Coarse Blasting Powder
+  [4377]  = { prof = "Engineering",    rawId = 2838,  rawName = "Heavy Stone",          qty = 1 }, -- Heavy Blasting Powder
+  [10505] = { prof = "Engineering",    rawId = 7912,  rawName = "Solid Stone",          qty = 2 }, -- Solid Blasting Powder
+  [15992] = { prof = "Engineering",    rawId = 12365, rawName = "Dense Stone",          qty = 2 }, -- Dense Blasting Powder
+  -- Blacksmithing Grinding Stones
+  [3470]  = { prof = "Blacksmithing",  rawId = 2835,  rawName = "Rough Stone",          qty = 2 }, -- Rough Grinding Stone
+  [3478]  = { prof = "Blacksmithing",  rawId = 2836,  rawName = "Coarse Stone",         qty = 2 }, -- Coarse Grinding Stone
+  [3486]  = { prof = "Blacksmithing",  rawId = 2838,  rawName = "Heavy Stone",          qty = 3 }, -- Heavy Grinding Stone
+  [7966]  = { prof = "Blacksmithing",  rawId = 7912,  rawName = "Solid Stone",          qty = 4 }, -- Solid Grinding Stone
+  [12644] = { prof = "Blacksmithing",  rawId = 12365, rawName = "Dense Stone",          qty = 4 }, -- Dense Grinding Stone
+  -- Leatherworking Leather Conversions
+  [2318]  = { prof = "Leatherworking", rawId = 2934,  rawName = "Ruined Leather Scraps", qty = 3 }, -- Light Leather
+  [2319]  = { prof = "Leatherworking", rawId = 2318,  rawName = "Light Leather",        qty = 4 }, -- Medium Leather
+  [4234]  = { prof = "Leatherworking", rawId = 2319,  rawName = "Medium Leather",       qty = 5 }, -- Heavy Leather
+  [4304]  = { prof = "Leatherworking", rawId = 4234,  rawName = "Heavy Leather",        qty = 6 }, -- Thick Leather
+  [8170]  = { prof = "Leatherworking", rawId = 4304,  rawName = "Thick Leather",        qty = 6 }, -- Rugged Leather
+}
+
 -- Build shopping rows for ONE selected route (or all if selectedRouteId == nil),
 -- with scope = "step" (current recipe only) or "milestone" (full target skill).
 function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
   scope = scope or "milestone"
+  local craftMatsEnabled = (VendorLedgerDB == nil) or (VendorLedgerDB.craftIntermediates ~= false)
   local routes = findAllProfPlannerRoutes()
   local detail = {
     installed = ns:HasProfPlanner(),
@@ -463,6 +494,7 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
     milestoneCost = 0,
     totalCost = 0,
     vendorSavings = 0,
+    craftSavings = 0,
     ahCount = 0,
     vendorCount = 0,
     flipBonusCount = 0
@@ -482,7 +514,22 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
 
   local rt = detail.selected
   local plan = rt.plan
-  local seenIds = {}
+  local matById = {}
+
+  local function addOrMergeRow(row)
+    local ex = matById[row.id]
+    if ex then
+      ex.need = ex.need + row.need
+      ex.buy = math.max(0, ex.need - ex.have)
+      ex.lineCost = ex.unitCost * ex.buy
+      ex.craftSavings = (ex.craftSavings or 0) + (row.craftSavings or 0)
+      if row.craftNote and not ex.craftNote then ex.craftNote = row.craftNote end
+      if row.isStep then ex.isStep = true end
+      return
+    end
+    matById[row.id] = row
+    table.insert(detail.mats, row)
+  end
 
   if type(plan.items) == "table" then
     for itemId, e in pairs(plan.items) do
@@ -502,49 +549,107 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
         local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
         local unitCost = useVendor and vCost or (ah or 0)
 
-        detail.stepCost = detail.stepCost + (unitCost * stepBuy)
-        detail.milestoneCost = detail.milestoneCost + (unitCost * milestoneBuy)
+        -- Evaluate Craft-vs-Buy for intermediates (e.g. 5x Mageweave Cloth -> 1x Bolt of Mageweave)
+        local craftDef = craftMatsEnabled and CRAFT_INTERMEDIATES[itemId] or nil
+        if craftDef and craftDef.prof ~= rt.prof then craftDef = nil end
+
+        local function evalCraftOrDirect(qtyToAcquire)
+          if not craftDef or qtyToAcquire <= 0 then
+            return false, unitCost * qtyToAcquire, 0, 0, 0, 0
+          end
+          local rawAh = ns:GetAHPrice(craftDef.rawId)
+          local rawVCost = ns:GetBestVendorBuy(craftDef.rawId)
+          local rawUnit = (rawVCost and (not rawAh or rawVCost <= rawAh)) and rawVCost or (rawAh or 0)
+          if rawUnit <= 0 then
+            return false, unitCost * qtyToAcquire, 0, 0, 0, 0
+          end
+          local rawNeed = qtyToAcquire * craftDef.qty
+          local rawHave = rt.isMe and getLiveOwnedCount(craftDef.rawId) or 0
+          local rawBuy = math.max(0, rawNeed - rawHave)
+          local craftTotalCost = rawBuy * rawUnit
+          local directTotalCost = qtyToAcquire * unitCost
+          -- Recommend crafting if raw mats cost less than buying finished intermediates (or we have no finished AH price)
+          if directTotalCost == 0 or craftTotalCost < directTotalCost then
+            local saved = math.max(0, directTotalCost - craftTotalCost)
+            return true, craftTotalCost, saved, rawNeed, rawHave, rawBuy, rawUnit
+          end
+          return false, directTotalCost, 0, 0, 0, 0, 0
+        end
+
+        local _, stepEffectiveCost = evalCraftOrDirect(stepBuy)
+        local _, mileEffectiveCost = evalCraftOrDirect(milestoneBuy)
+        detail.stepCost = detail.stepCost + stepEffectiveCost
+        detail.milestoneCost = detail.milestoneCost + mileEffectiveCost
 
         local wantNeed = (scope == "step") and stepNeed or totalNeed
         local wantBuy = (scope == "step") and stepBuy or milestoneBuy
 
         if wantNeed > 0 and (scope ~= "step" or stepNeed > 0) then
-          local lineCost = unitCost * wantBuy
-          local vendorSaving = (useVendor and ah and ah > vCost and wantBuy > 0) and ((ah - vCost) * wantBuy) or 0
-          local flipProfit = (vCost and not vLimited and ah) and (math.floor(ah * 0.95) - vCost) or nil
-          if flipProfit and flipProfit < 300 then flipProfit = nil end
+          local useCraft, effCost, craftSaved, rawNeed, rawHave, rawBuy, rawUnit = evalCraftOrDirect(wantBuy)
+          if useCraft then
+            local finishedName = ns:GetItemNameSafe(itemId) or ("Item #" .. tostring(itemId))
+            local rawName = ns:GetItemNameSafe(craftDef.rawId) or craftDef.rawName
+            local rawAh = ns:GetAHPrice(craftDef.rawId)
+            local rawVCost, rawVName, rawVZone, rvx, rvy, rvMapId = ns:GetBestVendorBuy(craftDef.rawId)
+            local rawUseVendor = rawVCost ~= nil and (rawAh == nil or rawVCost <= rawAh)
 
-          seenIds[itemId] = true
-          if wantBuy > 0 then
-            if useVendor then detail.vendorCount = detail.vendorCount + 1
-            else detail.ahCount = detail.ahCount + 1 end
+            detail.craftSavings = detail.craftSavings + craftSaved
+            addOrMergeRow({
+              id = craftDef.rawId,
+              name = rawName,
+              have = rawHave,
+              need = rawNeed,
+              buy = rawBuy,
+              ah = rawAh,
+              vCost = rawVCost,
+              vName = rawVName,
+              vZone = rawVZone,
+              vx = rvx,
+              vy = rvy,
+              vMapId = rvMapId,
+              useVendor = rawUseVendor,
+              unitCost = rawUnit,
+              lineCost = effCost,
+              vendorSaving = 0,
+              flipProfit = nil,
+              craftSavings = craftSaved,
+              craftNote = string.format("Craft %d %s (x%d ea)", wantBuy, finishedName, craftDef.qty),
+              isStep = (stepNeed > 0)
+            })
+          else
+            local lineCost = unitCost * wantBuy
+            local vendorSaving = (useVendor and ah and ah > vCost and wantBuy > 0) and ((ah - vCost) * wantBuy) or 0
+            local flipProfit = (vCost and not vLimited and ah) and (math.floor(ah * 0.95) - vCost) or nil
+            if flipProfit and flipProfit < 300 then flipProfit = nil end
+
+            if flipProfit then detail.flipBonusCount = detail.flipBonusCount + 1 end
+            detail.vendorSavings = detail.vendorSavings + vendorSaving
+
+            addOrMergeRow({
+              id = itemId,
+              name = ns:GetItemNameSafe(itemId) or ("Item #" .. tostring(itemId)),
+              have = liveHave,
+              need = wantNeed,
+              buy = wantBuy,
+              stepNeed = stepNeed,
+              stepBuy = stepBuy,
+              fullBuy = milestoneBuy,
+              ah = ah,
+              vCost = vCost,
+              vName = vName,
+              vZone = vZone,
+              vx = vx,
+              vy = vy,
+              vMapId = vMapId,
+              useVendor = useVendor,
+              unitCost = unitCost,
+              lineCost = lineCost,
+              vendorSaving = vendorSaving,
+              flipProfit = flipProfit,
+              craftSavings = 0,
+              isStep = (stepNeed > 0)
+            })
           end
-          if flipProfit then detail.flipBonusCount = detail.flipBonusCount + 1 end
-          detail.vendorSavings = detail.vendorSavings + vendorSaving
-
-          table.insert(detail.mats, {
-            id = itemId,
-            name = ns:GetItemNameSafe(itemId) or ("Item #" .. tostring(itemId)),
-            have = liveHave,
-            need = wantNeed,
-            buy = wantBuy,
-            stepNeed = stepNeed,
-            stepBuy = stepBuy,
-            fullBuy = milestoneBuy,
-            ah = ah,
-            vCost = vCost,
-            vName = vName,
-            vZone = vZone,
-            vx = vx,
-            vy = vy,
-            vMapId = vMapId,
-            useVendor = useVendor,
-            unitCost = unitCost,
-            lineCost = lineCost,
-            vendorSaving = vendorSaving,
-            flipProfit = flipProfit,
-            isStep = (stepNeed > 0)
-          })
         end
       end
     end
@@ -553,7 +658,7 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
   -- Include AH recipes/patterns for Milestone view
   if scope ~= "step" and type(plan.ahPatterns) == "table" then
     for _, p in ipairs(plan.ahPatterns) do
-      if p.itemID and not seenIds[p.itemID] then
+      if p.itemID and not matById[p.itemID] then
         local ah = ns:GetAHPrice(p.itemID)
         local vCost, vName, vZone, vx, vy, vMapId = ns:GetBestVendorBuy(p.itemID)
         local useVendor = vCost ~= nil and (ah == nil or vCost <= ah)
@@ -561,19 +666,12 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
         local liveHave = rt.isMe and getLiveOwnedCount(p.itemID) or 0
         local buyQty = liveHave > 0 and 0 or 1
         detail.milestoneCost = detail.milestoneCost + (unitCost * buyQty)
-        if buyQty > 0 then
-          if useVendor then detail.vendorCount = detail.vendorCount + 1
-          else detail.ahCount = detail.ahCount + 1 end
-        end
-        table.insert(detail.mats, {
+        addOrMergeRow({
           id = p.itemID,
           name = ns:GetItemNameSafe(p.itemID) or (p.recipe and ("Recipe: " .. tostring(p.recipe)) or ("Recipe #" .. tostring(p.itemID))),
           have = liveHave,
           need = 1,
           buy = buyQty,
-          stepNeed = 0,
-          stepBuy = 0,
-          fullBuy = buyQty,
           ah = ah,
           vCost = vCost,
           vName = vName,
@@ -586,10 +684,20 @@ function ns:GetProfPlannerRouteDetail(selectedRouteId, scope)
           lineCost = unitCost * buyQty,
           vendorSaving = 0,
           flipProfit = nil,
+          craftSavings = 0,
           isRecipe = true,
           isStep = false
         })
       end
+    end
+  end
+
+  -- Recalculate AH/NPC counts after merging any crafted intermediates
+  detail.ahCount, detail.vendorCount = 0, 0
+  for _, m in ipairs(detail.mats) do
+    if m.buy > 0 then
+      if m.useVendor then detail.vendorCount = detail.vendorCount + 1
+      else detail.ahCount = detail.ahCount + 1 end
     end
   end
 
