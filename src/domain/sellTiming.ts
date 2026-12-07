@@ -108,6 +108,7 @@ export interface WeeklySwingItem {
   sellDayMed: number;
   weeklySpreadPct: number;
   estExtraProfit: number; // net extra copper buying on buyDay vs selling on sellDay (after 5% AH cut)
+  sellerHoldGain: number; // extra copper an existing seller captures on sellDay vs buyDay (no double-trade)
   timing: ItemSellTiming;
   history: ItemHistorySummary;
 }
@@ -116,6 +117,7 @@ export interface MarketSeasonalityReport {
   todayDow: number;
   categories: CategoryWeeklyProfile[];
   swings: WeeklySwingItem[];
+  allItems: WeeklySwingItem[];
   analyzedItems: number;
   sellNowCount: number;
   holdCount: number;
@@ -176,6 +178,14 @@ function localTimezoneLabel(): string {
 }
 
 /**
+ * Picks the cleaner clearing price (`mkt`) over single-stack `minp` snipes so
+ * one mispriced 1-stack listing cannot fabricate a fake weekday crash.
+ */
+function effectivePointPrice(pt: HistoryPoint): number {
+  return pt.mkt > 0 ? pt.mkt : pt.minp;
+}
+
+/**
  * Detrends a daily price series against each point's local 7-day rolling median
  * so macro multi-week inflation or deflation cannot fake a weekday pattern.
  */
@@ -188,27 +198,37 @@ function detrendDailyPoints(points: HistoryPoint[], nowMs: number) {
   });
   const usable = completed.length >= 10 ? completed : points;
   const len = usable.length;
-  const out: { dow: number; priceRatio: number; qtyRatio: number; minp: number }[] = [];
+  const out: { dow: number; priceRatio: number; qtyRatio: number; price: number }[] = [];
 
-  for (let i = 0; i < len; i++) {
+  for (let i = 1; i < len - 1; i++) {
     const pt = usable[i];
-    if (!pt || pt.minp <= 0) continue;
-    // Nearest 7-point window centered around i (clamped at edges so first/last 3 days stay valid)
-    const start = Math.max(0, Math.min(i - 3, len - 7));
-    const end = Math.min(len, start + 7);
-    const win = usable.slice(start, end);
-    if (win.length < 5) continue;
-
-    const baseP = medianOf(win.map(w => w.minp));
+    const pVal = pt ? effectivePointPrice(pt) : 0;
+    if (!pt || pVal <= 0) continue;
+    // Symmetric pair-midpoint median: median of (p[i-d] + p[i+d]) / 2 for d = 1..k (k <= 3).
+    // Exact zero bias on any linear uptrend/downtrend, never collapses to y[i]/y[i]=1 on steep trends,
+    // and immune to any single-day spike wall (a spike affects at most 1 of the 3 pairs).
+    const maxD = Math.min(3, i, len - 1 - i);
+    const pairMids: number[] = [];
+    const pairQtyMids: number[] = [];
+    for (let d = 1; d <= maxD; d++) {
+      const lp = effectivePointPrice(usable[i - d]);
+      const rp = effectivePointPrice(usable[i + d]);
+      if (lp > 0 && rp > 0) {
+        pairMids.push((lp + rp) / 2);
+        pairQtyMids.push((usable[i - d].qty + usable[i + d].qty) / 2);
+      }
+    }
+    if (!pairMids.length) continue;
+    const baseP = medianOf(pairMids);
     if (baseP <= 0) continue;
-    const priceRatio = pt.minp / baseP;
+    const priceRatio = pVal / baseP;
     // Ignore extreme single-day spike walls (>2.4x) or 1c glitches (<0.35x)
     if (priceRatio > 2.4 || priceRatio < 0.35) continue;
 
-    const baseQ = medianOf(win.map(w => w.qty));
+    const baseQ = pairQtyMids.length ? medianOf(pairQtyMids) : 0;
     const qtyRatio = baseQ > 0 ? Math.min(3, Math.max(0.2, pt.qty / baseQ)) : 1;
     const dow = new Date(pt.ts * 1000).getUTCDay();
-    out.push({ dow, priceRatio, qtyRatio, minp: pt.minp });
+    out.push({ dow, priceRatio, qtyRatio, price: pVal });
   }
   return out;
 }
@@ -257,10 +277,10 @@ export function computeItemSellTiming(
     if (!b) continue;
     b.ratios.push(d.priceRatio);
     b.qtyRatios.push(d.qtyRatio);
-    b.prices.push(d.minp);
+    b.prices.push(d.price);
   }
 
-  const days: DayTimingStat[] = WEEKDAY_ORDER.map(dow => {
+  const rawDays: DayTimingStat[] = WEEKDAY_ORDER.map(dow => {
     const b = buckets.get(dow)!;
     const medR = b.ratios.length ? medianOf(b.ratios) : 1;
     const meanR = b.ratios.length ? trimmedMean(b.ratios) : 1;
@@ -276,6 +296,24 @@ export function computeItemSellTiming(
       samples: b.ratios.length
     };
   });
+
+  // Center populated weekday deltas around 0% so convex/concave macro curves never leave all 7 days negative or positive
+  const popRaw = rawDays.filter(d => d.samples >= 2);
+  const deltaOffset = popRaw.length
+    ? popRaw.reduce((s, d) => s + d.deltaPct, 0) / popRaw.length
+    : 0;
+  const meanOffset = popRaw.length
+    ? popRaw.reduce((s, d) => s + d.meanDeltaPct, 0) / popRaw.length
+    : 0;
+  const days: DayTimingStat[] = rawDays.map(d =>
+    d.samples >= 2
+      ? {
+          ...d,
+          deltaPct: round1(d.deltaPct - deltaOffset),
+          meanDeltaPct: round1(d.meanDeltaPct - meanOffset)
+        }
+      : d
+  );
 
   const populated = days.filter(d => d.samples >= 2);
   if (populated.length < 5) {
@@ -293,14 +331,18 @@ export function computeItemSellTiming(
     };
   }
 
-  // Rank using blended score (median + trimmed mean) so steady items with 1 noisy day don't get false peaks
-  const scoreOf = (d: DayTimingStat) => d.deltaPct * 0.65 + d.meanDeltaPct * 0.35;
-  const sorted = [...populated].sort((a, b) => scoreOf(b) - scoreOf(a));
+  // Rank strictly by detrended median (`deltaPct`) so bestSellDay / bestBuyDay ALWAYS match
+  // the displayed weekday percentages (breaking near-ties with trimmed mean).
+  const sorted = [...populated].sort((a, b) =>
+    Math.abs(b.deltaPct - a.deltaPct) > 0.15
+      ? b.deltaPct - a.deltaPct
+      : b.meanDeltaPct - a.meanDeltaPct
+  );
   const bestSellDay = sorted[0];
   const bestBuyDay = sorted[sorted.length - 1];
 
-  const bestFactor = 1 + scoreOf(bestSellDay) / 100;
-  const worstFactor = Math.max(0.25, 1 + scoreOf(bestBuyDay) / 100);
+  const bestFactor = 1 + bestSellDay.deltaPct / 100;
+  const worstFactor = Math.max(0.25, 1 + bestBuyDay.deltaPct / 100);
   const weeklySpreadPct = Math.max(0, round1(((bestFactor - worstFactor) / worstFactor) * 100));
 
   const minSamples = Math.min(...populated.map(d => d.samples));
@@ -319,7 +361,7 @@ export function computeItemSellTiming(
 
   const todayStat = days.find(d => d.dow === todayDow) ?? null;
   const upliftWaitPct =
-    todayStat && bestSellDay ? round1(scoreOf(bestSellDay) - scoreOf(todayStat)) : 0;
+    todayStat && bestSellDay ? round1(bestSellDay.deltaPct - todayStat.deltaPct) : 0;
 
   let action: SellTimingAction = "fair";
   let actionLabel = "Fair";
@@ -380,21 +422,22 @@ export function computeHourlySellTiming(
   let totalPoints = 0;
 
   for (const rawPoints of seriesList) {
-    const pts = rawPoints.filter(p => p.minp > 0).sort((a, b) => a.ts - b.ts);
+    const pts = rawPoints.filter(p => effectivePointPrice(p) > 0).sort((a, b) => a.ts - b.ts);
     if (pts.length < 36) continue;
     totalPoints += pts.length;
     const len = pts.length;
 
     for (let i = 0; i < len; i++) {
       const pt = pts[i];
+      const pVal = effectivePointPrice(pt);
       const start = Math.max(0, Math.min(i - 12, len - 24));
       const end = Math.min(len, start + 24);
       const win = pts.slice(start, end);
       if (win.length < 12) continue;
 
-      const baseP = medianOf(win.map(w => w.minp));
+      const baseP = medianOf(win.map(effectivePointPrice));
       if (baseP <= 0) continue;
-      const ratio = pt.minp / baseP;
+      const ratio = pVal / baseP;
       if (ratio > 2.2 || ratio < 0.4) continue;
 
       const baseQ = medianOf(win.map(w => w.qty));
@@ -403,7 +446,7 @@ export function computeHourlySellTiming(
       const localHour = new Date(pt.ts * 1000).getHours();
       buckets[localHour].ratios.push(ratio);
       buckets[localHour].qtyRatios.push(qRatio);
-      buckets[localHour].prices.push(pt.minp);
+      buckets[localHour].prices.push(pVal);
     }
   }
 
@@ -511,6 +554,7 @@ export function buildMarketSeasonality(
       spreadPct: 0
     })),
     swings: [],
+    allItems: [],
     analyzedItems: 0,
     sellNowCount: 0,
     holdCount: 0,
@@ -544,19 +588,20 @@ export function buildMarketSeasonality(
 
   const seen = new Set<number>();
   const swings: WeeklySwingItem[] = [];
+  const allItems: WeeklySwingItem[] = [];
   let analyzedItems = 0;
 
   for (const row of hordeScan.rows) {
     if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) continue;
     const id = Number(row[idx.id]);
     const floor = Number(row[idx.minp]);
-    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id) || !Number.isFinite(floor) || floor < 500) {
+    if (!Number.isSafeInteger(id) || id <= 0 || seen.has(id) || !Number.isFinite(floor) || floor <= 0) {
       continue;
     }
     seen.add(id);
 
     const demand = idx.sold_per_day === undefined ? 0 : Math.max(0, Number(row[idx.sold_per_day]) || 0);
-    if (demand < 3) continue;
+    if (demand < 1) continue;
 
     const hist = historyMap.get(id);
     if (!hist || hist.daysCovered < 14 || !hist.med14d) continue;
@@ -566,48 +611,44 @@ export function buildMarketSeasonality(
     const detrended = detrendDailyPoints(hist.points, nowMs);
     if (detrended.length < 14) continue;
 
-    analyzedItems++;
-    const allBucket = catBuckets.get("all")!;
-    allBucket.itemCount++;
-    const specificBucket = cat ? catBuckets.get(cat)! : null;
-    if (specificBucket) specificBucket.itemCount++;
+    // Only feed liquid (>=3/d, >=5s) items into the market-wide category heatmap
+    if (demand >= 3 && floor >= 500) {
+      analyzedItems++;
+      const allBucket = catBuckets.get("all")!;
+      allBucket.itemCount++;
+      const specificBucket = cat ? catBuckets.get(cat)! : null;
+      if (specificBucket) specificBucket.itemCount++;
 
-    for (const pt of detrended) {
-      allBucket.byDow.get(pt.dow)!.ratios.push(pt.priceRatio);
-      allBucket.byDow.get(pt.dow)!.qtyRatios.push(pt.qtyRatio);
-      if (specificBucket) {
-        specificBucket.byDow.get(pt.dow)!.ratios.push(pt.priceRatio);
-        specificBucket.byDow.get(pt.dow)!.qtyRatios.push(pt.qtyRatio);
+      for (const pt of detrended) {
+        allBucket.byDow.get(pt.dow)!.ratios.push(pt.priceRatio);
+        allBucket.byDow.get(pt.dow)!.qtyRatios.push(pt.qtyRatio);
+        if (specificBucket) {
+          specificBucket.byDow.get(pt.dow)!.ratios.push(pt.priceRatio);
+          specificBucket.byDow.get(pt.dow)!.qtyRatios.push(pt.qtyRatio);
+        }
       }
     }
 
-    // Build individual swing opportunity for items with a real repeatable weekly cycle
     if (!cat) continue;
     const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
     const stockDays = stockCoverage(qty, demand);
-    // Reject structural falling knives
-    if (stockDays !== null && stockDays > 14 && (hist.trend7dPct ?? 0) <= -20) continue;
 
     const timing = computeItemSellTiming(hist, floor, nowMs);
-    if (
-      timing.confidence === "insufficient" ||
-      timing.confidence === "flat" ||
-      !timing.bestSellDay ||
-      !timing.bestBuyDay ||
-      timing.weeklySpreadPct < 8
-    ) {
+    if (timing.confidence === "insufficient" || !timing.bestSellDay || !timing.bestBuyDay) {
       continue;
     }
 
-    const rawBuyMed = timing.bestBuyDay.medianPrice ?? Math.round(hist.med14d * (1 + timing.bestBuyDay.deltaPct / 100));
-    const rawSellMed = timing.bestSellDay.medianPrice ?? Math.round(hist.med14d * (1 + timing.bestSellDay.deltaPct / 100));
-    // Cap target against 14d median * 1.45 so single outlier weeks never inflate extra profit
-    const safeSellMed = Math.min(rawSellMed, Math.round(hist.med14d * 1.45));
-    const estExtraProfit = Math.floor(safeSellMed * 0.95) - rawBuyMed;
-    if (rawBuyMed <= 0 || safeSellMed <= rawBuyMed || estExtraProfit < 100) continue;
+    // Anchor expected Buy-Day and Sell-Day prices to the recent 14-day market baseline
+    // scaled by the detrended weekday delta (prevents macro price trends from distorting prices).
+    const baseline = hist.med14d;
+    const buyDayMed = Math.max(1, Math.round(baseline * (1 + timing.bestBuyDay.deltaPct / 100)));
+    const rawSellDayMed = Math.max(buyDayMed, Math.round(baseline * (1 + timing.bestSellDay.deltaPct / 100)));
+    const sellDayMed = Math.min(rawSellDayMed, Math.round(baseline * 1.45));
+    const sellerHoldGain = Math.max(0, sellDayMed - buyDayMed);
+    const estExtraProfit = Math.floor(sellDayMed * 0.95) - buyDayMed;
 
     const floors = houseFloors?.get(id);
-    swings.push({
+    const entry: WeeklySwingItem = {
       id,
       name: String(row[idx.name] || `Item #${id}`),
       icon: idx.icon === undefined ? "" : String(row[idx.icon] || ""),
@@ -621,18 +662,34 @@ export function buildMarketSeasonality(
       stockDays,
       buyDay: timing.bestBuyDay,
       sellDay: timing.bestSellDay,
-      buyDayMed: rawBuyMed,
-      sellDayMed: safeSellMed,
+      buyDayMed,
+      sellDayMed,
       weeklySpreadPct: timing.weeklySpreadPct,
       estExtraProfit,
+      sellerHoldGain,
       timing,
       history: hist
-    });
+    };
+
+    allItems.push(entry);
+
+    // Reject structural falling knives & flat/tiny spreads from the curated weekly swing plays list
+    const isFallingKnife = stockDays !== null && stockDays > 14 && (hist.trend7dPct ?? 0) <= -20;
+    if (
+      !isFallingKnife &&
+      demand >= 3 &&
+      floor >= 500 &&
+      timing.confidence !== "flat" &&
+      timing.weeklySpreadPct >= 6 &&
+      estExtraProfit >= 50
+    ) {
+      swings.push(entry);
+    }
   }
 
   const categories: CategoryWeeklyProfile[] = CATEGORY_META.map(meta => {
     const b = catBuckets.get(meta.id)!;
-    const days: DayTimingStat[] = WEEKDAY_ORDER.map(dow => {
+    const rawDays: DayTimingStat[] = WEEKDAY_ORDER.map(dow => {
       const slot = b.byDow.get(dow)!;
       const meanR = slot.ratios.length ? trimmedMean(slot.ratios) : 1;
       const medR = slot.ratios.length ? medianOf(slot.ratios) : 1;
@@ -648,6 +705,16 @@ export function buildMarketSeasonality(
         samples: slot.ratios.length
       };
     });
+
+    // Center the 7-day trimmed-mean ratios around 0% so slight positive skew doesn't make all 7 days look green
+    const populatedRaw = rawDays.filter(d => d.samples > 0);
+    const meanOffset = populatedRaw.length
+      ? populatedRaw.reduce((sum, d) => sum + d.deltaPct, 0) / populatedRaw.length
+      : 0;
+    const days: DayTimingStat[] = rawDays.map(d => ({
+      ...d,
+      deltaPct: d.samples > 0 ? round1(d.deltaPct - meanOffset) : 0
+    }));
 
     const populated = days.filter(d => d.samples > 0);
     const sorted = [...populated].sort((a, b) => b.deltaPct - a.deltaPct);
@@ -673,6 +740,12 @@ export function buildMarketSeasonality(
     (a, b) =>
       b.estExtraProfit * Math.log10(b.demand + 2) - a.estExtraProfit * Math.log10(a.demand + 2) ||
       b.weeklySpreadPct - a.weeklySpreadPct
+  );
+  allItems.sort(
+    (a, b) =>
+      Math.max(0, b.sellerHoldGain) * Math.log10(b.demand + 2) -
+        Math.max(0, a.sellerHoldGain) * Math.log10(a.demand + 2) ||
+      b.demand - a.demand
   );
 
   const sellNowCount = swings.filter(s => s.timing.action === "sell-now").length;
@@ -708,6 +781,7 @@ export function buildMarketSeasonality(
     todayDow,
     categories,
     swings,
+    allItems,
     analyzedItems,
     sellNowCount,
     holdCount,

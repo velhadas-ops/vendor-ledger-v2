@@ -121,7 +121,7 @@ export function SellTimingView({
   const [actionFilter, setActionFilter] = useState<"all" | SellTimingAction>("all");
   const [peakDayFilter, setPeakDayFilter] = useState<number | "all">("all");
   const [minDemand, setMinDemand] = useState<number>(5);
-  const [minSpread, setMinSpread] = useState<number>(10);
+  const [minSpread, setMinSpread] = useState<number>(6);
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<SortKey>("profit");
   const [direction, setDirection] = useState<"asc" | "desc">("desc");
@@ -164,14 +164,22 @@ export function SellTimingView({
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = report.swings.filter(item => {
+    // When searching by name/ID or choosing "All (incl. steady)", search across ALL analyzed items
+    // (including steady/cooldown items like Mooncloth, Runecloth, Cured Rugged Hide) instead of only big-swing plays.
+    const pool = q || minSpread === 0 ? report.allItems : report.swings;
+    const list = pool.filter(item => {
       if (ignoredSet.has(item.id)) return false;
+      if (q) {
+        if (!item.name.toLowerCase().includes(q) && String(item.id) !== q) return false;
+        if (category !== "all" && item.category !== category) return false;
+        if (actionFilter !== "all" && item.timing.action !== actionFilter) return false;
+        return true;
+      }
       if (category !== "all" && item.category !== category) return false;
       if (actionFilter !== "all" && item.timing.action !== actionFilter) return false;
       if (peakDayFilter !== "all" && item.sellDay.dow !== peakDayFilter) return false;
       if (item.demand < minDemand) return false;
-      if (item.weeklySpreadPct < minSpread) return false;
-      if (q && !item.name.toLowerCase().includes(q) && String(item.id) !== q) return false;
+      if (minSpread > 0 && item.weeklySpreadPct < minSpread) return false;
       return true;
     });
 
@@ -179,7 +187,7 @@ export function SellTimingView({
     return [...list].sort((a, b) => {
       const av =
         sort === "profit"
-          ? a.estExtraProfit
+          ? a.estExtraProfit > 0 ? a.estExtraProfit : a.sellerHoldGain
           : sort === "spread"
             ? a.weeklySpreadPct
             : sort === "demand"
@@ -187,16 +195,17 @@ export function SellTimingView({
               : a.floor;
       const bv =
         sort === "profit"
-          ? b.estExtraProfit
+          ? b.estExtraProfit > 0 ? b.estExtraProfit : b.sellerHoldGain
           : sort === "spread"
             ? b.weeklySpreadPct
             : sort === "demand"
               ? b.demand
               : b.floor;
-      return (av - bv) * dir || b.estExtraProfit - a.estExtraProfit;
+      return (av - bv) * dir || b.demand - a.demand;
     });
   }, [
     report.swings,
+    report.allItems,
     ignoredSet,
     category,
     actionFilter,
@@ -686,7 +695,9 @@ export function SellTimingView({
                 Item-by-Item Weekly Sell Timing ({filtered.length.toLocaleString()})
               </h2>
               <p className="text-[11px] text-[#848e9c]">
-                Liquid items with repeatable weekly Buy-Day → Sell-Day cycles. Click any item to inspect its 28-day chart &amp; on-demand 7-day hourly sell clock.
+                {query.trim()
+                  ? `Searching all ${report.allItems.length.toLocaleString()} tracked items (including steady/cooldown items like Mooncloth & Runecloth). Click any row for its 28-day chart & 7-day hourly clock.`
+                  : "Detrended market clearing prices (mkt) — filters out single-stack snipes. Type any item name (e.g. Mooncloth) to check its sell timing even if steady."}
               </p>
             </div>
 
@@ -781,6 +792,7 @@ export function SellTimingView({
                 onChange={e => setMinDemand(Number(e.target.value))}
                 className="fv-input px-2 py-1 rounded-[6px] text-[11px] font-semibold tabular"
               >
+                <option value={1}>1+</option>
                 <option value={3}>3+</option>
                 <option value={5}>5+</option>
                 <option value={15}>15+</option>
@@ -795,7 +807,8 @@ export function SellTimingView({
                 onChange={e => setMinSpread(Number(e.target.value))}
                 className="fv-input px-2 py-1 rounded-[6px] text-[11px] font-semibold tabular"
               >
-                <option value={8}>8%+</option>
+                <option value={0}>All (incl. steady)</option>
+                <option value={6}>6%+</option>
                 <option value={10}>10%+</option>
                 <option value={15}>15%+</option>
                 <option value={25}>25%+</option>
@@ -916,6 +929,9 @@ export function SellTimingView({
                                 {item.timing.confidence === "high" && (
                                   <span className="text-[#8fd494]">· High conf</span>
                                 )}
+                                {item.timing.confidence === "flat" && (
+                                  <span className="text-[#9fd0f5]">· Steady all week</span>
+                                )}
                               </div>
                             </div>
                           </div>
@@ -967,11 +983,23 @@ export function SellTimingView({
                         </td>
 
                         <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                          <Money value={item.estExtraProfit} size="sm" tone="positive" sign="+" />
-                          <div className="text-[10.5px] font-semibold text-[#9ee0ad]/85 mt-0.5">
-                            +{item.weeklySpreadPct.toFixed(0)}%{" "}
-                            <span className="font-normal text-[#667080]">(−5% AH)</span>
-                          </div>
+                          {item.estExtraProfit > 0 ? (
+                            <>
+                              <Money value={item.estExtraProfit} size="sm" tone="positive" sign="+" />
+                              <div className="text-[10.5px] font-semibold text-[#9ee0ad]/85 mt-0.5">
+                                +{item.weeklySpreadPct.toFixed(1)}%{" "}
+                                <span className="font-normal text-[#667080]">(−5% AH)</span>
+                              </div>
+                            </>
+                          ) : (
+                            <>
+                              <Money value={item.sellerHoldGain} size="sm" tone="muted" sign="+" />
+                              <div className="text-[10.5px] font-semibold text-[#9fd0f5]/85 mt-0.5">
+                                +{item.weeklySpreadPct.toFixed(1)}%{" "}
+                                <span className="font-normal text-[#667080]">(hold vs dip)</span>
+                              </div>
+                            </>
+                          )}
                         </td>
 
                         <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap tabular">

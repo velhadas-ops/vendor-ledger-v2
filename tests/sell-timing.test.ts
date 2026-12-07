@@ -147,9 +147,73 @@ describe("sellTiming domain engine", () => {
     expect(report.categories[0].bestSellDay?.label).toBe("Wed");
     expect(report.categories[0].bestBuyDay?.label).toBe("Sun");
     expect(report.swings).toHaveLength(1);
+    expect(report.allItems).toHaveLength(1);
     expect(report.swings[0].bwFloor).toBe(43000);
     expect(report.swings[0].sellDay.label).toBe("Wed");
     expect(report.swings[0].buyDay.label).toBe("Sun");
     expect(report.swings[0].estExtraProfit).toBeGreaterThan(0);
+  });
+
+  it("uses mkt clearing price over single-stack minp snipes and keeps steady items like Mooncloth searchable in allItems", () => {
+    // Steady Mooncloth rising from 30g to 65g over 28d (+1% Mon, -1.5% Fri) WITH noisy minp snipe crashes on Sunday
+    const startSec = Math.floor(Date.UTC(2026, 10, 9) / 1000);
+    const days: number[] = [];
+    const series: (number[] | null)[] = [];
+    for (let i = 0; i < 28; i++) {
+      const ts = startSec + i * 86400;
+      const dow = new Date(ts * 1000).getUTCDay();
+      const trend = 300000 + i * 13000;
+      const seasonal = dow === 1 ? 1.01 : dow === 5 ? 0.985 : 1.0;
+      const mkt = Math.round(trend * seasonal);
+      const minp = dow === 0 ? Math.round(mkt * 0.6) : Math.round(mkt * 0.96); // noisy Sunday 1-stack snipe
+      days.push(ts);
+      series.push([minp, mkt, mkt, 150]);
+    }
+    const feed: BulkHistoryFeed = {
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: { "14342": series }
+    };
+    const map = buildHistoryMap(feed);
+    const scan: AuctionScan = {
+      region: "eu",
+      set: "A",
+      faction: "horde",
+      house: 113,
+      ts: Math.floor(Date.UTC(2026, 11, 7, 12, 0, 0) / 1000),
+      fields: ["id", "name", "icon", "q", "cls", "minp", "qty", "sold_per_day"],
+      rows: [[14342, "Mooncloth", "inv_fabric_moonrag_01", 1, 7, 655000, 320, 104]]
+    };
+
+    const report = buildMarketSeasonality(scan, map, null, Date.UTC(2026, 11, 7, 12, 0, 0));
+    // Steady ~2.5% spread should NOT fake a high-spread swing flip, MUST stay searchable in allItems,
+    // MUST pick Mon (peak) / Fri (dip) instead of Sunday's noisy minp snipe, and MUST anchor prices to med14d.
+    expect(report.swings).toHaveLength(0);
+    expect(report.allItems).toHaveLength(1);
+    const mc = report.allItems[0];
+    expect(mc.name).toBe("Mooncloth");
+    expect(mc.timing.confidence).toBe("flat");
+    expect(mc.sellDay.label).toBe("Mon");
+    expect(mc.buyDay.label).toBe("Fri");
+    expect(mc.sellDayMed).toBeGreaterThanOrEqual(mc.buyDayMed);
+    expect(mc.buyDayMed).toBeGreaterThan(500000); // anchored to recent 14d baseline (~60g), not old 30g weeks!
+  });
+
+  it("ranks bestSellDay strictly matching highest displayed detrended deltaPct (never contradicted by a 1-week outlier)", () => {
+    // Sat is consistently +4.5% every week, while Tue has one +90% outlier and three -0.5% weeks
+    const feed = build28DayFeed((i, dow) => {
+      if (dow === 2 && i === 1) return 95000; // single Tuesday outlier (+90%)
+      if (dow === 2) return 49750; // other Tuesdays -0.5%
+      if (dow === 6) return 52250; // every Saturday +4.5%
+      if (dow === 0) return 48000; // every Sunday -4.0%
+      return 50000;
+    });
+    const map = buildHistoryMap(feed);
+    const hist = map.get(13452)!;
+    const timing = computeItemSellTiming(hist, 50000, Date.UTC(2026, 11, 7, 12, 0, 0));
+
+    expect(timing.bestSellDay?.label).toBe("Sat");
+    expect(timing.bestBuyDay?.label).toBe("Sun");
+    expect(timing.bestSellDay!.deltaPct).toBeGreaterThan(3);
   });
 });
