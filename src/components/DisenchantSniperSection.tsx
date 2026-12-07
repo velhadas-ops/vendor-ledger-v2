@@ -127,17 +127,24 @@ export function DisenchantSniperSection({
     };
   }, [basketItems]);
 
+  const safeCapFor = (d: DisenchantDeal) => {
+    const minMargin = Math.max(200, (Number(minProfitSilver) || 0) * 100);
+    const pctCap = Math.floor(d.expectedDeNet * 0.90);
+    const marginCap = d.expectedDeNet - minMargin;
+    return Math.max(1, Math.min(pctCap, marginCap));
+  };
+
   const auctionatorImport = useMemo(() => {
     const list = basketItems.length > 0 ? basketItems : filtered.slice(0, 20);
     return buildAuctionatorCappedShoppingList(
       "VL Disenchant Sniper",
       list.map(d => ({
         name: d.name,
-        maxPriceCopper: Math.max(1, d.expectedDeNet - 1),
+        maxPriceCopper: safeCapFor(d),
         quantity: 1
       }))
     );
-  }, [basketItems, filtered]);
+  }, [basketItems, filtered, minProfitSilver]);
 
   const toggleBasket = (id: number) => {
     setBasketIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -721,7 +728,8 @@ export function DisenchantSniperSection({
 
                               <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                                 <div className="text-[11px] text-[#909aa8]">
-                                  Stop buying on AH above <Money value={Math.max(1, deal.expectedDeNet - 1)} size="sm" tone="gold" /> to guarantee positive expected DE value.
+                                  Safe AH cap (≥10% margin): <Money value={safeCapFor(deal)} size="sm" tone="gold" /> · Break-even:{" "}
+                                  <Money value={Math.max(1, deal.expectedDeNet - 1)} size="sm" tone="muted" />
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <CopyButton text={deal.name} label="Copy name" size="sm" />

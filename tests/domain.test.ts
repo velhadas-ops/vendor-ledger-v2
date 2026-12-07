@@ -3,8 +3,10 @@ import { buildAuctionatorCappedShoppingList } from "../src/domain/csv.ts";
 import {
   buildCraftDisenchantShuffles,
   buildDisenchantSnipes,
+  evaluateDisenchantValue,
   extractDeMatPrices,
-  filterDisenchantDeals
+  filterDisenchantDeals,
+  isDisenchantableGear
 } from "../src/domain/disenchant.ts";
 import { buildDarkmoonMarketReport, getDarkmoonSchedule } from "../src/domain/events.ts";
 import {
@@ -869,11 +871,20 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(frog.vendorFlipProfit).toBe(Math.floor(300_000 * 0.95) - 10_000);
     expect(report.buyNowCount).toBeGreaterThan(0);
 
-    // Verify schedule alternates Mulgore / Elwynn and detects first-Sunday active window
-    const activeSunday = Date.UTC(2026, 4, 3, 12, 0, 0); // May 3, 2026 (1st Sunday of May)
-    const sched = getDarkmoonSchedule(activeSunday);
+    // Verify Classic schedule: 1st Friday setup (May 1, 2026) -> opens Monday May 4, 2026
+    const activeMonday = Date.UTC(2026, 4, 4, 12, 0, 0);
+    const sched = getDarkmoonSchedule(activeMonday);
     expect(sched.status).toBe("active");
     expect(sched.waypoint).toContain("/way ");
+
+    // Verify DE audit fixes: iLvl 61 Epic yields 1x Nexus Crystal (not 1.5x!) and Piccolo (inv=0) is rejected
+    const nexusPrices = new Map([[20725, 680_000]]);
+    const epic61 = evaluateDisenchantValue(4, 4, 61, nexusPrices)!;
+    expect(epic61.gross).toBe(680_000); // strictly 1x Nexus Crystal
+    expect(isDisenchantableGear(4, 0, 0)).toBe(false); // Piccolo of the Flaming Fire
+    expect(isDisenchantableGear(4, 1, 4)).toBe(false); // Shirt
+    expect(isDisenchantableGear(2, 20, 17)).toBe(false); // Fishing Pole
+    expect(isDisenchantableGear(4, 2, 7)).toBe(true); // Leather Legs
   });
 
   it("uses bulk 30d /history to catch 1-day Portals Deck walls, detect 14d Market Dips, and parse Umbral Forever tooltips", () => {

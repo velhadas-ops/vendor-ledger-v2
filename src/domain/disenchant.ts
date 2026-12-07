@@ -106,9 +106,52 @@ const GEAR_EPIC: readonly DeBracket[] = [
   { minIlvl: 40, maxIlvl: 45, outcomes: [{ matId: 11177, chancePct: 100, minQty: 2, maxQty: 4 }] },
   { minIlvl: 46, maxIlvl: 50, outcomes: [{ matId: 11178, chancePct: 100, minQty: 2, maxQty: 4 }] },
   { minIlvl: 51, maxIlvl: 55, outcomes: [{ matId: 14343, chancePct: 100, minQty: 2, maxQty: 4 }] },
-  { minIlvl: 56, maxIlvl: 60, outcomes: [{ matId: 20725, chancePct: 100, minQty: 1, maxQty: 1 }] },
-  { minIlvl: 61, maxIlvl: 80, outcomes: [{ matId: 20725, chancePct: 100, minQty: 1, maxQty: 2 }] }
+  // Classic Era / WoW Forever: level 56-60 epics (iLvl 56-80) yield 1x Nexus Crystal (not 1-2x)
+  { minIlvl: 56, maxIlvl: 80, outcomes: [{ matId: 20725, chancePct: 100, minQty: 1, maxQty: 1 }] }
 ];
+
+// Non-disenchantable inventory slots in Classic WoW:
+// 0 = Non-equip (toys like Piccolo of the Flaming Fire), 4 = Shirt, 19 = Tabard, 24 = Ammo
+const NON_DE_INV_SLOTS = new Set([0, 4, 19, 24]);
+
+export function isDisenchantableGear(
+  itemClass: number,
+  itemSubClass?: number | null,
+  invType?: number | null
+): boolean {
+  if (itemClass !== 2 && itemClass !== 4) return false;
+  // Fishing poles (Weapon subclass 20) & Misc weapon (14) cannot be disenchanted
+  if (itemClass === 2 && (itemSubClass === 20 || itemSubClass === 14)) return false;
+  // Non-equip, Shirts, Tabards, Ammo cannot be disenchanted
+  if (invType !== undefined && invType !== null && NON_DE_INV_SLOTS.has(invType)) return false;
+  // Armor subclass 0 (Misc armor like rings/necks/trinkets/offhands) is only DE-able when equippable
+  if (itemClass === 4 && itemSubClass === 0 && (invType === undefined || invType === null || invType === 0)) {
+    return false;
+  }
+  return true;
+}
+
+// Curated fallback metadata for classic high-volume Craft -> DE shuffle staples
+// so they stay visible even when 0 copies are currently listed on Horde AH.
+const CLASSIC_CRAFT_DE_FALLBACK: Readonly<
+  Record<number, { cls: number; quality: number; ilvl: number; name: string; icon: string }>
+> = Object.freeze({
+  15086: { cls: 4, quality: 2, ilvl: 57, name: "Wicked Leather Headband", icon: "inv_misc_bandage_13" },
+  15084: { cls: 4, quality: 2, ilvl: 58, name: "Wicked Leather Bracers", icon: "inv_bracer_07" },
+  13856: { cls: 4, quality: 2, ilvl: 56, name: "Runecloth Belt", icon: "inv_belt_15" },
+  13857: { cls: 4, quality: 2, ilvl: 57, name: "Runecloth Tunic", icon: "inv_chest_cloth_04" },
+  13860: { cls: 4, quality: 2, ilvl: 58, name: "Runecloth Bracers", icon: "inv_bracer_09" },
+  12408: { cls: 4, quality: 2, ilvl: 57, name: "Thorium Bracers", icon: "inv_bracer_13" },
+  12409: { cls: 4, quality: 2, ilvl: 58, name: "Thorium Boots", icon: "inv_boots_plate_08" },
+  12425: { cls: 4, quality: 2, ilvl: 57, name: "Imperial Plate Bracers", icon: "inv_bracer_19" },
+  10003: { cls: 4, quality: 2, ilvl: 47, name: "Black Mageweave Gloves", icon: "inv_gauntlets_05" },
+  10001: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Vest", icon: "inv_chest_cloth_07" },
+  3835:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Bracers", icon: "inv_bracer_06" },
+  3836:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Helm", icon: "inv_helmet_03" },
+  8176:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Headband", icon: "inv_belt_24" },
+  11288: { cls: 2, quality: 2, ilvl: 23, name: "Greater Magic Wand", icon: "inv_staff_07" },
+  11287: { cls: 2, quality: 2, ilvl: 13, name: "Lesser Magic Wand", icon: "inv_staff_02" }
+});
 
 export function requiredEnchantingSkill(itemLevel: number, quality: number): number {
   if (quality === 2) {
@@ -389,7 +432,9 @@ export function buildDisenchantSnipes(
   for (const row of hordeScan.rows) {
     // Allow random-enchant green gear too (bkey/sfx!) since "... of the Monkey" greens DE identically!
     const cls = Number(row[idx.cls]);
-    if (cls !== 2 && cls !== 4) continue;
+    const sub = idx.sub === undefined ? null : Number(row[idx.sub]);
+    const inv = idx.inv === undefined ? null : Number(row[idx.inv]);
+    if (!isDisenchantableGear(cls, sub, inv)) continue;
     const quality = idx.q === undefined ? 0 : Number(row[idx.q]);
     if (quality < 2 || quality > 4) continue;
     const itemLevel = idx.ilvl === undefined ? 0 : Number(row[idx.ilvl]) || 0;
@@ -470,33 +515,50 @@ export function buildCraftDisenchantShuffles(
   const bhFloors = indexScanFloorsById(options.houseScans?.neutral);
   const allianceFloors = indexScanFloorsById(options.houseScans?.alliance);
 
-  // Index live Horde AH prices + gear metadata (cls, q, ilvl, icon, name)
+  // Index live Horde AH reagent prices + gear metadata across all 3 houses (+ classic DE shuffle fallbacks)
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
   const ahFloorById = new Map<number, number>();
   const gearMetaById = new Map<number, { cls: number; quality: number; ilvl: number; icon: string; name: string }>();
 
-  for (const row of hordeScan.rows) {
-    if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) continue;
-    const id = Number(row[idx.id]);
-    const floor = Number(row[idx.minp]);
-    if (!Number.isSafeInteger(id) || id <= 0) continue;
-    if (Number.isSafeInteger(floor) && floor > 0) {
-      const prev = ahFloorById.get(id);
-      if (!prev || floor < prev) ahFloorById.set(id, floor);
-    }
-    const cls = idx.cls === undefined ? 0 : Number(row[idx.cls]);
-    const quality = idx.q === undefined ? 0 : Number(row[idx.q]);
-    const ilvl = idx.ilvl === undefined ? 0 : Number(row[idx.ilvl]) || 0;
-    if ((cls === 2 || cls === 4) && quality >= 2 && ilvl >= 5) {
-      gearMetaById.set(id, {
-        cls,
-        quality,
-        ilvl,
-        icon: idx.icon === undefined ? "" : String(row[idx.icon] || ""),
-        name: String(row[idx.name] || `Item #${id}`)
-      });
-    }
+  for (const [idStr, fb] of Object.entries(CLASSIC_CRAFT_DE_FALLBACK)) {
+    gearMetaById.set(Number(idStr), fb);
   }
+
+  const scanGearMeta = (scan: AuctionScan | null | undefined, recordReagents: boolean) => {
+    if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return;
+    const sIdx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
+    for (const row of scan.rows) {
+      if ((sIdx.bkey !== undefined && row[sIdx.bkey]) || (sIdx.sfx !== undefined && row[sIdx.sfx])) continue;
+      const id = Number(row[sIdx.id]);
+      if (!Number.isSafeInteger(id) || id <= 0) continue;
+      if (recordReagents) {
+        const floor = Number(row[sIdx.minp]);
+        if (Number.isSafeInteger(floor) && floor > 0) {
+          const prev = ahFloorById.get(id);
+          if (!prev || floor < prev) ahFloorById.set(id, floor);
+        }
+      }
+      const cls = sIdx.cls === undefined ? 0 : Number(row[sIdx.cls]);
+      const sub = sIdx.sub === undefined ? null : Number(row[sIdx.sub]);
+      const inv = sIdx.inv === undefined ? null : Number(row[sIdx.inv]);
+      const quality = sIdx.q === undefined ? 0 : Number(row[sIdx.q]);
+      const ilvl = sIdx.ilvl === undefined ? 0 : Number(row[sIdx.ilvl]) || 0;
+      if (isDisenchantableGear(cls, sub, inv) && quality >= 2 && ilvl >= 5) {
+        gearMetaById.set(id, {
+          cls,
+          quality,
+          ilvl,
+          icon: sIdx.icon === undefined ? "" : String(row[sIdx.icon] || ""),
+          name: String(row[sIdx.name] || `Item #${id}`)
+        });
+      }
+    }
+  };
+
+  scanGearMeta(options.houseScans?.alliance, false);
+  scanGearMeta(options.houseScans?.neutral, false);
+  scanGearMeta(hordeScan, true);
+  void idx;
 
   // Index Horde vendor prices for reagents (thread, dye, flux, etc.)
   const vendorCostById = new Map<number, number>();

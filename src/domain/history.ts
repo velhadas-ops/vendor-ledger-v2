@@ -1,5 +1,6 @@
 import { stockCoverage } from "./money.ts";
-import type { AuctionScan, HouseKey } from "./types.ts";
+import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
+import type { AuctionScan, HouseKey, VendorCatalog } from "./types.ts";
 
 const API = "https://umbralmarket.com/api/forever/v1";
 
@@ -211,7 +212,8 @@ export function evaluatePriceAgainstHistory(
 export function buildHistoricalDipDeals(
   hordeScan: AuctionScan | null | undefined,
   historyMap: Map<number, ItemHistorySummary> | null | undefined,
-  houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null,
+  vendors?: VendorCatalog | null
 ): HistoricalDipDeal[] {
   if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows) || !historyMap || historyMap.size === 0) {
     return [];
@@ -229,6 +231,12 @@ export function buildHistoricalDipDeals(
     const floor = Number(row[idx.minp]);
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
 
+    // Skip Horde-accessible NPC vendor items (e.g. 8s vendor recipes should never be "14d AH dips"!)
+    const vEntry = vendors?.[id];
+    if (vEntry && vEntry.price > 0 && !isLikelyAllianceOnlyVendor(vEntry.npc ?? null, vEntry.npccount ?? null)) {
+      continue;
+    }
+
     const hist = historyMap.get(id);
     if (!hist || hist.daysCovered < 5 || !hist.med14d || hist.med14d <= floor) continue;
 
@@ -240,9 +248,21 @@ export function buildHistoricalDipDeals(
     const saleRate = idx.sale_rate === undefined ? 0 : Math.max(0, Number(row[idx.sale_rate]) || 0);
     if (demand < 3) continue; // need real turnover
 
-    // Conservative reference: don't over-estimate if 30d median is lower than 14d median
-    const targetRef =
+    const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
+    const stockDays = stockCoverage(qty, demand);
+    // Reject structural falling knives: >14 days of unsold supply sitting on AH while 7d trend is plunging
+    if (stockDays !== null && stockDays > 14 && (hist.trend7dPct ?? 0) <= -20) continue;
+
+    const floors = houseFloors?.get(id);
+    const allyFloor = floors?.alliance ?? null;
+
+    // Conservative target: never exceed 30d median (+15%) AND cap against Alliance floor (+15%)
+    // so permanent phase crashes (where Alliance is already 50% cheaper) don't look like bounces
+    let targetRef =
       hist.med30d !== null ? Math.min(hist.med14d, Math.round(hist.med30d * 1.15)) : hist.med14d;
+    if (allyFloor !== null && allyFloor > 0) {
+      targetRef = Math.min(targetRef, Math.round(allyFloor * 1.15));
+    }
     if (targetRef <= floor) continue;
 
     const discountVs14dPct = Math.round(((targetRef - floor) / targetRef) * 100);
@@ -254,11 +274,9 @@ export function buildHistoricalDipDeals(
     const prev = bestById.get(id);
     if (prev && prev.floor <= floor) continue;
 
-    const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
     const change24 = idx.chg24 === undefined ? 0 : Number(row[idx.chg24]) || 0;
     const category: HistoricalDipDeal["category"] =
       cls === 7 ? "trade-goods" : cls === 0 ? "consumable" : cls === 9 ? "recipe" : "other";
-    const floors = houseFloors?.get(id);
 
     bestById.set(id, {
       id,
@@ -279,11 +297,11 @@ export function buildHistoricalDipDeals(
       qty,
       demand,
       saleRate,
-      stockDays: stockCoverage(qty, demand),
+      stockDays,
       change24,
       trend7dPct: hist.trend7dPct,
       bhFloor: floors?.neutral ?? null,
-      allianceFloor: floors?.alliance ?? null,
+      allianceFloor: allyFloor,
       history: hist
     });
   }

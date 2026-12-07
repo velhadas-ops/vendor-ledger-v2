@@ -638,22 +638,25 @@ export function getDarkmoonSchedule(nowMs = Date.now()): {
   const year = now.getUTCFullYear();
   const month = now.getUTCMonth();
 
-  const firstSundayOf = (y: number, m: number) => {
+  // Classic Vanilla Darkmoon Faire schedule: setup starts on the first Friday of the month,
+  // and the Faire opens the following Monday (3 days later) for 7 days.
+  const firstFridayOf = (y: number, m: number) => {
     const d = new Date(Date.UTC(y, m, 1, 0, 0, 0));
-    const offset = (7 - d.getUTCDay()) % 7;
+    const offset = (5 - d.getUTCDay() + 7) % 7;
     return new Date(Date.UTC(y, m, 1 + offset, 0, 0, 0));
   };
 
-  let open = firstSundayOf(year, month);
+  let setupStart = firstFridayOf(year, month);
+  let open = new Date(setupStart.getTime() + 3 * 86_400_000); // Following Monday
   let close = new Date(open.getTime() + 7 * 86_400_000);
   if (nowMs >= close.getTime()) {
     const nextMonth = month === 11 ? 0 : month + 1;
     const nextYear = month === 11 ? year + 1 : year;
-    open = firstSundayOf(nextYear, nextMonth);
+    setupStart = firstFridayOf(nextYear, nextMonth);
+    open = new Date(setupStart.getTime() + 3 * 86_400_000);
     close = new Date(open.getTime() + 7 * 86_400_000);
   }
-  const setupStart = new Date(open.getTime() - 2 * 86_400_000); // First Friday
-  const isMulgore = open.getUTCMonth() % 2 === 1;
+  const isMulgore = setupStart.getUTCMonth() % 2 === 1;
   const location = isMulgore ? "Mulgore (Horde)" : "Elwynn Forest (Alliance)";
   const waypoint = isMulgore
     ? "/way Mulgore 37.2 38.6 Darkmoon Faire"
@@ -664,7 +667,7 @@ export function getDarkmoonSchedule(nowMs = Date.now()): {
     return {
       status: "active",
       headline: `Darkmoon Faire LIVE (${daysLeft}d left)`,
-      subline: `Peak ticket turn-in & card deck demand · ${location}`,
+      subline: `Classic cycle (1st Fri setup → Mon open) · Est. ${location}`,
       daysUntilOpen: 0,
       location,
       waypoint
@@ -675,7 +678,7 @@ export function getDarkmoonSchedule(nowMs = Date.now()): {
     return {
       status: "setup",
       headline: `Setup Weekend — Opens in ~${hoursLeft}h`,
-      subline: `Last cheap buy window before Sunday spike · ${location}`,
+      subline: `Last cheap buy window before Monday open · Est. ${location}`,
       daysUntilOpen: 1,
       location,
       waypoint
@@ -685,7 +688,7 @@ export function getDarkmoonSchedule(nowMs = Date.now()): {
   return {
     status: "upcoming",
     headline: `Opens in ${daysUntilOpen} day${daysUntilOpen === 1 ? "" : "s"}`,
-    subline: `Accumulate dips & craft ticket mats early · ${location}`,
+    subline: `Accumulate dips & craft ticket mats early · Est. ${location}`,
     daysUntilOpen,
     location,
     waypoint
@@ -814,17 +817,19 @@ export function buildDarkmoonMarketReport(
       const change24 = cl?.change24 ?? 0;
       const discountPct = floor !== null && median > 0 ? Math.round(((median - floor) / median) * 100) : null;
       const evalCard = evaluatePriceAgainstHistory(floor, ch);
+      // Only flag a real dip when current floor is genuinely below real median (never fabricate +25% targets!)
       const isDip =
         floor !== null &&
+        median > floor &&
         !evalCard.isWallTrap &&
-        (change24 <= -18 || (discountPct !== null && discountPct >= 18));
+        discountPct !== null &&
+        discountPct >= 15;
 
       if (floor !== null) assembleSum += floor;
       else missingCardCount++;
 
-      if (isDip && floor !== null) {
-        const target = median > floor ? median : Math.round(floor * 1.25);
-        const estProfit = Math.floor(target * 0.95) - floor;
+      if (isDip && floor !== null && median > floor) {
+        const estProfit = Math.floor(median * 0.95) - floor;
         if (estProfit >= 3000) {
           topPlays.push({
             id: c.id,
@@ -835,13 +840,10 @@ export function buildDarkmoonMarketReport(
             badge: "Card Dip",
             signal: "buy-dip",
             buyPrice: floor,
-            refPrice: target,
+            refPrice: median,
             estProfit,
-            reason:
-              discountPct !== null && discountPct >= 18
-                ? `${discountPct}% below ${ch && ch.daysCovered >= 4 ? "14d median" : "median"} — ${def.deckName} card`
-                : `${Math.round(change24)}% 24h crash — ${def.deckName} card`,
-            maxBuyCap: Math.max(1, Math.floor((target || floor) * 0.88)),
+            reason: `${discountPct}% below ${ch && ch.daysCovered >= 4 ? "14d median" : "median"} — ${def.deckName} card`,
+            maxBuyCap: Math.max(1, Math.floor(median * 0.85)),
             suggestedQty: 1
           });
         }

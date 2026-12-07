@@ -249,8 +249,8 @@ export function App() {
   const armedAlertCount = Object.keys(prefs.priceAlerts).length;
 
   const sniperDeals = useMemo(
-    () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans),
-    [market.activeScan, market.onlineScan, market.houseScans]
+    () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans, market.historyMap),
+    [market.activeScan, market.onlineScan, market.houseScans, market.historyMap]
   );
 
   const deMatPrices = useMemo(
@@ -310,9 +310,10 @@ export function App() {
       buildHistoricalDipDeals(
         market.activeScan ?? market.onlineScan,
         market.historyMap,
-        market.houseFloors
+        market.houseFloors,
+        market.vendors
       ),
-    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
+    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors, market.vendors]
   );
 
   const hotSniperCount = useMemo(

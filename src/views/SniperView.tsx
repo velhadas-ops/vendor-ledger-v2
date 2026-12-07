@@ -250,7 +250,7 @@ export function SniperView({
       "VL Disenchant Sniper",
       visibleAh.slice(0, 20).map(d => ({
         name: d.name,
-        maxPriceCopper: Math.max(1, d.expectedDeNet - 1),
+        maxPriceCopper: Math.max(1, Math.floor(d.expectedDeNet * 0.90)),
         quantity: 1
       }))
     );

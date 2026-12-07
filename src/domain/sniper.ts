@@ -1,3 +1,4 @@
+import type { ItemHistorySummary } from "./history.ts";
 import { stockCoverage } from "./money.ts";
 import type { AuctionScan, HouseScans } from "./types.ts";
 
@@ -76,7 +77,8 @@ function indexAllianceGear(scan: AuctionScan | null | undefined): Map<number, Al
 
 export function buildSniperDeals(
   hordeScan: AuctionScan | null | undefined,
-  houseScans?: Partial<HouseScans> | null
+  houseScans?: Partial<HouseScans> | null,
+  historyMap?: Map<number, ItemHistorySummary> | null
 ): SniperDeal[] {
   if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return [];
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -120,28 +122,28 @@ export function buildSniperDeals(
     if (!isLiquid) continue;
 
     const ally = allyMap.get(id);
-    const allyRef = ally ? (ally.median > 0 ? ally.median : ally.floor) : 0;
+    const allyRef = ally ? (ally.median > 0 ? Math.min(ally.median, Math.round(ally.floor * 1.15)) : ally.floor) : 0;
+    const hist = historyMap?.get(id);
+    const histMed14d = hist && hist.daysCovered >= 5 && hist.med14d ? hist.med14d : 0;
 
-    // Anti-trap fair value: cap Horde median and 24h recovery price against Alliance median (+15%)
-    // so an artificially inflated Horde wall never creates a fake snipe signal.
-    const saneMed =
-      median > 0
-        ? allyRef > 0
-          ? Math.min(median, Math.round(allyRef * 1.15))
-          : median
-        : 0;
+    // Anti-trap fair value: cap Horde median and 24h recovery price against Alliance (+10-15%)
+    // AND true 14-day Horde history median so thin Horde walls or 1-day spikes never manufacture fake snipes.
+    const capWithGuards = (val: number) => {
+      let capped = val;
+      if (allyRef > 0) capped = Math.min(capped, Math.round(allyRef * 1.15));
+      if (histMed14d > 0) capped = Math.min(capped, Math.round(histMed14d * 1.15));
+      return capped;
+    };
+
+    const saneMed = median > 0 ? capWithGuards(median) : 0;
     const yesterday =
       change24 <= -15 && change24 > -90
         ? Math.round(floor / (1 + change24 / 100))
         : 0;
-    const saneYesterday =
-      yesterday > 0
-        ? allyRef > 0
-          ? Math.min(yesterday, Math.round(allyRef * 1.15))
-          : yesterday
-        : 0;
+    const saneYesterday = yesterday > 0 ? capWithGuards(yesterday) : 0;
+    const saneMarket = capWithGuards(market);
 
-    const targetResale = Math.max(market, saneMed, saneYesterday);
+    const targetResale = Math.max(saneMarket, saneMed, saneYesterday);
     if (targetResale <= floor) continue;
 
     const netResale = Math.floor((targetResale * 95) / 100);
