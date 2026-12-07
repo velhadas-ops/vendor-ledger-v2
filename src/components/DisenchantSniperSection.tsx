@@ -56,8 +56,8 @@ export function DisenchantSniperSection({
   const [quality, setQuality] = useSessionState<"all" | "2" | "3" | "4">("de:qual", "all");
   const [targetMatId, setTargetMatId] = useSessionState<number | "all">("de:mat", "all");
   const [maxSkill, setMaxSkill] = useSessionState("de:maxSkill", "");
-  const [minProfitSilver, setMinProfitSilver] = useSessionState("de:minProfitS", "10");
-  const [minRoiPct, setMinRoiPct] = useSessionState("de:minRoi", "15");
+  const [minProfitSilver, setMinProfitSilver] = useSessionState("de:minProfitS:v2", "2");
+  const [minRoiPct, setMinRoiPct] = useSessionState("de:minRoi:v2", "5");
   const [maxCostGold, setMaxCostGold] = useSessionState("de:maxCost", "");
   const [query, setQuery] = useSessionState("de:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -156,8 +156,8 @@ export function DisenchantSniperSection({
     setQuality("all");
     setTargetMatId("all");
     setMaxSkill("");
-    setMinProfitSilver("10");
-    setMinRoiPct("15");
+    setMinProfitSilver("2");
+    setMinRoiPct("5");
     setMaxCostGold("");
     setQuery("");
     setSort("profit");
