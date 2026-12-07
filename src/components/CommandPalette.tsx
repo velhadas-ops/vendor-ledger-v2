@@ -6,11 +6,18 @@ import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
 
 export type ViewId =
-  | "session"
-  | "crafting"
-  | "market"
   | "sniper"
-  | "ledger";
+  | "events"
+  | "timing"
+  | "trade"
+  | "opportunities"
+  | "crafting"
+  | "cross"
+  | "reverse"
+  | "goal"
+  | "ledger"
+  | "lookup"
+  | "watchlist";
 
 interface CommandPaletteProps {
   open: boolean;
@@ -21,11 +28,18 @@ interface CommandPaletteProps {
 }
 
 const VIEWS: { id: ViewId; label: string; desc: string }[] = [
-  { id: "session", label: "Run Session", desc: "Top 12 executable plays for your budget + 1-click Auctionator shopping list" },
-  { id: "crafting", label: "Crafting", desc: "9 professions with vendor-mat shortcuts, BW hints & margins" },
-  { id: "market", label: "Market & Arb", desc: "Blackwater ↔ Horde arb, Darkmoon Faire, Vendor flips & Sell Timing" },
-  { id: "sniper", label: "Live Sniper", desc: "BoE gear snipes, Disenchant sniper, 14d dips & rare vendor spawns" },
-  { id: "ledger", label: "My Ledger", desc: "Realized Gold/hr, Bags P&L, Item Lookup & Watchlist alerts" }
+  { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, DE sniper & rare vendor spawns" },
+  { id: "events", label: "Events · Darkmoon Faire", desc: "Pre-event dips, 1,200-ticket turn-ins, Card Decks & vendor pets" },
+  { id: "timing", label: "Sell timing", desc: "Best days & hours to sell higher · 28d heatmap & 24h intraday clock" },
+  { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips" },
+  { id: "crafting", label: "Crafting profits", desc: "9 professions with vendor-mat & BW hints" },
+  { id: "opportunities", label: "Vendor opportunities", desc: "All vendor-to-AH flips & First Aid books" },
+  { id: "cross", label: "Cross-house", desc: "Horde ↔ Blackwater spreads & Transmutes tab" },
+  { id: "reverse", label: "AH to vendor", desc: "Buy on AH below instant vendor sellback" },
+  { id: "goal", label: "Gold goal", desc: "Character-tailored campaign & cooldown tracker" },
+  { id: "ledger", label: "My Ledger", desc: "Real trade P&L log, open bag inventory & gold earned" },
+  { id: "lookup", label: "Item lookup", desc: "Search every WoW Forever item & variant" },
+  { id: "watchlist", label: "Watchlist & Alerts", desc: "Starred items, 5m price alerts & hidden items" }
 ];
 
 export function CommandPalette({

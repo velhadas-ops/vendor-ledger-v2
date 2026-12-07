@@ -6,14 +6,19 @@ import {
   BookOpen,
   CalendarClock,
   Crosshair,
+  Flame,
   Hammer,
   Menu,
   Radio,
   RefreshCw,
+  Repeat2,
   Search,
+  Sparkles,
+  Star,
+  Store,
+  Target,
   Upload,
-  X,
-  Zap
+  X
 } from "lucide-react";
 import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
@@ -25,11 +30,11 @@ import {
 } from "./domain/disenchant.ts";
 import { buildDarkmoonMarketReport } from "./domain/events.ts";
 import { buildHistoricalDipDeals } from "./domain/history.ts";
+import { buildMarketSeasonality } from "./domain/sellTiming.ts";
+import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
 import { formatSnapshotFreshness } from "./domain/refreshSchedule.ts";
-import { buildMarketSeasonality } from "./domain/sellTiming.ts";
-import { buildSessionQueue } from "./domain/sessionQueue.ts";
 import { buildSniperDeals, filterSniperDeals } from "./domain/sniper.ts";
 import { summarizeTradeLedger } from "./domain/tradeLedger.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
@@ -38,58 +43,76 @@ import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
-import type { MarketSubTab, VendorSubMode } from "./views/MarketHubView.tsx";
 import type { LedgerSubTab } from "./views/MyLedgerView.tsx";
-import { SessionQueueView } from "./views/SessionQueueView.tsx";
+import { TradeNowView } from "./views/TradeNowView.tsx";
 
+const SniperView = lazy(() =>
+  import("./views/SniperView.tsx").then(m => ({ default: m.SniperView }))
+);
+const EventsView = lazy(() =>
+  import("./views/EventsView.tsx").then(m => ({ default: m.EventsView }))
+);
+const SellTimingView = lazy(() =>
+  import("./views/SellTimingView.tsx").then(m => ({ default: m.SellTimingView }))
+);
 const CraftingView = lazy(() =>
   import("./views/CraftingView.tsx").then(m => ({ default: m.CraftingView }))
 );
-const MarketHubView = lazy(() =>
-  import("./views/MarketHubView.tsx").then(m => ({ default: m.MarketHubView }))
+const CrossHouseView = lazy(() =>
+  import("./views/CrossHouseView.tsx").then(m => ({ default: m.CrossHouseView }))
 );
-const SniperView = lazy(() =>
-  import("./views/SniperView.tsx").then(m => ({ default: m.SniperView }))
+const GoldGoalView = lazy(() =>
+  import("./views/GoldGoalView.tsx").then(m => ({ default: m.GoldGoalView }))
 );
 const MyLedgerView = lazy(() =>
   import("./views/MyLedgerView.tsx").then(m => ({ default: m.MyLedgerView }))
 );
+const ItemLookupView = lazy(() =>
+  import("./views/ItemLookupView.tsx").then(m => ({ default: m.ItemLookupView }))
+);
+const OpportunitiesView = lazy(() =>
+  import("./views/OpportunitiesView.tsx").then(m => ({ default: m.OpportunitiesView }))
+);
+const ReverseFlipsView = lazy(() =>
+  import("./views/ReverseFlipsView.tsx").then(m => ({ default: m.ReverseFlipsView }))
+);
+const WatchlistView = lazy(() =>
+  import("./views/WatchlistView.tsx").then(m => ({ default: m.WatchlistView }))
+);
 
-interface RouteTarget {
-  view: ViewId;
-  marketSub?: MarketSubTab;
-  vendorMode?: VendorSubMode;
-  ledgerSub?: LedgerSubTab;
-}
-
-const HASH_ROUTES: Record<string, RouteTarget> = {
-  "#session": { view: "session" },
-  "#gold-goal": { view: "session" },
-  "#crafting": { view: "crafting" },
-  "#market": { view: "market", marketSub: "bw" },
-  "#cross-house": { view: "market", marketSub: "bw" },
-  "#events": { view: "market", marketSub: "events" },
-  "#trade-now": { view: "market", marketSub: "vendors", vendorMode: "fast" },
-  "#opportunities": { view: "market", marketSub: "vendors", vendorMode: "all" },
-  "#reverse-flips": { view: "market", marketSub: "vendors", vendorMode: "reverse" },
-  "#sell-timing": { view: "market", marketSub: "timing" },
-  "#sniper": { view: "sniper" },
-  "#ledger": { view: "ledger", ledgerSub: "pnl" },
-  "#item-lookup": { view: "ledger", ledgerSub: "lookup" },
-  "#watchlist": { view: "ledger", ledgerSub: "watchlist" }
+const HASH_TO_VIEW: Record<string, ViewId> = {
+  "#sniper": "sniper",
+  "#events": "events",
+  "#sell-timing": "timing",
+  "#trade-now": "trade",
+  "#opportunities": "opportunities",
+  "#crafting": "crafting",
+  "#cross-house": "cross",
+  "#reverse-flips": "reverse",
+  "#gold-goal": "goal",
+  "#ledger": "ledger",
+  "#item-lookup": "lookup",
+  "#watchlist": "watchlist"
 };
 
 const VIEW_TO_HASH: Record<ViewId, string> = {
-  session: "#session",
-  crafting: "#crafting",
-  market: "#market",
   sniper: "#sniper",
-  ledger: "#ledger"
+  events: "#events",
+  timing: "#sell-timing",
+  trade: "#trade-now",
+  opportunities: "#opportunities",
+  crafting: "#crafting",
+  cross: "#cross-house",
+  reverse: "#reverse-flips",
+  goal: "#gold-goal",
+  ledger: "#ledger",
+  lookup: "#item-lookup",
+  watchlist: "#watchlist"
 };
 
-function resolveInitialRoute(): RouteTarget {
-  if (typeof window === "undefined") return { view: "session" };
-  return HASH_ROUTES[location.hash] || { view: "session" };
+function initialViewFromHash(): ViewId {
+  if (typeof window === "undefined") return "crafting";
+  return HASH_TO_VIEW[location.hash] || "trade";
 }
 
 export function App() {
@@ -97,6 +120,7 @@ export function App() {
     prefs,
     watchlistSet,
     ignoredSet,
+    goalCheckedSet,
     toggleHonored,
     toggleVendorReagents,
     toggleHideSpikes,
@@ -104,11 +128,13 @@ export function App() {
     toggleWatchlist,
     toggleIgnored,
     clearIgnored,
+    toggleGoalChecked,
+    clearGoalChecked,
     setProfessionSkill,
+    updateGoldGoal,
     setPriceAlert,
+    setCooldownUsed,
     setRareVendorCheck,
-    setSessionBudgetGold,
-    toggleUseBlackwater,
     addLedgerTrade,
     markLedgerTradeSold,
     deleteLedgerTrade,
@@ -117,13 +143,8 @@ export function App() {
 
   const market = useMarketData(prefs.honoredDiscount);
 
-  const initRoute = resolveInitialRoute();
-  const [view, setView] = useState<ViewId>(initRoute.view);
-  const [marketSub, setMarketSub] = useState<MarketSubTab>(initRoute.marketSub ?? "bw");
-  const [vendorMode, setVendorMode] = useState<VendorSubMode>(initRoute.vendorMode ?? "fast");
-  const [ledgerSub, setLedgerSub] = useState<LedgerSubTab>(initRoute.ledgerSub ?? "pnl");
-  const [includeHourlySnipes, setIncludeHourlySnipes] = useState(false);
-
+  const [view, setView] = useState<ViewId>(initialViewFromHash);
+  const [ledgerSub, setLedgerSub] = useState<LedgerSubTab>("pnl");
   const [lookupQuery, setLookupQuery] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [companionModalOpen, setCompanionModalOpen] = useState(false);
@@ -131,19 +152,14 @@ export function App() {
   const [nowMs, setNowMs] = useState(() => Date.now());
   const sidebarFileRef = useRef<HTMLInputElement>(null);
 
+  // Tick every 30s so "Blizzard · Xm ago" and next-1h-check tooltip stay live
   useEffect(() => {
     const id = setInterval(() => setNowMs(Date.now()), 30_000);
     return () => clearInterval(id);
   }, []);
 
-  const selectView = (
-    next: ViewId,
-    opts?: { marketSub?: MarketSubTab; vendorMode?: VendorSubMode; ledgerSub?: LedgerSubTab }
-  ) => {
+  const selectView = (next: ViewId) => {
     setView(next);
-    if (opts?.marketSub) setMarketSub(opts.marketSub);
-    if (opts?.vendorMode) setVendorMode(opts.vendorMode);
-    if (opts?.ledgerSub) setLedgerSub(opts.ledgerSub);
     setMobileNavOpen(false);
     const hash = VIEW_TO_HASH[next];
     if (location.hash !== hash) history.replaceState(null, "", hash);
@@ -151,17 +167,14 @@ export function App() {
 
   useEffect(() => {
     const onHash = () => {
-      const mapped = HASH_ROUTES[location.hash];
-      if (!mapped) return;
-      setView(mapped.view);
-      if (mapped.marketSub) setMarketSub(mapped.marketSub);
-      if (mapped.vendorMode) setVendorMode(mapped.vendorMode);
-      if (mapped.ledgerSub) setLedgerSub(mapped.ledgerSub);
+      const mapped = HASH_TO_VIEW[location.hash];
+      if (mapped) setView(mapped);
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, []);
 
+  // Global keyboard shortcuts: Ctrl+K / Cmd+K or "/" opens Command Palette
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
@@ -172,11 +185,7 @@ export function App() {
       if (
         e.key === "/" &&
         !paletteOpen &&
-        !(
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          e.target instanceof HTMLSelectElement
-        )
+        !(e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement)
       ) {
         e.preventDefault();
         setPaletteOpen(true);
@@ -194,8 +203,9 @@ export function App() {
         vendors: market.vendors,
         sellbacks: market.sellbacks,
         historyMap: market.historyMap,
-        honoredDiscount: prefs.honoredDiscount,
-        useVendorReagents: prefs.useVendorReagents
+        houseFloors: market.houseFloors,
+        useVendorReagents: prefs.useVendorReagents,
+        honoredDiscount: prefs.honoredDiscount
       });
     } catch {
       return [];
@@ -208,16 +218,41 @@ export function App() {
     market.vendors,
     market.sellbacks,
     market.historyMap,
-    prefs.honoredDiscount,
-    prefs.useVendorReagents
+    market.houseFloors,
+    prefs.useVendorReagents,
+    prefs.honoredDiscount
   ]);
+
+  const fastFlipsCount = useMemo(
+    () =>
+      tradePicks(market.opportunities, {
+        hideSpikes: prefs.hideSpikes,
+        hideAllianceVendors: prefs.hideAllianceVendors,
+        ignoredIds: ignoredSet
+      }).length,
+    [market.opportunities, prefs.hideSpikes, prefs.hideAllianceVendors, ignoredSet]
+  );
+
+  const visibleOpportunitiesCount = useMemo(
+    () =>
+      market.opportunities.filter(
+        i =>
+          !ignoredSet.has(i.id) &&
+          (!prefs.hideSpikes || i.anomaly.level !== "spike") &&
+          (!prefs.hideAllianceVendors || !i.allianceOnlyVendor)
+      ).length,
+    [market.opportunities, ignoredSet, prefs.hideSpikes, prefs.hideAllianceVendors]
+  );
 
   const realisticCrossHouseCount = useMemo(
     () =>
       filterCrossHouseDeals(market.crossHouseDeals, {
-        minProfit: 1,
-        minDaily: 2,
-        minRoi: 15,
+        route: "horde",
+        minProfit: "0.25",
+        minRoi: "5",
+        minDaily: "5",
+        maxStockDays: "5",
+        hideGhostListings: true,
         ignoredIds: ignoredSet
       }).length,
     [market.crossHouseDeals, ignoredSet]
@@ -252,6 +287,7 @@ export function App() {
     () => extractDeMatPrices(market.activeScan ?? market.onlineScan, market.historyMap),
     [market.activeScan, market.onlineScan, market.historyMap]
   );
+
   const deKeyMatPrices = useMemo(() => listKeyDeMatPrices(deMatPrices), [deMatPrices]);
 
   const disenchantSnipes = useMemo(
@@ -325,59 +361,6 @@ export function App() {
     [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
   );
 
-  const ledgerSummary = useMemo(
-    () => summarizeTradeLedger(prefs.tradeLedger, nowMs),
-    [prefs.tradeLedger, nowMs]
-  );
-
-  const sessionQueue = useMemo(
-    () =>
-      buildSessionQueue(
-        {
-          craftingDeals: hordeCraftingDeals,
-          crossHouseDeals: market.crossHouseDeals,
-          opportunities: market.opportunities,
-          darkmoonReport,
-          historicalDips,
-          sniperDeals,
-          reverseOpportunities: market.reverseOpportunities,
-          historyMap: market.historyMap,
-          houseFloors: market.houseFloors
-        },
-        {
-          budgetGold: Number(prefs.sessionBudgetGold) || 250,
-          useBlackwater: prefs.useBlackwater,
-          myProfessions: prefs.myProfessions,
-          isLocalLiveScan: market.source === "local",
-          includeHourlySnipes,
-          hideAllianceVendors: prefs.hideAllianceVendors,
-          ignoredIds: ignoredSet,
-          ledgerStats: ledgerSummary.itemStats,
-          nowMs
-        }
-      ),
-    [
-      hordeCraftingDeals,
-      market.crossHouseDeals,
-      market.opportunities,
-      darkmoonReport,
-      historicalDips,
-      sniperDeals,
-      market.reverseOpportunities,
-      market.historyMap,
-      market.houseFloors,
-      prefs.sessionBudgetGold,
-      prefs.useBlackwater,
-      prefs.myProfessions,
-      market.source,
-      includeHourlySnipes,
-      prefs.hideAllianceVendors,
-      ignoredSet,
-      ledgerSummary.itemStats,
-      nowMs
-    ]
-  );
-
   const hotSniperCount = useMemo(
     () =>
       filterSniperDeals(sniperDeals, {
@@ -390,14 +373,19 @@ export function App() {
     [sniperDeals, ignoredSet]
   );
 
+  const ledgerSummary = useMemo(
+    () => summarizeTradeLedger(prefs.tradeLedger, nowMs),
+    [prefs.tradeLedger, nowMs]
+  );
+
   const freshness = useMemo(() => {
     if (market.source === "local") {
       return {
         label: market.localModified
-          ? `Live Scan · ${new Date(market.localModified).toLocaleTimeString()}`
+          ? `Auctionator · ${new Date(market.localModified).toLocaleTimeString()}`
           : "Waiting for local scan",
         detail: market.localStatus,
-        stale: !market.localParsed
+        stale: !market.companionOnline
       };
     }
     if (!market.onlineScan) {
@@ -408,17 +396,8 @@ export function App() {
       };
     }
     return formatSnapshotFreshness(market.onlineScan.ts, nowMs);
-  }, [
-    market.source,
-    market.localModified,
-    market.localStatus,
-    market.localParsed,
-    market.onlineScan,
-    market.loading,
-    nowMs
-  ]);
+  }, [market.source, market.localModified, market.localStatus, market.companionOnline, market.onlineScan, market.loading, nowMs]);
 
-  // Consolidated 5-desk navigation (cut from 11 fragmented desks)
   const navItems: {
     id: ViewId;
     label: string;
@@ -428,54 +407,99 @@ export function App() {
     highlight?: boolean;
   }[] = [
     {
-      id: "session",
-      label: "Run Session",
-      sub: "Top 12 plays + 1-click list",
-      count: sessionQueue.plays.length || undefined,
-      icon: Zap,
+      id: "sniper",
+      label: "AH Sniper",
+      sub: "BoE snipes, DE & rare spawns",
+      count: hotSniperCount,
+      icon: Crosshair,
       highlight: true
     },
     {
+      id: "events",
+      label: "Events",
+      sub: "Darkmoon Faire dips & decks",
+      count: darkmoonReport.buyNowCount || undefined,
+      icon: Sparkles,
+      highlight: true
+    },
+    {
+      id: "timing",
+      label: "Sell timing",
+      sub: "Best days & hours to sell",
+      count: seasonalityReport.categories[0]?.bestSellDay?.label || undefined,
+      icon: CalendarClock,
+      highlight: true
+    },
+    { id: "trade", label: "Trade now", sub: "Fast-selling Horde flips", count: fastFlipsCount, icon: Flame },
+    {
+      id: "opportunities",
+      label: "Vendor opportunities",
+      sub: "All vendor → AH flips",
+      count: visibleOpportunitiesCount,
+      icon: Store
+    },
+    {
       id: "crafting",
-      label: "Crafting",
+      label: "Crafting profits",
       sub: "9 professions · vendor mats",
       count: market.recipeData?.recipes.filter(r => r.profession in CRAFTING_PROFESSIONS).length,
       icon: Hammer
     },
     {
-      id: "market",
-      label: "Market & Arb",
-      sub: "BW Arb · DMF · Vendors · Timing",
-      count: realisticCrossHouseCount || undefined,
+      id: "cross",
+      label: "Cross-house",
+      sub: "Horde ↔ BW · Transmutes tab",
+      count: realisticCrossHouseCount,
       icon: ArrowLeftRight
     },
     {
-      id: "sniper",
-      label: "Live Sniper",
-      sub: "BoE · DE · 14d Dips · Rares",
-      count: hotSniperCount || undefined,
-      icon: Crosshair
+      id: "reverse",
+      label: "AH to vendor",
+      sub: "Instant sellbacks (0% cut)",
+      count: market.reverseOpportunities.length,
+      icon: Repeat2
     },
+    { id: "goal", label: "Gold goal", sub: `${prefs.goldGoal.targetGold || "1000"}g mount campaign`, icon: Target },
     {
       id: "ledger",
       label: "My Ledger",
-      sub: "Gold/hr · Lookup · Watchlist",
-      count: ledgerSummary.openCount || prefs.watchlistIds.length || undefined,
+      sub: "Real P&L · open bags & profit",
+      count: ledgerSummary.openCount || undefined,
       icon: BookOpen
+    },
+    { id: "lookup", label: "Item lookup", sub: "Full catalog & 3-house check", icon: Search },
+    {
+      id: "watchlist",
+      label: "Watchlist",
+      sub: "Starred, alerts & hidden",
+      count: prefs.watchlistIds.length || undefined,
+      icon: Star
     }
   ];
 
+  const topNavOrder: ViewId[] = [
+    "sniper",
+    "events",
+    "trade",
+    "opportunities",
+    "crafting",
+    "cross",
+    "reverse",
+    "goal"
+  ];
+  const topNavItems = topNavOrder.map(id => navItems.find(n => n.id === id)!);
+
   const handleGlobalSearch = (q: string) => {
     setLookupQuery(q);
-    selectView("ledger", { ledgerSub: "lookup" });
+    selectView("lookup");
   };
 
   return (
     <div className="min-h-dvh flex flex-col">
-      {/* Top Global Rail */}
+      {/* Top Global Rail with v1's obsidian-navy & petrol-blue/gold pill dock */}
       <header className="vl-rail sticky top-0 z-40 px-3 sm:px-5">
         <div className="max-w-[1680px] mx-auto min-h-[58px] py-2 flex flex-wrap xl:flex-nowrap items-center justify-between gap-2.5">
-          {/* Brand Lockup */}
+          {/* Brand Lockup + Edition Pill */}
           <div className="flex items-center gap-3.5 shrink-0">
             <button
               type="button"
@@ -488,59 +512,73 @@ export function App() {
 
             <button
               type="button"
-              onClick={() => selectView("session")}
-              className="flex items-center gap-2.5 text-left cursor-pointer group"
+              onClick={() => selectView("opportunities")}
+              className="inline-flex items-center gap-2.5 text-left cursor-pointer"
             >
-              <span className="vl-seal-badge w-[34px] h-[34px] rounded-[9px] grid place-items-center shrink-0">
-                <svg viewBox="0 0 24 24" className="w-[18px] h-[18px]" fill="none" aria-hidden="true">
-                  <path
-                    d="M4.5 17.5L19.5 6.5M6.2 7.2L17.8 17.2"
-                    stroke="#f3cf7b"
-                    strokeWidth="2.1"
-                    strokeLinecap="round"
-                  />
-                  <circle cx="12" cy="12" r="2.7" fill="#f3cf7b" stroke="#22170a" strokeWidth="1" />
-                </svg>
-              </span>
-              <span className="leading-none">
-                <span className="block font-display text-[17.5px] font-bold tracking-[0.06em] vl-gold-title leading-none">
-                  VENDOR LEDGER
+              <svg
+                className="w-[30px] h-[30px] shrink-0"
+                viewBox="0 0 40 40"
+                fill="#101923"
+                stroke="#e5d7c6"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M20 2 36 11v18L20 38 4 29V11Z" />
+                <path d="M10 15h20M12 21h16M15 27h10M20 7v26" />
+              </svg>
+              <span className="flex flex-col leading-none">
+                <span className="font-serif text-[15px] font-bold tracking-[0.12em] text-[#f4ede3]">
+                  VENDOR
                 </span>
-                <span className="hidden sm:block text-[10px] tracking-[0.14em] uppercase text-[#a59a84] mt-1">
-                  EU PVP HORDE · GOLD DESK
+                <span className="text-[9px] font-semibold tracking-[0.54em] text-[#b8ac9b] mt-0.5 pl-[1px]">
+                  LEDGER
                 </span>
               </span>
             </button>
+
+            <span className="hidden 2xl:inline-flex items-center gap-1.5 pl-3.5 border-l border-[#392f26] text-[10px] font-bold tracking-[0.13em] uppercase text-[#dbc79f] whitespace-nowrap">
+              WOW FOREVER <span className="text-[#bd8640]">/</span> MARKET DESK
+            </span>
           </div>
 
-          {/* Spacious 5-Desk Center Pill Dock */}
+          {/* Center Floating Petrol-Blue / Gold Pill Dock */}
           <nav
-            aria-label="Primary trading desks"
-            className="vl-rail-dock order-3 xl:order-2 w-full xl:w-auto flex items-center gap-1 p-[3px] overflow-x-auto xl:overflow-visible xl:shrink-0"
+            aria-label="Primary trading tools"
+            className="vl-rail-dock order-3 xl:order-2 w-full xl:w-auto flex items-center gap-0.5 p-[3px] overflow-x-auto xl:overflow-visible xl:shrink-0"
           >
-            {navItems.map(item => {
+            {topNavItems.map(item => {
               const Icon = item.icon;
               const active = view === item.id;
+              const shortLabel =
+                item.id === "opportunities"
+                  ? "Opportunities"
+                  : item.id === "crafting"
+                    ? "Crafting"
+                    : item.id === "sniper"
+                      ? "Sniper"
+                      : item.label;
               return (
                 <button
                   key={item.id}
                   type="button"
                   onClick={() => selectView(item.id)}
                   aria-current={active ? "page" : undefined}
-                  className={`vl-rail-tab h-[32px] px-3 inline-flex items-center gap-1.5 text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
+                  className={`vl-rail-tab h-[32px] px-2 xl:px-2.5 2xl:px-3 inline-flex items-center gap-1.5 text-[11px] 2xl:text-[11.5px] font-bold whitespace-nowrap shrink-0 cursor-pointer ${
                     active ? "vl-rail-tab-active" : ""
                   }`}
                 >
                   <Icon className="vl-tab-icon w-[13.5px] h-[13.5px] shrink-0" />
-                  <span>{item.label}</span>
-                  {item.id === "session" && sessionQueue.plays.length > 0 && (
-                    <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#f3c95f]/20 text-[#ffdf8e] border border-[#f3c95f]/40 tabular leading-none">
-                      {sessionQueue.plays.length}
-                    </span>
-                  )}
+                  <span>{shortLabel}</span>
                   {item.id === "sniper" && hotSniperCount > 0 && (
                     <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#7fd693]/20 text-[#9ee0ad] border border-[#7fd693]/40 tabular leading-none">
                       {hotSniperCount}
+                    </span>
+                  )}
+                  {item.id === "events" && darkmoonReport.buyNowCount > 0 && (
+                    <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#c67df7]/20 text-[#e4c2ff] border border-[#c67df7]/45 tabular leading-none">
+                      {darkmoonReport.buyNowCount}
                     </span>
                   )}
                 </button>
@@ -548,25 +586,31 @@ export function App() {
             })}
           </nav>
 
-          {/* Right Status + Alerts + Refresh */}
+          {/* Right Status + Realm + Refresh */}
           <div className="order-2 xl:order-3 flex items-center gap-2 shrink-0">
             <button
               type="button"
-              onClick={() => selectView("ledger", { ledgerSub: "watchlist" })}
+              onClick={() => selectView("watchlist")}
               title={
                 triggeredAlerts.length > 0
                   ? `Triggered alerts: ${triggeredAlerts.map(a => a.itemName).join(", ")}`
                   : armedAlertCount > 0
-                    ? `${armedAlertCount} price alerts armed — click to manage`
-                    : "Watchlist & price alerts"
+                    ? `${armedAlertCount} price ${armedAlertCount === 1 ? "alert" : "alerts"} armed · checked on each hourly AH publish — click to manage`
+                    : "Price alerts (0 set) — click to add target-price alerts in Watchlist"
               }
-              aria-label="Open Watchlist & Alerts"
+              aria-label={
+                triggeredAlerts.length > 0
+                  ? `${triggeredAlerts.length} price alerts triggered`
+                  : armedAlertCount > 0
+                    ? `${armedAlertCount} price alerts armed`
+                    : "Open Watchlist price alerts"
+              }
               className={`inline-flex items-center gap-1.5 px-2 h-8 rounded-[7px] text-[11px] font-bold border cursor-pointer transition-colors ${
                 triggeredAlerts.length > 0
                   ? "bg-[#8fd494]/16 text-[#9ee0ad] border-[#8fd494]/45 hover:bg-[#8fd494]/24"
                   : armedAlertCount > 0
-                    ? "bg-[#f3c95f]/10 text-[#ffdf8e] border-[#f3c95f]/30"
-                    : "bg-[#0e151d] text-[#909aa8] border-[#2c3d4a] hover:text-[#f1efe9]"
+                    ? "bg-[#f3c95f]/10 text-[#ffdf8e] border-[#f3c95f]/30 hover:bg-[#f3c95f]/18"
+                    : "bg-[#0e151d] text-[#909aa8] border-[#2c3d4a] hover:text-[#f1efe9] hover:border-[#4b6478]"
               }`}
             >
               {triggeredAlerts.length > 0 ? (
@@ -575,7 +619,10 @@ export function App() {
                 <Bell className="w-3.5 h-3.5" />
               )}
               {triggeredAlerts.length > 0 ? (
-                <span>{triggeredAlerts.length}</span>
+                <>
+                  <span>{triggeredAlerts.length}</span>
+                  <span className="hidden 2xl:inline">{triggeredAlerts.length === 1 ? "alert" : "alerts"}</span>
+                </>
               ) : armedAlertCount > 0 ? (
                 <span>{armedAlertCount}</span>
               ) : null}
@@ -596,21 +643,19 @@ export function App() {
                     ? "bg-[#f07a62]"
                     : market.loading
                       ? "bg-[#f3c95f] animate-pulse"
-                      : market.source === "local"
-                        ? "bg-[#7fd693] shadow-[0_0_8px_#7fd693]"
-                        : freshness.stale
-                          ? "bg-[#e8a25a]"
-                          : "bg-[#84c98e]"
+                      : freshness.stale
+                        ? "bg-[#e8a25a]"
+                        : "bg-[#84c98e] shadow-[0_0_8px_#84c98e]"
                 }`}
               />
-              <span className="font-semibold whitespace-nowrap">{freshness.label}</span>
+              <span className="max-w-[155px] truncate">{market.marketError ? "Offline" : freshness.label}</span>
             </div>
 
             <button
               type="button"
               onClick={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
               disabled={market.loading}
-              className="vl-refresh-btn h-8 px-2.5 rounded-[7px] text-[11.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+              className="vl-btn-cerulean h-8 px-3 rounded-[7px] text-[11.5px] font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${market.loading ? "animate-spin" : ""}`} />
               <span className="hidden sm:inline">Refresh</span>
@@ -619,73 +664,67 @@ export function App() {
         </div>
       </header>
 
-      {/* Secondary Utility Strip */}
-      <div className="border-b border-[rgba(168,186,206,0.1)] bg-[#0c0f15]/95">
-        <div className="max-w-[1680px] mx-auto px-4 sm:px-6 py-1.5 flex flex-wrap items-center justify-between gap-2.5">
-          {/* Source Selector */}
-          <div className="flex items-center gap-1.5">
-            <div
-              role="radiogroup"
-              aria-label="Horde price source"
-              className="inline-flex rounded-[7px] bg-[#141922] border border-[rgba(168,186,206,0.14)] p-0.5 text-[11.5px]"
+      {/* Streamlined Sticky Market Utility Bar (removed redundant Honored/Traps toggles already in sidebar) */}
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-3">
+        <div className="fv-bar px-3 py-2 flex flex-wrap items-center gap-2.5">
+          {/* Source Switcher */}
+          <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
+            <button
+              type="button"
+              onClick={() => market.setSource("api")}
+              className={`px-2.5 h-7 rounded-[6px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                market.source === "api" ? "fv-horde-pill" : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
             >
-              <button
-                type="button"
-                role="radio"
-                aria-checked={market.source === "api"}
-                onClick={() => market.setSource("api")}
-                className={`px-2.5 py-1 rounded-[5px] font-semibold transition-colors cursor-pointer ${
-                  market.source === "api"
-                    ? "bg-[#f3c95f]/15 text-[#ffdf8e]"
-                    : "text-[#909aa8] hover:text-[#f1efe9]"
-                }`}
-              >
-                Umbral (1h)
-              </button>
-              <button
-                type="button"
-                role="radio"
-                aria-checked={market.source === "local"}
-                onClick={() => {
-                  if (market.localParsed) market.setSource("local");
-                  else setCompanionModalOpen(true);
-                }}
-                className={`px-2.5 py-1 rounded-[5px] font-semibold transition-colors inline-flex items-center gap-1.5 cursor-pointer ${
-                  market.source === "local"
-                    ? "bg-[#8fd494]/18 text-[#9ee0ad]"
-                    : "text-[#909aa8] hover:text-[#f1efe9]"
-                }`}
-              >
-                <Radio
-                  className={`w-3 h-3 ${
-                    market.localParsed || market.companionOnline ? "text-[#8fd494]" : "text-[#667080]"
-                  }`}
-                />
-                <span>Live Auctionator</span>
-              </button>
-            </div>
+              <WowIcon icon={HOUSE_ICONS.horde} size={15} ring="horde" />
+              <span>Online AH (EU PvP)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                market.setSource("local");
+                void market.pollLocal();
+              }}
+              className={`px-2.5 h-7 rounded-[6px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+                market.source === "local" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
+            >
+              <span
+                className={`w-1.5 h-1.5 rounded-full ${market.companionOnline ? "bg-[#8fd494]" : "bg-[#667080]"}`}
+              />
+              Auctionator Local
+            </button>
           </div>
 
-          {/* Command Search */}
-          {!(view === "ledger" && ledgerSub === "lookup") ? (
+          <button
+            type="button"
+            onClick={() => setCompanionModalOpen(true)}
+            className="fv-btn-ghost h-8 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+          >
+            <Radio className="w-3.5 h-3.5 text-[#c9a36b]" />
+            <span className="hidden md:inline">Companion</span>
+          </button>
+
+          {/* Command Palette / Quick Search Bar (hidden on Item Lookup so there aren't 2 stacked search bars) */}
+          {view !== "lookup" ? (
             <button
               type="button"
               onClick={() => setPaletteOpen(true)}
-              className="flex-1 min-w-[210px] max-w-[440px] flex items-center justify-between gap-3 px-3 py-1.5 rounded-[7px] bg-[#12161f] border border-[rgba(168,186,206,0.14)] hover:border-[rgba(243,201,95,0.42)] text-[12px] text-[#909aa8] cursor-pointer transition-colors"
+              className="fv-inset h-8 px-3 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#667080] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
             >
               <span className="inline-flex items-center gap-2 truncate">
-                <Search className="w-3.5 h-3.5 text-[#c9a36b] shrink-0" />
-                <span className="truncate">Jump to any item or desk…</span>
+                <Search className="w-3.5 h-3.5 text-[#909aa8] shrink-0" />
+                <span className="truncate">Search any EU PvP item, ID, or jump to a desk…</span>
               </span>
-              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded text-[10px] font-mono bg-[#0b0e14] border border-[rgba(168,186,206,0.14)] text-[#909aa8]">
-                Ctrl K
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#171c24] border border-[rgba(168,186,206,0.2)] text-[10px] font-bold text-[#c9a36b]">
+                / or Ctrl K
               </kbd>
             </button>
           ) : (
             <div className="flex-1" />
           )}
 
-          {/* Peak Sell Day + Scanned Count */}
+          {/* Quick counts summary */}
           <div className="hidden xl:flex items-center gap-3.5 text-xs text-[#909aa8] pl-1">
             <div className="flex items-baseline gap-1.5">
               <span className="text-[10px] uppercase tracking-wider text-[#667080]">SCANNED</span>
@@ -693,17 +732,24 @@ export function App() {
                 {market.activeScan ? market.activeScan.rows.length.toLocaleString() : "—"}
               </span>
             </div>
+            <div className="h-4 w-px bg-[rgba(168,186,206,0.14)]" />
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-[#667080]">HORDE FLIPS</span>
+              <span className="font-bold text-[#8fd494] tabular">{visibleOpportunitiesCount.toLocaleString()}</span>
+            </div>
             {seasonalityReport.categories[0]?.bestSellDay && (
               <>
                 <div className="h-4 w-px bg-[rgba(168,186,206,0.14)]" />
                 <button
                   type="button"
-                  onClick={() => selectView("market", { marketSub: "timing" })}
+                  onClick={() => selectView("timing")}
                   title={seasonalityReport.verdictSubtitle}
                   className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-[#8fd494]/10 border border-[#8fd494]/30 text-[11px] font-semibold text-[#9ee0ad] hover:bg-[#8fd494]/18 transition-colors cursor-pointer"
                 >
                   <CalendarClock className="w-3 h-3" />
-                  <span>Peak sell: {seasonalityReport.categories[0].bestSellDay.label}</span>
+                  <span>
+                    Peak sell: {seasonalityReport.categories[0].bestSellDay.label}
+                  </span>
                 </button>
               </>
             )}
@@ -713,12 +759,12 @@ export function App() {
 
       {/* Main 2-Column Workspace */}
       <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-4 flex-1 grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4 items-start">
-        {/* Clean 5-Desk Sidebar */}
+        {/* Left Sidebar (Umbral Browse panel) */}
         <aside className={`${mobileNavOpen ? "block" : "hidden"} lg:block lg:sticky lg:top-[74px] space-y-3`}>
           <nav className="fv-panel p-3" aria-label="Trading desks">
             <div className="px-2.5 pt-1 pb-2.5">
-              <span className="fv-diamond-head font-ui text-[15px] font-bold text-[#f3c95f]">
-                Gold Desks
+              <span className="fv-diamond-head font-ui text-[15.5px] font-bold text-[#f3c95f]">
+                Browse Desks
               </span>
             </div>
 
@@ -747,9 +793,7 @@ export function App() {
                         fallback={<Icon className="w-3.5 h-3.5 text-[#c9a36b]" />}
                       />
                       <div className="min-w-0">
-                        <div className="font-ui text-[13px] font-semibold leading-tight truncate">
-                          {item.label}
-                        </div>
+                        <div className="font-ui text-[13px] font-semibold leading-tight truncate">{item.label}</div>
                         <div className="text-[10.5px] text-[#667080] truncate">{item.sub}</div>
                       </div>
                     </div>
@@ -792,7 +836,6 @@ export function App() {
                 e.target.value = "";
               }}
             />
-
             <label className="flex items-center justify-between gap-2 cursor-pointer text-[#c5cbd6]">
               <span>Honored vendor −10%</span>
               <input
@@ -847,30 +890,18 @@ export function App() {
             </div>
           )}
 
-          {view === "session" && (
-            <SessionQueueView
-              queue={sessionQueue}
-              ledgerSummary={ledgerSummary}
-              historyMap={market.historyMap}
-              bwHistoryMap={market.bwHistoryMap}
+          {view === "trade" && (
+            <TradeNowView
+              items={market.opportunities}
+              vendors={market.vendors}
+              houseFloors={market.houseFloors}
               bwMetaMap={market.bwMetaMap}
-              hordeHouseId={market.hordeHouseId}
-              bwHouseId={market.bwHouseId}
-              budgetGold={prefs.sessionBudgetGold}
-              onBudgetGoldChange={setSessionBudgetGold}
-              useBlackwater={prefs.useBlackwater}
-              onToggleBlackwater={toggleUseBlackwater}
-              myProfessions={prefs.myProfessions}
-              onSetProfessionSkill={setProfessionSkill}
-              isLocalLiveScan={market.source === "local"}
-              includeHourlySnipes={includeHourlySnipes}
-              onToggleHourlySnipes={() => setIncludeHourlySnipes(v => !v)}
-              localStatus={market.localStatus}
-              onLoadAuctionatorFile={market.loadAuctionatorFile}
-              onLogBuy={addLedgerTrade}
-              onToggleIgnore={toggleIgnored}
-              onOpenLedger={() => selectView("ledger", { ledgerSub: "pnl" })}
-              loading={market.loading}
+              hideSpikes={prefs.hideSpikes}
+              hideAllianceVendors={prefs.hideAllianceVendors}
+              watchlistSet={watchlistSet}
+              ignoredSet={ignoredSet}
+              onToggleWatchlist={toggleWatchlist}
+              onToggleIgnored={toggleIgnored}
             />
           )}
 
@@ -881,6 +912,84 @@ export function App() {
               </div>
             }
           >
+            {view === "sniper" && (
+              <SniperView
+                deals={sniperDeals}
+                historicalDips={historicalDips}
+                disenchantSnipes={disenchantSnipes}
+                bwDisenchantSnipes={bwDisenchantSnipes}
+                craftDeShuffles={craftDeShuffles}
+                deKeyMatPrices={deKeyMatPrices}
+                rareVendorSpawns={rareVendorSpawns}
+                rareVendorChecks={prefs.rareVendorChecks}
+                houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
+                hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
+                historyLoading={market.historyLoading}
+                nowMs={nowMs}
+                loading={market.loading}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                onSetRareVendorCheck={setRareVendorCheck}
+                isLocalLiveScan={market.source === "local"}
+                onLoadAuctionatorFile={market.loadAuctionatorFile}
+              />
+            )}
+
+            {view === "events" && (
+              <EventsView
+                report={darkmoonReport}
+                houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
+                hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
+                crossLoading={market.crossLoading}
+                nowMs={nowMs}
+                loading={market.loading}
+                watchlistSet={watchlistSet}
+                onToggleWatchlist={toggleWatchlist}
+              />
+            )}
+
+            {view === "timing" && (
+              <SellTimingView
+                report={seasonalityReport}
+                hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
+                bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
+                historyLoading={market.historyLoading}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnore={toggleIgnored}
+              />
+            )}
+
+            {view === "opportunities" && (
+              <OpportunitiesView
+                items={market.opportunities}
+                firstAidBooks={market.firstAidBooks}
+                vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                bwMetaMap={market.bwMetaMap}
+                hideSpikes={prefs.hideSpikes}
+                hideAllianceVendors={prefs.hideAllianceVendors}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                onOpenLookup={handleGlobalSearch}
+              />
+            )}
+
             {view === "crafting" && (
               <CraftingView
                 recipeData={market.recipeData}
@@ -908,33 +1017,17 @@ export function App() {
               />
             )}
 
-            {view === "market" && (
-              <MarketHubView
-                subTab={marketSub}
-                onSubTabChange={setMarketSub}
-                initialVendorMode={vendorMode}
-                crossHouseDeals={market.crossHouseDeals}
+            {view === "cross" && (
+              <CrossHouseView
+                deals={market.crossHouseDeals}
                 houseScans={market.houseScans}
-                crossLoading={market.crossLoading}
-                crossError={market.crossError}
-                darkmoonReport={darkmoonReport}
                 historyMap={market.historyMap}
                 bwHistoryMap={market.bwHistoryMap}
                 bwMetaMap={market.bwMetaMap}
-                historyLoading={market.historyLoading}
                 hordeHouseId={market.hordeHouseId}
                 bwHouseId={market.bwHouseId}
-                nowMs={nowMs}
-                loading={market.loading}
-                opportunities={market.opportunities}
-                firstAidBooks={market.firstAidBooks}
-                reverseOpportunities={market.reverseOpportunities}
-                bwReverseOpportunities={market.bwReverseOpportunities}
-                vendors={market.vendors}
-                houseFloors={market.houseFloors}
-                hideSpikes={prefs.hideSpikes}
-                hideAllianceVendors={prefs.hideAllianceVendors}
-                seasonalityReport={seasonalityReport}
+                loading={market.crossLoading}
+                error={market.crossError}
                 watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
                 onToggleWatchlist={toggleWatchlist}
@@ -943,32 +1036,49 @@ export function App() {
               />
             )}
 
-            {view === "sniper" && (
-              <SniperView
-                deals={sniperDeals}
-                historicalDips={historicalDips}
-                disenchantSnipes={disenchantSnipes}
-                bwDisenchantSnipes={bwDisenchantSnipes}
-                craftDeShuffles={craftDeShuffles}
-                deKeyMatPrices={deKeyMatPrices}
-                rareVendorSpawns={rareVendorSpawns}
-                rareVendorChecks={prefs.rareVendorChecks}
+            {view === "reverse" && (
+              <ReverseFlipsView
+                items={market.reverseOpportunities}
+                bwItems={market.bwReverseOpportunities}
                 houseFloors={market.houseFloors}
-                historyMap={market.historyMap}
-                bwHistoryMap={market.bwHistoryMap}
                 bwMetaMap={market.bwMetaMap}
-                hordeHouseId={market.hordeHouseId}
-                bwHouseId={market.bwHouseId}
-                historyLoading={market.historyLoading}
-                nowMs={nowMs}
-                loading={market.loading}
                 watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
                 onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
-                onSetRareVendorCheck={setRareVendorCheck}
-                isLocalLiveScan={market.source === "local"}
-                onLoadAuctionatorFile={market.loadAuctionatorFile}
+              />
+            )}
+
+            {view === "goal" && (
+              <GoldGoalView
+                opportunities={market.opportunities}
+                craftingDeals={hordeCraftingDeals}
+                crossHouseDeals={market.crossHouseDeals}
+                reverseOpportunities={market.reverseOpportunities}
+                sniperDeals={sniperDeals}
+                vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                hideSpikes={prefs.hideSpikes}
+                hideAllianceVendors={prefs.hideAllianceVendors}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                goalState={prefs.goldGoal}
+                onUpdateGoal={updateGoldGoal}
+                myProfessions={prefs.myProfessions}
+                onSetProfessionSkill={setProfessionSkill}
+                cooldownUsedAt={prefs.cooldownUsedAt}
+                nowMs={nowMs}
+                onSetCooldownUsed={setCooldownUsed}
+                goalCheckedSet={goalCheckedSet}
+                onToggleGoalChecked={toggleGoalChecked}
+                onClearGoalChecked={clearGoalChecked}
+                priceSource={market.source}
+                snapshotTs={market.activeScan?.ts ?? market.onlineScan?.ts ?? null}
+                lastUpdatedMs={market.lastUpdatedMs}
+                loadingPrices={market.loading}
+                onRefreshPrices={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
               />
             )}
 
@@ -1003,46 +1113,59 @@ export function App() {
                 onSetPriceAlert={setPriceAlert}
               />
             )}
+
+            {view === "lookup" && (
+              <ItemLookupView
+                items={market.lookupItems}
+                vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
+                hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
+                honoredDiscount={prefs.honoredDiscount}
+                query={lookupQuery}
+                onQueryChange={setLookupQuery}
+                watchlistSet={watchlistSet}
+                onToggleWatchlist={toggleWatchlist}
+              />
+            )}
+
+            {view === "watchlist" && (
+              <WatchlistView
+                lookupItems={market.lookupItems}
+                vendors={market.vendors}
+                honoredDiscount={prefs.honoredDiscount}
+                watchlistIds={prefs.watchlistIds}
+                ignoredIds={prefs.ignoredIds}
+                priceAlerts={prefs.priceAlerts}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnored={toggleIgnored}
+                onClearIgnored={clearIgnored}
+                onSetPriceAlert={setPriceAlert}
+              />
+            )}
           </Suspense>
         </main>
       </div>
 
-      {/* Footer */}
+      {/* Footer matching Umbral Market .fv-foot */}
       <footer className="mt-8 border-t border-[rgba(168,186,206,0.12)] py-6 px-4 text-center text-xs text-[#667080] space-y-2">
         <p>
-          <a
-            href="https://umbralmarket.com/forever"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#c9a36b] hover:underline"
-          >
+          <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
             Data by Umbral Market
           </a>{" "}
           · Vendor prices via{" "}
-          <a
-            href="https://github.com/erorus/shatari-data"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#c9a36b] hover:underline"
-          >
+          <a href="https://github.com/erorus/shatari-data" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
             Project Shatari / Wowhead
           </a>{" "}
           · Sellbacks via{" "}
-          <a
-            href="https://gblaku.github.io/wow-forever-kb/"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#c9a36b] hover:underline"
-          >
+          <a href="https://gblaku.github.io/wow-forever-kb/" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
             Forever KB
           </a>{" "}
           · Waypoints via{" "}
-          <a
-            href="https://azeroth.wiki/forever/map"
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-[#c9a36b] hover:underline"
-          >
+          <a href="https://azeroth.wiki/forever/map" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
             Azeroth Wiki
           </a>
         </p>
@@ -1055,7 +1178,7 @@ export function App() {
         open={paletteOpen}
         onClose={() => setPaletteOpen(false)}
         lookupItems={market.lookupItems}
-        onSelectView={v => selectView(v)}
+        onSelectView={selectView}
         onInspectLookupQuery={handleGlobalSearch}
       />
 
