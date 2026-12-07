@@ -452,6 +452,10 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     };
     const rep = buildDurotarSupplyReport(scan, []);
     expect(rep.cheapestEmptyCrates[0].id).toBe(248699);
+    expect(rep.cheapestEmptyCrates[0].favorPerCrate).toBe(20);
+    const oreCrate = rep.cheapestEmptyCrates.find(c => c.id === 248683)!;
+    expect(oreCrate.bestFill?.itemId).toBe(2770);
+    expect(oreCrate.bestFill?.totalFillCost).toBe(20 * 80);
     expect(rep.forgedReceiptCrateCost110).toBe(50 * 110);
     expect(rep.forgedReceiptCrateCost120).toBe(50 * 120);
     expect(rep.forgeryLoopRoutes[0].fillItemId).toBe(2770);

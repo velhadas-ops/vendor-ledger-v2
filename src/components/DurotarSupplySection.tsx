@@ -1,6 +1,7 @@
 import { useMemo, useState } from "react";
 import {
   CheckCircle2,
+  ChevronDown,
   Compass,
   ExternalLink,
   MapPin,
@@ -35,6 +36,10 @@ export function DurotarSupplySection({
 }: DurotarSupplySectionProps) {
   const [stage, setStage] = useSessionState<DurotarStageId>("durotar:stage", "neutral-start");
   const [legacyBonus, setLegacyBonus] = useSessionState<boolean>("durotar:legacy10", true);
+  const [maxCrateLevel, setMaxCrateLevel] = useSessionState<number>("durotar:maxLv", 60);
+  const [crateSort, setCrateSort] = useSessionState<"empty" | "favor">("durotar:crateSort", "empty");
+  const [showAllCrates, setShowAllCrates] = useState(false);
+  const [expandedCrateId, setExpandedCrateId] = useState<number | null>(null);
   const [patternFilter, setPatternFilter] = useSessionState<PatternFilter>("durotar:patFilter", "tradeable");
   const [patternQuery, setPatternQuery] = useState("");
 
@@ -76,7 +81,24 @@ export function DurotarSupplySection({
     );
   }, [report.cheapestWrits]);
 
-  const bestForgery = report.forgeryLoopRoutes[0] ?? null;
+  const filteredForgeryRoutes = useMemo(
+    () => report.forgeryLoopRoutes.filter(r => r.reqLevel <= maxCrateLevel),
+    [report.forgeryLoopRoutes, maxCrateLevel]
+  );
+
+  const sortedCrates = useMemo(() => {
+    const list = [...report.cheapestEmptyCrates];
+    if (crateSort === "favor") {
+      list.sort(
+        (a, b) =>
+          (a.bestFill?.copperPerFavor ?? Infinity) - (b.bestFill?.copperPerFavor ?? Infinity) ||
+          a.floor - b.floor
+      );
+    }
+    return list;
+  }, [report.cheapestEmptyCrates, crateSort]);
+
+  const bestForgery = filteredForgeryRoutes[0] ?? null;
   const bestForgeryShoppingList = useMemo(() => {
     if (!bestForgery) return "";
     const sacrifice = report.cheapestEmptyCrates[0];
@@ -89,7 +111,7 @@ export function DurotarSupplySection({
       {
         name: bestForgery.crateName,
         maxPriceCopper: Math.max(100, Math.round(bestForgery.crateFloor * 1.25)),
-        quantity: Math.ceil(bestForgery.cratesPerReceipt * 10)
+        quantity: Math.max(1, Math.ceil(bestForgery.cratesPerReceipt * 10))
       }
     ];
     if (sacrifice && sacrifice.id !== bestForgery.crateId) {
@@ -252,28 +274,50 @@ export function DurotarSupplySection({
         </div>
       </section>
 
-      {/* 1b. Live Forgery Loop Calculator (Friendly -> Honored: Fill Cheap Crates -> 15 Favor -> Forged Receipt = 50/55 Rep) */}
+      {/* 1b. Live Forgery Loop Calculator (All 30 Waylaid Crates: Fill -> 15 Favor -> Forged Receipt = 50/55 Rep) */}
       {report.forgeryLoopRoutes.length > 0 && (
         <section className="fv-panel overflow-hidden border-[rgba(143,212,148,0.28)]">
           <div className="px-4 py-3.5 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
             <div>
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9ee0ad]">
-                AFTER FRIENDLY · ZERO-TRAVEL FORGERY LOOP CALCULATOR
+                AFTER FRIENDLY · ZERO-TRAVEL FORGERY LOOP (ALL 30 CRATES)
               </div>
               <h3 className="font-ui text-sm font-bold text-[#f1efe9] mt-0.5">
                 Cheapest Fill Mats → 15 Favor → Forged Receipt (+{receiptRep} Rep)
               </h3>
               <p className="text-xs text-[#909aa8] mt-0.5">
-                Fill cheap Apprentice crates for 15 Merchant's Favor, buy a <strong className="text-[#ffdf8e]">Forged Delivery Receipt</strong> from Kurvelk Shadowhoof, and stamp any cheap empty crate for <strong className="text-[#9ee0ad]">+{receiptRep} rep</strong> (e.g. 60× Copper Ore = 3 crates = 15 Favor = +{receiptRep} rep).
+                Ranks all 30 Waylaid Crates (Apprentice 5/10F → Artisan 20/40F) by cheapest gold per 15 Favor + 1 throwaway empty crate for <strong className="text-[#9ee0ad]">+{receiptRep} rep</strong>.
               </p>
             </div>
-            {bestForgery && bestForgeryShoppingList && (
-              <CopyButton
-                text={bestForgeryShoppingList}
-                label={`Copy Best Loop (${bestForgery.fillItemName})`}
-                size="sm"
-              />
-            )}
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
+                {(
+                  [
+                    [60, "All (Lv 35+)"],
+                    [20, "Lv 20+"],
+                    [10, "Lv 10+"]
+                  ] as const
+                ).map(([lv, label]) => (
+                  <button
+                    key={lv}
+                    type="button"
+                    onClick={() => setMaxCrateLevel(lv)}
+                    className={`h-7 px-2 rounded-[6px] text-[11px] font-semibold cursor-pointer ${
+                      maxCrateLevel === lv ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {bestForgery && bestForgeryShoppingList && (
+                <CopyButton
+                  text={bestForgeryShoppingList}
+                  label={`Copy Best (${bestForgery.fillItemName})`}
+                  size="sm"
+                />
+              )}
+            </div>
           </div>
 
           <div className="overflow-x-auto">
@@ -290,7 +334,7 @@ export function DurotarSupplySection({
                 </tr>
               </thead>
               <tbody>
-                {report.forgeryLoopRoutes.slice(0, 8).map((r, idx) => (
+                {filteredForgeryRoutes.slice(0, 10).map((r, idx) => (
                   <tr key={`${r.crateId}-${r.fillItemId}`} className={`fv-row text-xs ${idx === 0 ? "bg-[#8fd494]/[0.05]" : ""}`}>
                     <td className="py-2 pl-4 pr-2">
                       <div className="flex items-center gap-2 flex-wrap">
@@ -300,10 +344,10 @@ export function DurotarSupplySection({
                           </span>
                         )}
                         <span className="font-semibold text-[#f1efe9]">
-                          {r.fillQtyPerReceipt}× {r.fillItemName}
+                          {r.fillQtyPerCrate}× {r.fillItemName}
                         </span>
                         <span className="text-[11px] text-[#667080]">
-                          ({r.cratesPerReceipt}× {r.crateName.replace(/^Waylaid Crate:\s*/i, "")} · {r.favorPerCrate} Favor/ea)
+                          in {r.crateName.replace(/^Waylaid Crate:\s*/i, "")} ({r.favorPerCrate}F · Lv {r.reqLevel})
                         </span>
                       </div>
                     </td>
@@ -332,49 +376,164 @@ export function DurotarSupplySection({
 
       {/* 2. Live Horde AH Market Trackers: Empty Crates · Writs · Orgrimmar City Cloth */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
-        {/* Cheapest Empty Waylaid Crates */}
+        {/* Cheapest Empty Waylaid Crates + Cheapest Fill Item for Each Crate */}
         <section className="fv-panel p-4 flex flex-col justify-between gap-3">
           <div className="space-y-2.5">
-            <div className="flex items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Package className="w-4 h-4 text-[#f3c95f]" />
                 <div>
                   <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f1efe9]">
-                    Cheapest Empty Crates
+                    Cheapest Crates &amp; Fill Items
                   </div>
                   <div className="text-[10.5px] text-[#667080]">
-                    {report.totalCratesListed} listed · best for Forged Receipts
+                    {report.totalCratesListed} listed · click any crate for all fills
                   </div>
                 </div>
               </div>
-              {crateShoppingList && (
-                <CopyButton text={crateShoppingList} label="Copy AH" size="sm" />
-              )}
+              <div className="flex items-center gap-1.5">
+                <div className="fv-inset rounded-[6px] p-0.5 inline-flex items-center text-[10px]">
+                  <button
+                    type="button"
+                    onClick={() => setCrateSort("empty")}
+                    className={`px-1.5 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
+                      crateSort === "empty" ? "fv-pill-active" : "text-[#909aa8]"
+                    }`}
+                  >
+                    Empty
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCrateSort("favor")}
+                    className={`px-1.5 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
+                      crateSort === "favor" ? "fv-pill-active" : "text-[#909aa8]"
+                    }`}
+                  >
+                    g/Favor
+                  </button>
+                </div>
+                {crateShoppingList && (
+                  <CopyButton text={crateShoppingList} label="Copy AH" size="sm" />
+                )}
+              </div>
             </div>
 
             <div className="divide-y divide-[rgba(168,186,206,0.08)] text-xs">
-              {report.cheapestEmptyCrates.slice(0, 7).map(c => (
-                <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
-                  <div className="flex items-center gap-2 min-w-0">
-                    <ItemIcon icon={c.icon} quality={c.quality} size="sm" />
-                    <span className={`truncate ${rarityTextClass(c.quality)}`}>
-                      {c.name.replace(/^Waylaid Crate:\s*/i, "")}
-                    </span>
+              {(showAllCrates ? sortedCrates : sortedCrates.slice(0, 8)).map(c => {
+                const open = expandedCrateId === c.id;
+                const best = c.bestFill;
+                return (
+                  <div key={c.id} className="py-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setExpandedCrateId(open ? null : c.id)}
+                      className="w-full text-left flex items-start justify-between gap-2 cursor-pointer group"
+                    >
+                      <div className="flex items-start gap-2 min-w-0">
+                        <ItemIcon icon={c.icon} quality={c.quality} size="sm" />
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1.5">
+                            <span className={`truncate font-semibold ${rarityTextClass(c.quality)}`}>
+                              {c.name.replace(/^Waylaid Crate:\s*/i, "")}
+                            </span>
+                            {c.favorPerCrate && (
+                              <span className="px-1 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/30 shrink-0">
+                                {c.favorPerCrate}F
+                              </span>
+                            )}
+                          </div>
+                          {best && best.totalFillCost !== null ? (
+                            <div className="text-[10.5px] text-[#9ee0ad] truncate mt-0.5">
+                              Fill: <span className="font-semibold">{best.qty}× {best.itemName}</span>{" "}
+                              <span className="text-[#909aa8]">(</span>
+                              <Money value={best.totalFillCost} />
+                              <span className="text-[#909aa8]">)</span>
+                            </div>
+                          ) : (
+                            <div className="text-[10.5px] text-[#667080] mt-0.5">
+                              {c.qty.toLocaleString()} empty listed
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0 flex items-start gap-1">
+                        <div>
+                          <Money value={c.floor} />
+                          <div className="text-[10px] text-[#667080] tabular">
+                            {best?.copperPerFavor ? (
+                              <>
+                                <Money value={best.copperPerFavor} />/F
+                              </>
+                            ) : (
+                              `${c.qty.toLocaleString()} listed`
+                            )}
+                          </div>
+                        </div>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-[#667080] mt-0.5 transition-transform ${
+                            open ? "rotate-180 text-[#ffdf8e]" : ""
+                          }`}
+                        />
+                      </div>
+                    </button>
+
+                    {open && c.fillOptions && c.fillOptions.length > 0 && (
+                      <div className="mt-2 ml-7 p-2 rounded-[7px] bg-[#0c1017] border border-[rgba(168,186,206,0.14)] space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.08em] text-[#909aa8] pb-1 border-b border-[rgba(168,186,206,0.08)]">
+                          <span>All fill bundles (pick 1)</span>
+                          {best && best.unitFloor && (
+                            <CopyButton
+                              text={buildAuctionatorCappedShoppingList(`VL Fill ${c.name.replace(/^Waylaid Crate:\s*/i, "")}`, [
+                                { name: c.name, maxPriceCopper: Math.max(100, Math.round(c.floor * 1.25)), quantity: 5 },
+                                { name: best.itemName, maxPriceCopper: Math.max(50, Math.round(best.unitFloor * 1.15)), quantity: best.qty * 5 }
+                              ])}
+                              label="Copy 5×"
+                              size="sm"
+                            />
+                          )}
+                        </div>
+                        {c.fillOptions.map((opt, idx) => (
+                          <div
+                            key={opt.itemId}
+                            className={`flex items-center justify-between gap-2 text-[11px] ${
+                              idx === 0 ? "text-[#9ee0ad] font-semibold" : "text-[#c5cbd6]"
+                            }`}
+                          >
+                            <span className="truncate">
+                              {opt.qty}× {opt.itemName}
+                              {idx === 0 ? " ★" : ""}
+                            </span>
+                            <span className="shrink-0 tabular">
+                              {opt.totalFillCost !== null ? (
+                                <Money value={opt.totalFillCost} />
+                              ) : (
+                                <span className="text-[#667080]">Unlisted</span>
+                              )}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
-                  <div className="text-right shrink-0">
-                    <Money value={c.floor} />
-                    <div className="text-[10px] text-[#667080] tabular">{c.qty.toLocaleString()} listed</div>
-                  </div>
-                </div>
-              ))}
-              {!report.cheapestEmptyCrates.length && (
+                );
+              })}
+              {!sortedCrates.length && (
                 <div className="py-6 text-center text-[#667080]">Loading Horde crates…</div>
               )}
             </div>
           </div>
 
-          <div className="text-[10.5px] text-[#909aa8] pt-2 border-t border-[rgba(168,186,206,0.1)]">
-            Green crates give <strong className="text-[#ffdf8e]">10 / 20 / 30 / 40 Favor</strong> (Apprentice → Artisan); white crates pay half.
+          <div className="pt-2 border-t border-[rgba(168,186,206,0.1)] flex items-center justify-between gap-2 text-[10.5px] text-[#909aa8]">
+            <span>Green: 10–40F · White: 5–20F</span>
+            {sortedCrates.length > 8 && (
+              <button
+                type="button"
+                onClick={() => setShowAllCrates(s => !s)}
+                className="text-[#ffdf8e] hover:underline font-semibold cursor-pointer"
+              >
+                {showAllCrates ? "Show top 8" : `Show all ${sortedCrates.length}`}
+              </button>
+            )}
           </div>
         </section>
 

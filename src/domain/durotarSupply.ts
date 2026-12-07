@@ -17,6 +17,16 @@ export interface DurotarTailoringPatternRow extends DurotarTailoringPatternDef {
   icon: string;
 }
 
+export interface CrateFillOptionLive {
+  itemId: number;
+  itemName: string;
+  qty: number;
+  unitFloor: number | null;
+  totalFillCost: number | null;
+  totalCratePlusFill: number | null;
+  copperPerFavor: number | null;
+}
+
 export interface LiveSupplyItem {
   id: number;
   name: string;
@@ -25,6 +35,10 @@ export interface LiveSupplyItem {
   floor: number;
   qty: number;
   demand: number;
+  favorPerCrate?: number;
+  reqLevel?: number;
+  bestFill?: CrateFillOptionLive | null;
+  fillOptions?: CrateFillOptionLive[];
 }
 
 export interface ClothTurnInLine {
@@ -252,6 +266,7 @@ export interface ForgeryLoopRoute {
   crateId: number;
   crateName: string;
   favorPerCrate: number;
+  reqLevel: number;
   cratesPerReceipt: number;
   fillItemId: number;
   fillItemName: string;
@@ -284,33 +299,18 @@ interface CrateFillBundleDef {
   crateId: number;
   crateName: string;
   favorPerCrate: number;
+  reqLevel: number;
   options: readonly { itemId: number; itemName: string; qty: number }[];
 }
 
-// Verified WoW Forever Apprentice Waylaid Crate fill bundles for live Forgery Loop pricing
-export const VERIFIED_FORGERY_CRATES: readonly CrateFillBundleDef[] = Object.freeze([
-  {
-    crateId: 248683,
-    crateName: "Waylaid Crate: Apprentice Ore",
-    favorPerCrate: 5,
-    options: [
-      { itemId: 2770, itemName: "Copper Ore", qty: 20 },
-      { itemId: 2771, itemName: "Tin Ore", qty: 20 }
-    ]
-  },
-  {
-    crateId: 248684,
-    crateName: "Waylaid Crate: Apprentice Textiles",
-    favorPerCrate: 5,
-    options: [
-      { itemId: 2589, itemName: "Linen Cloth", qty: 40 },
-      { itemId: 2318, itemName: "Light Leather", qty: 20 }
-    ]
-  },
+// All 30 WoW Forever Waylaid Crates (verified verbatim from live WoW Forever client tooltips & EU PvP Horde AH)
+export const ALL_WAYLAID_CRATES: readonly CrateFillBundleDef[] = Object.freeze([
+  // Common (white) raw-mat crates: Apprentice 5F, Journeyman 10F, Expert 15F, Artisan 20F
   {
     crateId: 248682,
     crateName: "Waylaid Crate: Apprentice Herbs",
     favorPerCrate: 5,
+    reqLevel: 10,
     options: [
       { itemId: 2447, itemName: "Peacebloom", qty: 20 },
       { itemId: 765, itemName: "Silverleaf", qty: 20 },
@@ -320,9 +320,30 @@ export const VERIFIED_FORGERY_CRATES: readonly CrateFillBundleDef[] = Object.fre
     ]
   },
   {
+    crateId: 248683,
+    crateName: "Waylaid Crate: Apprentice Ore",
+    favorPerCrate: 5,
+    reqLevel: 10,
+    options: [
+      { itemId: 2770, itemName: "Copper Ore", qty: 20 },
+      { itemId: 2771, itemName: "Tin Ore", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248684,
+    crateName: "Waylaid Crate: Apprentice Textiles",
+    favorPerCrate: 5,
+    reqLevel: 10,
+    options: [
+      { itemId: 2589, itemName: "Linen Cloth", qty: 40 },
+      { itemId: 2318, itemName: "Light Leather", qty: 20 }
+    ]
+  },
+  {
     crateId: 248685,
     crateName: "Waylaid Crate: Apprentice Curiosities",
     favorPerCrate: 5,
+    reqLevel: 10,
     options: [
       { itemId: 10940, itemName: "Strange Dust", qty: 20 },
       { itemId: 10939, itemName: "Greater Magic Essence", qty: 4 },
@@ -331,16 +352,302 @@ export const VERIFIED_FORGERY_CRATES: readonly CrateFillBundleDef[] = Object.fre
     ]
   },
   {
+    crateId: 248686,
+    crateName: "Waylaid Crate: Journeyman Herbs",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 3820, itemName: "Stranglekelp", qty: 10 },
+      { itemId: 2453, itemName: "Bruiseweed", qty: 10 },
+      { itemId: 3355, itemName: "Wild Steelbloom", qty: 10 },
+      { itemId: 3369, itemName: "Grave Moss", qty: 10 },
+      { itemId: 3356, itemName: "Kingsblood", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248687,
+    crateName: "Waylaid Crate: Journeyman Ore",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 2775, itemName: "Silver Ore", qty: 10 },
+      { itemId: 2772, itemName: "Iron Ore", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248688,
+    crateName: "Waylaid Crate: Journeyman Textiles",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 2592, itemName: "Wool Cloth", qty: 20 },
+      { itemId: 4306, itemName: "Silk Cloth", qty: 40 },
+      { itemId: 2319, itemName: "Medium Leather", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248689,
+    crateName: "Waylaid Crate: Journeyman Curiosities",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 11083, itemName: "Soul Dust", qty: 20 },
+      { itemId: 11082, itemName: "Greater Astral Essence", qty: 4 },
+      { itemId: 11138, itemName: "Small Glowing Shard", qty: 6 },
+      { itemId: 11139, itemName: "Large Glowing Shard", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248690,
+    crateName: "Waylaid Crate: Earthly Expert Herbs",
+    favorPerCrate: 15,
+    reqLevel: 20,
+    options: [
+      { itemId: 3357, itemName: "Liferoot", qty: 20 },
+      { itemId: 3818, itemName: "Fadeleaf", qty: 10 },
+      { itemId: 3821, itemName: "Goldthorn", qty: 10 },
+      { itemId: 3358, itemName: "Khadgar's Whisker", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248691,
+    crateName: "Waylaid Crate: Flowering Expert Herbs",
+    favorPerCrate: 15,
+    reqLevel: 20,
+    options: [
+      { itemId: 3819, itemName: "Wintersbite", qty: 10 },
+      { itemId: 4625, itemName: "Firebloom", qty: 10 },
+      { itemId: 8831, itemName: "Purple Lotus", qty: 20 },
+      { itemId: 8836, itemName: "Arthas' Tears", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248692,
+    crateName: "Waylaid Crate: Expert Ore",
+    favorPerCrate: 15,
+    reqLevel: 20,
+    options: [
+      { itemId: 2776, itemName: "Gold Ore", qty: 10 },
+      { itemId: 3858, itemName: "Mithril Ore", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248693,
+    crateName: "Waylaid Crate: Expert Textiles",
+    favorPerCrate: 15,
+    reqLevel: 20,
+    options: [
+      { itemId: 4338, itemName: "Mageweave Cloth", qty: 40 },
+      { itemId: 4234, itemName: "Heavy Leather", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248694,
+    crateName: "Waylaid Crate: Expert Curiosities",
+    favorPerCrate: 15,
+    reqLevel: 20,
+    options: [
+      { itemId: 11137, itemName: "Vision Dust", qty: 20 },
+      { itemId: 11135, itemName: "Greater Mystic Essence", qty: 4 },
+      { itemId: 11177, itemName: "Small Radiant Shard", qty: 6 },
+      { itemId: 11178, itemName: "Large Radiant Shard", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248695,
+    crateName: "Waylaid Crate: Earthly Artisan Herbs",
+    favorPerCrate: 20,
+    reqLevel: 35,
+    options: [
+      { itemId: 13464, itemName: "Golden Sansam", qty: 10 },
+      { itemId: 8838, itemName: "Sungrass", qty: 20 },
+      { itemId: 8839, itemName: "Blindweed", qty: 10 },
+      { itemId: 8845, itemName: "Ghost Mushroom", qty: 10 },
+      { itemId: 8846, itemName: "Gromsblood", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248696,
+    crateName: "Waylaid Crate: Flowering Artisan Herbs",
+    favorPerCrate: 20,
+    reqLevel: 35,
+    options: [
+      { itemId: 13463, itemName: "Dreamfoil", qty: 20 },
+      { itemId: 13465, itemName: "Mountain Silversage", qty: 20 },
+      { itemId: 13466, itemName: "Plaguebloom", qty: 20 },
+      { itemId: 13467, itemName: "Icecap", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248697,
+    crateName: "Waylaid Crate: Artisan Ore",
+    favorPerCrate: 20,
+    reqLevel: 35,
+    options: [
+      { itemId: 7911, itemName: "Truesilver Ore", qty: 10 },
+      { itemId: 10620, itemName: "Thorium Ore", qty: 20 },
+      { itemId: 11370, itemName: "Dark Iron Ore", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248698,
+    crateName: "Waylaid Crate: Artisan Textiles",
+    favorPerCrate: 20,
+    reqLevel: 35,
+    options: [
+      { itemId: 14047, itemName: "Runecloth", qty: 40 },
+      { itemId: 4304, itemName: "Thick Leather", qty: 20 },
+      { itemId: 8170, itemName: "Rugged Leather", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248699,
+    crateName: "Waylaid Crate: Artisan Curiosities",
+    favorPerCrate: 20,
+    reqLevel: 35,
+    options: [
+      { itemId: 11176, itemName: "Dream Dust", qty: 20 },
+      { itemId: 11175, itemName: "Greater Nether Essence", qty: 4 },
+      { itemId: 14343, itemName: "Small Brilliant Shard", qty: 6 },
+      { itemId: 14344, itemName: "Large Brilliant Shard", qty: 2 }
+    ]
+  },
+  // Uncommon (green) crafted-goods crates: Apprentice 10F, Journeyman 20F, Expert 30F, Artisan 40F
+  {
+    crateId: 248702,
+    crateName: "Waylaid Crate: Apprentice Fabrics",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 4231, itemName: "Cured Light Hide", qty: 2 },
+      { itemId: 2996, itemName: "Bolt of Linen Cloth", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248703,
+    crateName: "Waylaid Crate: Apprentice Ingots",
+    favorPerCrate: 10,
+    reqLevel: 10,
+    options: [
+      { itemId: 2840, itemName: "Copper Bar", qty: 20 },
+      { itemId: 3576, itemName: "Tin Bar", qty: 20 },
+      { itemId: 2841, itemName: "Bronze Bar", qty: 10 }
+    ]
+  },
+  {
     crateId: 248704,
     crateName: "Waylaid Crate: Apprentice Parts",
     favorPerCrate: 10,
+    reqLevel: 10,
     options: [
       { itemId: 4359, itemName: "Handful of Copper Bolts", qty: 16 },
       { itemId: 4361, itemName: "Copper Tube", qty: 16 },
       { itemId: 4363, itemName: "Copper Modulator", qty: 4 }
     ]
+  },
+  {
+    crateId: 248705,
+    crateName: "Waylaid Crate: Journeyman Fabrics",
+    favorPerCrate: 20,
+    reqLevel: 10,
+    options: [
+      { itemId: 2997, itemName: "Bolt of Woolen Cloth", qty: 6 },
+      { itemId: 4305, itemName: "Bolt of Silk Cloth", qty: 10 },
+      { itemId: 4233, itemName: "Cured Medium Hide", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248706,
+    crateName: "Waylaid Crate: Journeyman Ingots",
+    favorPerCrate: 20,
+    reqLevel: 10,
+    options: [
+      { itemId: 2842, itemName: "Silver Bar", qty: 10 },
+      { itemId: 3575, itemName: "Iron Bar", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248707,
+    crateName: "Waylaid Crate: Journeyman Parts",
+    favorPerCrate: 20,
+    reqLevel: 10,
+    options: [
+      { itemId: 4371, itemName: "Bronze Tube", qty: 8 },
+      { itemId: 4375, itemName: "Whirring Bronze Gizmo", qty: 7 },
+      { itemId: 4382, itemName: "Bronze Framework", qty: 4 },
+      { itemId: 10558, itemName: "Gold Power Core", qty: 45 }
+    ]
+  },
+  {
+    crateId: 248708,
+    crateName: "Waylaid Crate: Expert Fabrics",
+    favorPerCrate: 30,
+    reqLevel: 20,
+    options: [
+      { itemId: 4339, itemName: "Bolt of Mageweave", qty: 8 },
+      { itemId: 4236, itemName: "Cured Heavy Hide", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248709,
+    crateName: "Waylaid Crate: Expert Ingots",
+    favorPerCrate: 30,
+    reqLevel: 20,
+    options: [
+      { itemId: 3860, itemName: "Mithril Bar", qty: 20 },
+      { itemId: 3859, itemName: "Steel Bar", qty: 15 },
+      { itemId: 3577, itemName: "Gold Bar", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248710,
+    crateName: "Waylaid Crate: Expert Parts",
+    favorPerCrate: 30,
+    reqLevel: 20,
+    options: [
+      { itemId: 4387, itemName: "Iron Strut", qty: 8 },
+      { itemId: 10559, itemName: "Mithril Tube", qty: 5 },
+      { itemId: 10560, itemName: "Unstable Trigger", qty: 12 },
+      { itemId: 10561, itemName: "Mithril Casing", qty: 5 }
+    ]
+  },
+  {
+    crateId: 248711,
+    crateName: "Waylaid Crate: Artisan Fabrics",
+    favorPerCrate: 40,
+    reqLevel: 35,
+    options: [
+      { itemId: 14048, itemName: "Bolt of Runecloth", qty: 8 },
+      { itemId: 8172, itemName: "Cured Thick Hide", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248712,
+    crateName: "Waylaid Crate: Artisan Ingots",
+    favorPerCrate: 40,
+    reqLevel: 35,
+    options: [
+      { itemId: 11371, itemName: "Dark Iron Bar", qty: 2 },
+      { itemId: 6037, itemName: "Truesilver Bar", qty: 10 },
+      { itemId: 12359, itemName: "Thorium Bar", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248713,
+    crateName: "Waylaid Crate: Artisan Parts",
+    favorPerCrate: 40,
+    reqLevel: 35,
+    options: [
+      { itemId: 15994, itemName: "Thorium Widget", qty: 5 },
+      { itemId: 18631, itemName: "Truesilver Transformer", qty: 5 },
+      { itemId: 16000, itemName: "Thorium Tube", qty: 2 }
+    ]
   }
 ]);
+
+const CRATE_DEF_BY_ID = new Map<number, CrateFillBundleDef>(
+  ALL_WAYLAID_CRATES.map(c => [c.crateId, c])
+);
 
 const ORG_CLOTH_IDS = [
   { id: 2592, name: "Wool Cloth", qty: 60, rep: 350 },
@@ -448,10 +755,43 @@ export function buildDurotarSupplyReport(
   const forgedReceiptCrateCost110 = cheapestCrateFloor !== null ? cheapestCrateFloor * 110 : null;
   const forgedReceiptCrateCost120 = cheapestCrateFloor !== null ? cheapestCrateFloor * 120 : null;
 
-  // Compute live Forgery Loop routes: cheap crate fill -> 15 Merchant's Favor -> Forged Receipt + 1 cheap empty crate = 50/55 rep
+  // Enrich every live Waylaid Crate with its Favor reward, reqLevel, and sorted fill options (cheapest first!)
+  const enrichedCrates: LiveSupplyItem[] = crates.map(c => {
+    const def = CRATE_DEF_BY_ID.get(c.id);
+    if (!def) return c;
+    const fillOptions: CrateFillOptionLive[] = def.options
+      .map(opt => {
+        const unitFloor = floorById.get(opt.itemId) ?? null;
+        const totalFillCost = unitFloor !== null ? unitFloor * opt.qty : null;
+        const totalCratePlusFill = totalFillCost !== null ? c.floor + totalFillCost : null;
+        const copperPerFavor =
+          totalCratePlusFill !== null ? Math.round(totalCratePlusFill / def.favorPerCrate) : null;
+        return {
+          itemId: opt.itemId,
+          itemName: opt.itemName,
+          qty: opt.qty,
+          unitFloor,
+          totalFillCost,
+          totalCratePlusFill,
+          copperPerFavor
+        };
+      })
+      .sort((a, b) => (a.totalFillCost ?? Infinity) - (b.totalFillCost ?? Infinity));
+    const bestFill = fillOptions.find(o => o.totalFillCost !== null) ?? fillOptions[0] ?? null;
+    return {
+      ...c,
+      favorPerCrate: def.favorPerCrate,
+      reqLevel: def.reqLevel,
+      bestFill,
+      fillOptions
+    };
+  });
+
+  // Compute live Forgery Loop routes across ALL 30 Waylaid Crates:
+  // cheap crate fill -> 15 Merchant's Favor -> Forged Receipt + 1 cheap empty crate = 50/55 rep
   const forgeryLoopRoutes: ForgeryLoopRoute[] = [];
   const sacrificeCost = cheapestCrateFloor ?? 0;
-  for (const def of VERIFIED_FORGERY_CRATES) {
+  for (const def of ALL_WAYLAID_CRATES) {
     const crateFloor = floorById.get(def.crateId);
     if (!crateFloor || crateFloor <= 0) continue;
     const cratesPerReceipt = 15 / def.favorPerCrate;
@@ -464,11 +804,12 @@ export function buildDurotarSupplyReport(
         crateId: def.crateId,
         crateName: def.crateName,
         favorPerCrate: def.favorPerCrate,
+        reqLevel: def.reqLevel,
         cratesPerReceipt,
         fillItemId: opt.itemId,
         fillItemName: opt.itemName,
         fillQtyPerCrate: opt.qty,
-        fillQtyPerReceipt: Math.round(cratesPerReceipt * opt.qty),
+        fillQtyPerReceipt: Math.max(1, Math.round(cratesPerReceipt * opt.qty)),
         crateFloor,
         fillUnitFloor,
         costPer15Favor,
@@ -482,7 +823,7 @@ export function buildDurotarSupplyReport(
   forgeryLoopRoutes.sort((a, b) => a.costPerReceipt - b.costPerReceipt || a.fillItemName.localeCompare(b.fillItemName));
 
   return {
-    cheapestEmptyCrates: crates.slice(0, 12),
+    cheapestEmptyCrates: enrichedCrates,
     cheapestWrits: writs.slice(0, 15),
     forgeryLoopRoutes,
     tailoringPatterns,
