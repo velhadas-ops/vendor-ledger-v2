@@ -56,7 +56,9 @@ interface SniperViewProps {
   rareVendorChecks: Readonly<Record<number, RareVendorCheckEntry>>;
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
+  bwHistoryMap?: Map<number, ItemHistorySummary>;
   hordeHouseId?: number;
+  bwHouseId?: number;
   historyLoading?: boolean;
   nowMs: number;
   loading: boolean;
@@ -94,7 +96,9 @@ export function SniperView({
   rareVendorChecks,
   houseFloors,
   historyMap,
+  bwHistoryMap,
   hordeHouseId = 113,
+  bwHouseId = 116,
   historyLoading = false,
   nowMs,
   loading,
@@ -683,6 +687,8 @@ export function SniperView({
         <MarketDipsSection
           deals={historicalDips}
           hordeHouseId={hordeHouseId}
+          bwHouseId={bwHouseId}
+          bwHistoryMap={bwHistoryMap}
           loading={loading}
           historyLoading={historyLoading}
           watchlistSet={watchlistSet}
@@ -1419,6 +1425,9 @@ export function SniperView({
                                 houseId={hordeHouseId}
                                 summary={historyMap?.get(deal.id)}
                                 currentFloor={deal.floor}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(deal.id)}
+                                currentBwFloor={houseFloors?.get(deal.id)?.neutral ?? null}
                               />
                               <div className="flex flex-wrap items-center justify-between gap-4">
                               <div className="flex flex-wrap items-center gap-6">

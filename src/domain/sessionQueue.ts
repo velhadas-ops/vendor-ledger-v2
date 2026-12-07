@@ -217,6 +217,11 @@ export function buildSessionQueue(
         (deal.buyHouse === "neutral" && deal.sellHouse === "horde") ||
         (deal.buyHouse === "horde" && deal.sellHouse === "neutral");
       if (!isHordeBwRoute) continue;
+      // When selling ON Blackwater, require verified real BW buyer activity (not thin/dead shared region volume)
+      if (deal.sellHouse === "neutral") {
+        if (deal.sellability !== "verified") continue;
+        if (deal.bwActivityTier && deal.bwActivityTier !== "active") continue;
+      }
       if (deal.profit < 20_000 || deal.roi < 0.2) continue;
       if (deal.demand < 3 || deal.buyQty < 1) continue;
 

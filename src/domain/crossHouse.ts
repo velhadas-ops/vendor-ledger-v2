@@ -1,5 +1,5 @@
 import { categoryOf } from "./opportunities.ts";
-import type { ItemHistorySummary } from "./history.ts";
+import { computeHouseActivity, type HouseActivityMetrics, type ItemHistorySummary } from "./history.ts";
 import { classicAhDeposit24h, copper, stockCoverage } from "./money.ts";
 import type {
   AuctionScan,
@@ -99,7 +99,9 @@ export function evaluateCrossHouseSellability(
   sellHouse: HouseKey,
   sellItem: PlainMarketItem,
   prices: Record<HouseKey, number | null>,
-  hordeMed14d?: number | null
+  hordeMed14d?: number | null,
+  bwMed14d?: number | null,
+  bwActivity?: HouseActivityMetrics | null
 ): SellabilityResult {
   const salePct = sellItem.saleRate !== null ? `${Math.round(sellItem.saleRate * 100)}% sell rate` : null;
 
@@ -117,6 +119,24 @@ export function evaluateCrossHouseSellability(
         buyerSavings,
         sellability: "ghost",
         sellabilityReason: `Cheaper on ${otherName} AH (${copper(otherFloor)}) — buyers won't pay more on Blackwater`
+      };
+    }
+    if (bwMed14d && bwMed14d > 0 && sellItem.floor >= Math.round(bwMed14d * 1.85)) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `BW 14d spike wall (${(sellItem.floor / bwMed14d).toFixed(1)}× above BW 14d med ${copper(bwMed14d)})`
+      };
+    }
+    if (bwActivity && bwActivity.tier === "dead") {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Dead on BW (${bwActivity.label}) — shared region volume hides zero BW buyers`
       };
     }
     if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.2) {
@@ -138,22 +158,24 @@ export function evaluateCrossHouseSellability(
       };
     }
 
-    // Verified real-buyer Blackwater demand
+    // Verified real-buyer Blackwater demand (requires real BW 14d activity when BW history is loaded)
     const hasBuyerIncentive = otherFloor === null || sellItem.floor <= otherFloor * 1.02;
     const hasDepth = sellItem.auctions >= 3;
     const hasVelocity = sellItem.demand >= 8 && (sellItem.saleRate === null || sellItem.saleRate >= 0.35);
     const priceSane = sellItem.market === null || sellItem.floor <= sellItem.market * 1.6;
+    const bwActiveOk = !bwActivity || bwActivity.tier === "active";
 
-    if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane) {
+    if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane && bwActiveOk) {
       let reason: string;
+      const bwTag = bwActivity ? ` · BW ${bwActivity.avgDailyDrop14d.toFixed(1)}/d churn` : "";
       if (otherFloor === null) {
-        reason = `Unlisted on ${otherName} AH · ${sellItem.auctions} BH listings${salePct ? ` · ${salePct}` : ""}`;
+        reason = `Unlisted on ${otherName} AH · ${sellItem.auctions} BW listings${bwTag}`;
       } else if (sellItem.floor < Math.floor(otherFloor * 0.95)) {
-        reason = `${otherName} saves ${copper(otherFloor - sellItem.floor)} (goblin relist margin) · ${sellItem.auctions} BH listings`;
+        reason = `${otherName} saves ${copper(otherFloor - sellItem.floor)} (goblin relist margin) · ${sellItem.auctions} BW listings${bwTag}`;
       } else if (buyerSavings !== null && buyerSavings > 0) {
-        reason = `${otherName} saves ${copper(buyerSavings)} vs ${otherName} AH · ${sellItem.auctions} BH listings`;
+        reason = `${otherName} saves ${copper(buyerSavings)} vs ${otherName} AH · ${sellItem.auctions} BW listings${bwTag}`;
       } else {
-        reason = `Matches ${otherName} AH floor · ${sellItem.auctions} BH listings${salePct ? ` · ${salePct}` : ""}`;
+        reason = `Matches ${otherName} AH floor · ${sellItem.auctions} BW listings${bwTag}`;
       }
       return {
         otherFactionHouse,
@@ -164,9 +186,11 @@ export function evaluateCrossHouseSellability(
       };
     }
 
-    // Speculative / thin neutral trade (real price ceiling, but weak depth or turnover)
+    // Speculative / thin neutral trade (real price ceiling, but weak depth or BW turnover)
     let reason: string;
-    if (sellItem.auctions > 0 && sellItem.auctions < 3) {
+    if (bwActivity && bwActivity.tier === "thin") {
+      reason = `Thin BW turnover (${bwActivity.label}) — list 1–2 max & watch 3× deposit`;
+    } else if (sellItem.auctions > 0 && sellItem.auctions < 3) {
       reason = `Thin Blackwater depth (${sellItem.auctions} ${sellItem.auctions === 1 ? "listing" : "listings"})`;
     } else if (sellItem.saleRate !== null && sellItem.saleRate < 0.35) {
       reason = `Slow sell-through (${Math.round(sellItem.saleRate * 100)}% sale rate)`;
@@ -260,6 +284,7 @@ export function buildCrossHouseDeals(
   scans: Partial<HouseScans>,
   options: {
     historyMap?: Map<number, ItemHistorySummary> | null;
+    bwHistoryMap?: Map<number, ItemHistorySummary> | null;
     sellbacks?: SellbackCatalog | null;
   } = {}
 ): CrossHouseDeal[] {
@@ -275,6 +300,7 @@ export function buildCrossHouseDeals(
     ...markets.neutral.keys()
   ]);
   const sellbackValues = options.sellbacks?.values || null;
+  const hasBwHistory = Boolean(options.bwHistoryMap && options.bwHistoryMap.size > 0);
 
   const deals: CrossHouseDeal[] = [];
   for (const id of ids) {
@@ -285,6 +311,12 @@ export function buildCrossHouseDeals(
     };
     const hist = options.historyMap?.get(id);
     const hordeMed14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const bwHist = options.bwHistoryMap?.get(id);
+    const bwMed14d = bwHist && bwHist.daysCovered >= 4 ? bwHist.med14d : null;
+    const bwItem = markets.neutral.get(id);
+    const bwActivity = hasBwHistory
+      ? computeHouseActivity(bwHist, bwItem?.floor ?? null, bwItem?.auctions ?? null)
+      : null;
     const unitSellback = sellbackValues?.[id]?.[0] ? Number(sellbackValues[id][0]) : null;
     for (const [buyHouse, sellHouse] of CROSS_ROUTES) {
       const buyItem = markets[buyHouse].get(id);
@@ -300,7 +332,9 @@ export function buildCrossHouseDeals(
         sellHouse,
         sellItem,
         prices,
-        sellHouse === "horde" ? hordeMed14d : null
+        sellHouse === "horde" ? hordeMed14d : null,
+        sellHouse === "neutral" ? bwMed14d : null,
+        sellHouse === "neutral" ? bwActivity : null
       );
       deals.push({
         id,
@@ -327,6 +361,10 @@ export function buildCrossHouseDeals(
         avgSale: sellItem.avgSale,
         deposit24h: classicAhDeposit24h(unitSellback, sellHouse),
         med14d: hordeMed14d,
+        bwMed14d,
+        bwActivityTier: bwActivity?.tier ?? null,
+        bwDailyChurn: bwActivity?.avgDailyDrop14d ?? null,
+        bwDaysListed14d: bwActivity?.daysListed14d ?? null,
         ...sellabilityInfo,
         prices
       });

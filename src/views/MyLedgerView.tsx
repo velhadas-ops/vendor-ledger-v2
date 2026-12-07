@@ -56,7 +56,9 @@ interface MyLedgerViewProps {
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap: Map<number, ItemHistorySummary> | null;
+  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
   hordeHouseId: number;
+  bwHouseId?: number;
   honoredDiscount: boolean;
   lookupQuery: string;
   onLookupQueryChange: (q: string) => void;
@@ -90,7 +92,9 @@ export function MyLedgerView({
   vendors,
   houseFloors,
   historyMap,
+  bwHistoryMap,
   hordeHouseId,
+  bwHouseId = 116,
   honoredDiscount,
   lookupQuery,
   onLookupQueryChange,
@@ -241,7 +245,9 @@ export function MyLedgerView({
           vendors={vendors}
           houseFloors={houseFloors}
           historyMap={historyMap ?? undefined}
+          bwHistoryMap={bwHistoryMap ?? undefined}
           hordeHouseId={hordeHouseId}
+          bwHouseId={bwHouseId}
           honoredDiscount={honoredDiscount}
           query={lookupQuery}
           onQueryChange={onLookupQueryChange}

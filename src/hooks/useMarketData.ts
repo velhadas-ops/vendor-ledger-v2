@@ -61,6 +61,7 @@ export function useMarketData(honoredDiscount: boolean) {
   const [onlineScan, setOnlineScan] = useState<AuctionScan | null>(null);
   const [houseScans, setHouseScans] = useState<HouseScans | null>(null);
   const [historyFeed, setHistoryFeed] = useState<BulkHistoryFeed | null>(null);
+  const [bwHistoryFeed, setBwHistoryFeed] = useState<BulkHistoryFeed | null>(null);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [pvpSet, setPvpSet] = useState<HouseIndexSet | null>(null);
 
@@ -168,19 +169,25 @@ export function useMarketData(honoredDiscount: boolean) {
   const loadHistory = useCallback(
     async (setOverride?: HouseIndexSet | null, scanTs?: number, force = false) => {
       const targetSet = setOverride ?? pvpSetRef.current;
-      const houseId = targetSet?.houses.horde;
-      if (!houseId || historyLoadingRef.current) return;
+      const hordeId = targetSet?.houses.horde;
+      const neutralId = targetSet?.houses.neutral;
+      if (!hordeId || historyLoadingRef.current) return;
       if (!force && scanTs && historyTsRef.current === scanTs) return;
       historyLoadingRef.current = true;
       setHistoryLoading(true);
       try {
-        const data = await fetchJson<BulkHistoryFeed>(
-          `${API}/history?region=eu&house=${houseId}`,
-          "default"
-        );
-        if (Array.isArray(data.days) && data.items) {
-          setHistoryFeed(data);
+        const [hordeRes, bwRes] = await Promise.allSettled([
+          fetchJson<BulkHistoryFeed>(`${API}/history?region=eu&house=${hordeId}`, "default"),
+          neutralId
+            ? fetchJson<BulkHistoryFeed>(`${API}/history?region=eu&house=${neutralId}`, "default")
+            : Promise.resolve(null)
+        ]);
+        if (hordeRes.status === "fulfilled" && hordeRes.value && Array.isArray(hordeRes.value.days) && hordeRes.value.items) {
+          setHistoryFeed(hordeRes.value);
           if (scanTs) historyTsRef.current = scanTs;
+        }
+        if (bwRes.status === "fulfilled" && bwRes.value && Array.isArray(bwRes.value.days) && bwRes.value.items) {
+          setBwHistoryFeed(bwRes.value);
         }
       } catch {
         // Non-fatal: history enriches medians, trap detection & sparklines when available
@@ -411,6 +418,7 @@ export function useMarketData(honoredDiscount: boolean) {
   const activeScan = source === "local" ? localScan : onlineScan;
 
   const historyMap = useMemo(() => buildHistoryMap(historyFeed), [historyFeed]);
+  const bwHistoryMap = useMemo(() => buildHistoryMap(bwHistoryFeed), [bwHistoryFeed]);
 
   const opportunities = useMemo(() => {
     if (!activeScan || !vendors) return [];
@@ -439,7 +447,7 @@ export function useMarketData(honoredDiscount: boolean) {
     if (!houseScans) return { crossHouseDeals: [], crossHouseAlignError: crossError };
     try {
       return {
-        crossHouseDeals: buildCrossHouseDeals(houseScans, { historyMap, sellbacks }),
+        crossHouseDeals: buildCrossHouseDeals(houseScans, { historyMap, bwHistoryMap, sellbacks }),
         crossHouseAlignError: crossError
       };
     } catch (err) {
@@ -448,7 +456,7 @@ export function useMarketData(honoredDiscount: boolean) {
         crossHouseAlignError: err instanceof Error ? err.message : String(err)
       };
     }
-  }, [houseScans, crossError, historyMap, sellbacks]);
+  }, [houseScans, crossError, historyMap, bwHistoryMap, sellbacks]);
 
   const lookupItems = useMemo(() => {
     const horde = activeScan ?? onlineScan;
@@ -526,7 +534,9 @@ export function useMarketData(honoredDiscount: boolean) {
     activeScan,
     houseScans,
     hordeHouseId: pvpSet?.houses.horde ?? 113,
+    bwHouseId: pvpSet?.houses.neutral ?? 116,
     historyMap,
+    bwHistoryMap,
     historyLoading,
     loading,
     lastUpdatedMs,

@@ -33,8 +33,10 @@ interface MarketHubViewProps {
   // Events (Darkmoon Faire)
   darkmoonReport: DarkmoonMarketReport;
   historyMap: Map<number, ItemHistorySummary> | null;
+  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
   historyLoading: boolean;
   hordeHouseId: number;
+  bwHouseId?: number;
   nowMs: number;
   loading: boolean;
   // Vendor & Instant Flips
@@ -65,8 +67,10 @@ export function MarketHubView({
   crossError,
   darkmoonReport,
   historyMap,
+  bwHistoryMap,
   historyLoading,
   hordeHouseId,
+  bwHouseId = 116,
   nowMs,
   loading,
   opportunities,
@@ -178,6 +182,10 @@ export function MarketHubView({
         <CrossHouseView
           deals={crossHouseDeals}
           houseScans={houseScans}
+          historyMap={historyMap}
+          bwHistoryMap={bwHistoryMap}
+          hordeHouseId={hordeHouseId}
+          bwHouseId={bwHouseId}
           loading={crossLoading}
           error={crossError}
           watchlistSet={watchlistSet}
@@ -247,6 +255,8 @@ export function MarketHubView({
         <SellTimingView
           report={seasonalityReport}
           hordeHouseId={hordeHouseId}
+          bwHouseId={bwHouseId}
+          bwHistoryMap={bwHistoryMap}
           historyLoading={historyLoading}
           watchlistSet={watchlistSet}
           ignoredSet={ignoredSet}

@@ -17,7 +17,9 @@ interface ItemLookupViewProps {
   vendors: VendorCatalog | null;
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
+  bwHistoryMap?: Map<number, ItemHistorySummary>;
   hordeHouseId?: number;
+  bwHouseId?: number;
   honoredDiscount: boolean;
   query: string;
   onQueryChange: (q: string) => void;
@@ -32,7 +34,9 @@ export function ItemLookupView({
   vendors,
   houseFloors,
   historyMap,
+  bwHistoryMap,
   hordeHouseId = 113,
+  bwHouseId = 116,
   honoredDiscount,
   query,
   onQueryChange,
@@ -321,6 +325,9 @@ export function ItemLookupView({
                                 houseId={hordeHouseId}
                                 summary={historyMap?.get(item.id)}
                                 currentFloor={hordeFloor}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(item.id)}
+                                currentBwFloor={bwFloor}
                               />
 
                               <div className="flex flex-wrap items-center justify-between gap-4 pt-1">

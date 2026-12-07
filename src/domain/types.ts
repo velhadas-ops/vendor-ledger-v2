@@ -173,6 +173,10 @@ export interface CrossHouseDeal {
   sellabilityReason: string;
   deposit24h?: number | null;
   med14d?: number | null;
+  bwMed14d?: number | null;
+  bwActivityTier?: "active" | "thin" | "dead" | null;
+  bwDailyChurn?: number | null;
+  bwDaysListed14d?: number | null;
   prices: Record<HouseKey, number | null>;
 }
 

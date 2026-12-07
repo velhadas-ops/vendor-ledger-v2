@@ -841,7 +841,9 @@ export function App() {
               queue={sessionQueue}
               ledgerSummary={ledgerSummary}
               historyMap={market.historyMap}
+              bwHistoryMap={market.bwHistoryMap}
               hordeHouseId={market.hordeHouseId}
+              bwHouseId={market.bwHouseId}
               budgetGold={prefs.sessionBudgetGold}
               onBudgetGoldChange={setSessionBudgetGold}
               useBlackwater={prefs.useBlackwater}
@@ -904,8 +906,10 @@ export function App() {
                 crossError={market.crossError}
                 darkmoonReport={darkmoonReport}
                 historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
                 historyLoading={market.historyLoading}
                 hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
                 nowMs={nowMs}
                 loading={market.loading}
                 opportunities={market.opportunities}
@@ -935,7 +939,9 @@ export function App() {
                 rareVendorChecks={prefs.rareVendorChecks}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
                 hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
                 historyLoading={market.historyLoading}
                 nowMs={nowMs}
                 loading={market.loading}
@@ -963,7 +969,9 @@ export function App() {
                 vendors={market.vendors}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
+                bwHistoryMap={market.bwHistoryMap}
                 hordeHouseId={market.hordeHouseId}
+                bwHouseId={market.bwHouseId}
                 honoredDiscount={prefs.honoredDiscount}
                 lookupQuery={lookupQuery}
                 onLookupQueryChange={setLookupQuery}

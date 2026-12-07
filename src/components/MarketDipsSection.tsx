@@ -28,6 +28,8 @@ import { HOUSE_ICONS, WowIcon } from "./WowIcon.tsx";
 interface MarketDipsSectionProps {
   deals: HistoricalDipDeal[];
   hordeHouseId: number;
+  bwHouseId?: number;
+  bwHistoryMap?: Map<number, import("../domain/history.ts").ItemHistorySummary>;
   loading: boolean;
   historyLoading: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -41,6 +43,8 @@ type DipSortKey = NonNullable<HistoricalDipFilterState["sort"]>;
 export function MarketDipsSection({
   deals,
   hordeHouseId,
+  bwHouseId = 116,
+  bwHistoryMap,
   loading,
   historyLoading,
   watchlistSet,
@@ -388,6 +392,9 @@ export function MarketDipsSection({
                                 houseId={hordeHouseId}
                                 summary={deal.history}
                                 currentFloor={deal.floor}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(deal.id)}
+                                currentBwFloor={deal.bhFloor}
                               />
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">

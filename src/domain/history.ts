@@ -26,10 +26,25 @@ export interface HistoryPoint {
   qty: number;
 }
 
+export type HouseActivityTier = "active" | "thin" | "dead";
+
+export interface HouseActivityMetrics {
+  tier: HouseActivityTier;
+  daysListed14d: number;
+  avgDailyDrop14d: number;
+  avgQty14d: number;
+  priceChanges14d: number;
+  estDailyGoldCopper: number;
+  label: string;
+}
+
 export interface ItemHistorySummary {
   id: number;
   points: HistoryPoint[];
   daysCovered: number;
+  daysListed14d: number;
+  avgDailyDrop14d: number;
+  priceChanges14d: number;
   avg7d: number | null;
   med14d: number | null;
   med30d: number | null;
@@ -40,6 +55,7 @@ export interface ItemHistorySummary {
   trend7dPct: number | null;
   supplyTrend7dPct: number | null;
   avgQty7d: number;
+  avgQty14d: number;
 }
 
 export interface HistoricalDipDeal {
@@ -159,11 +175,50 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
       last7.length >= 5 && priorQty >= 5 ? Math.round(((recentQty - priorQty) / priorQty) * 100) : null;
 
     const avgQty7d = meanOf(last7.map(p => p.qty)) ?? 0;
+    const avgQty14d = meanOf(last14.map(p => p.qty)) ?? 0;
+
+    // House-specific 14d listing presence & daily inventory churn (negative day-to-day qty drops)
+    const tailStart = Math.max(0, days.length - 14);
+    let daysListed14d = 0;
+    let dropSum = 0;
+    let dropIntervals = 0;
+    let priceChanges14d = 0;
+    let prevQty: number | null = null;
+    let prevPrice: number | null = null;
+    for (let i = tailStart; i < days.length; i++) {
+      const entry = i < series.length ? series[i] : null;
+      const valid = Array.isArray(entry) && Number.isFinite(Number(entry[iMinp])) && Number(entry[iMinp]) > 0;
+      if (!valid) {
+        if (prevQty !== null && prevQty > 0) {
+          dropSum += prevQty;
+          dropIntervals++;
+        }
+        prevQty = 0;
+        prevPrice = null;
+        continue;
+      }
+      daysListed14d++;
+      const p = Number(entry[iMinp]);
+      const q = iQty >= 0 && Number.isFinite(Number(entry[iQty])) ? Math.max(0, Number(entry[iQty])) : 0;
+      if (prevQty !== null) {
+        if (prevQty > q) dropSum += prevQty - q;
+        dropIntervals++;
+      }
+      if (prevPrice !== null && prevPrice > 0 && Math.abs(p - prevPrice) / prevPrice >= 0.02) {
+        priceChanges14d++;
+      }
+      prevQty = q;
+      prevPrice = p;
+    }
+    const avgDailyDrop14d = dropIntervals > 0 ? Math.round((dropSum / dropIntervals) * 10) / 10 : 0;
 
     out.set(id, {
       id,
       points,
       daysCovered: points.length,
+      daysListed14d,
+      avgDailyDrop14d,
+      priceChanges14d,
       avg7d,
       med14d,
       med30d,
@@ -173,11 +228,74 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
       high30d,
       trend7dPct,
       supplyTrend7dPct,
-      avgQty7d
+      avgQty7d,
+      avgQty14d
     });
   }
 
   return out;
+}
+
+/**
+ * Classifies true house-specific activity (especially critical on Blackwater neutral AH where
+ * Umbral's `sold_per_day` is shared region-wide and does NOT reflect actual BW buyers).
+ */
+export function computeHouseActivity(
+  history: ItemHistorySummary | null | undefined,
+  liveFloor?: number | null,
+  liveAuctions?: number | null
+): HouseActivityMetrics {
+  if (!history || history.daysListed14d === 0) {
+    return {
+      tier: "dead",
+      daysListed14d: 0,
+      avgDailyDrop14d: 0,
+      avgQty14d: 0,
+      priceChanges14d: 0,
+      estDailyGoldCopper: 0,
+      label: "No 14d house history"
+    };
+  }
+  const refPrice = liveFloor && liveFloor > 0 ? liveFloor : history.med14d ?? 0;
+  const estDailyGoldCopper = Math.round(history.avgDailyDrop14d * refPrice);
+  const auctions = liveAuctions ?? (history.avgQty14d >= 10 ? 4 : history.avgQty14d >= 2 ? 2 : 1);
+
+  let tier: HouseActivityTier = "dead";
+  if (
+    history.daysListed14d >= 10 &&
+    auctions >= 4 &&
+    (history.avgDailyDrop14d >= 3 || estDailyGoldCopper >= 250_000)
+  ) {
+    tier = "active";
+  } else if (
+    history.daysListed14d >= 6 &&
+    auctions >= 2 &&
+    (history.avgDailyDrop14d >= 0.8 || estDailyGoldCopper >= 50_000)
+  ) {
+    tier = "thin";
+  }
+
+  const churnStr =
+    history.avgDailyDrop14d >= 10
+      ? `~${Math.round(history.avgDailyDrop14d)}/d`
+      : `~${history.avgDailyDrop14d.toFixed(1)}/d`;
+
+  const label =
+    tier === "active"
+      ? `Active · ${churnStr} churn (${history.daysListed14d}/14d)`
+      : tier === "thin"
+        ? `Thin · ${churnStr} churn (${history.daysListed14d}/14d)`
+        : `Dead/Ghost · ${churnStr} churn (${history.daysListed14d}/14d)`;
+
+  return {
+    tier,
+    daysListed14d: history.daysListed14d,
+    avgDailyDrop14d: history.avgDailyDrop14d,
+    avgQty14d: history.avgQty14d,
+    priceChanges14d: history.priceChanges14d,
+    estDailyGoldCopper,
+    label
+  };
 }
 
 /**

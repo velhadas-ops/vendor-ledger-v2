@@ -34,6 +34,8 @@ import {
 interface SellTimingViewProps {
   report: MarketSeasonalityReport;
   hordeHouseId: number;
+  bwHouseId?: number;
+  bwHistoryMap?: Map<number, import("../domain/history.ts").ItemHistorySummary> | null;
   historyLoading: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
@@ -105,6 +107,8 @@ function heatCellClass(deltaPct: number, isBest: boolean, isBuy: boolean): strin
 export function SellTimingView({
   report,
   hordeHouseId,
+  bwHouseId = 116,
+  bwHistoryMap,
   historyLoading,
   watchlistSet,
   ignoredSet,
@@ -1010,6 +1014,9 @@ export function SellTimingView({
                                 houseId={hordeHouseId}
                                 summary={item.history}
                                 currentFloor={item.floor}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(item.id) ?? null}
+                                currentBwFloor={item.bwFloor}
                               />
                             </div>
                           </td>

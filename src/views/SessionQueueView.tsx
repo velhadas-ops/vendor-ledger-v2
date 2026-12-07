@@ -27,7 +27,9 @@ interface SessionQueueViewProps {
   queue: SessionQueueResult;
   ledgerSummary: LedgerSummary;
   historyMap: Map<number, ItemHistorySummary> | null;
+  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
   hordeHouseId: number;
+  bwHouseId?: number;
   budgetGold: string;
   onBudgetGoldChange: (val: string) => void;
   useBlackwater: boolean;
@@ -82,7 +84,9 @@ export function SessionQueueView({
   queue,
   ledgerSummary,
   historyMap,
+  bwHistoryMap,
   hordeHouseId,
+  bwHouseId = 116,
   budgetGold,
   onBudgetGoldChange,
   useBlackwater,
@@ -590,6 +594,10 @@ export function SessionQueueView({
                                 houseId={hordeHouseId}
                                 summary={historyMap?.get(play.itemId) ?? null}
                                 currentFloor={play.hordeFloor}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(play.itemId) ?? null}
+                                currentBwFloor={play.bwFloor}
+                                defaultHouse={play.sellHouse === "bw" ? "bw" : "horde"}
                               />
                             </div>
                           </td>

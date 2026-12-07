@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { buildCrossHouseDeals } from "../src/domain/crossHouse.ts";
+import { buildHistoryMap, computeHouseActivity, type BulkHistoryFeed } from "../src/domain/history.ts";
 import { buildSessionQueue } from "../src/domain/sessionQueue.ts";
 import {
   closeLedgerTrade,
@@ -288,5 +290,43 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
       }
     );
     expect(res.plays.map(p => p.itemId)).not.toContain(255729);
+  });
+
+  it("classifies Blackwater house activity separately from shared region volume and flags dead/thin BW", () => {
+    const startSec = Math.floor(Date.UTC(2026, 10, 20) / 1000);
+    const days = Array.from({ length: 14 }, (_, i) => startSec + i * 86400);
+    // Active BW item: fluctuates 120 -> 90 -> 130 -> 85 every day (~25/d churn)
+    const activeSeries = days.map((_, i) => [50_000 + (i % 3) * 1500, 50_000, 50_000, i % 2 === 0 ? 130 : 95]);
+    // Dead BW item: 1 auction sitting stagnant with zero drops across 14 days
+    const deadSeries = days.map((_, i) => (i < 4 ? [54_442, 54_442, 54_442, 1] : null));
+    const bwFeed: BulkHistoryFeed = {
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "14344": activeSeries,
+        "14499": deadSeries
+      }
+    };
+    const bwMap = buildHistoryMap(bwFeed);
+    const activeAct = computeHouseActivity(bwMap.get(14344), 50_000, 25);
+    const deadAct = computeHouseActivity(bwMap.get(14499), 54_442, 1);
+    expect(activeAct.tier).toBe("active");
+    expect(activeAct.avgDailyDrop14d).toBeGreaterThanOrEqual(10);
+    expect(deadAct.tier).toBe("dead");
+
+    // Verify buildCrossHouseDeals downgrades a dead BW item even when shared region sold_per_day is high
+    const ts = Math.floor(Date.UTC(2026, 11, 7, 12, 0, 0) / 1000);
+    const fields = ["id", "bkey", "sfx", "name", "cls", "icon", "q", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate"];
+    const deals = buildCrossHouseDeals(
+      {
+        horde: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 9900, 9900, 69, 69, 10.5, 0.37]] },
+        neutral: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 54442, 54442, 12, 12, 10.5, 0.37]] },
+        alliance: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 13999, 13999, 75, 75, 10.5, 0.37]] }
+      },
+      { bwHistoryMap: bwMap }
+    );
+    const hToBw = deals.find(d => d.id === 14499 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
+    expect(hToBw.sellability).toBe("ghost");
+    expect(hToBw.bwActivityTier).toBe("dead");
   });
 });

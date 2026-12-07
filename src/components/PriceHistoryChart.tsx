@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Activity, CalendarClock, Clock } from "lucide-react";
 import {
+  computeHouseActivity,
   fetchItemHourlyHistory,
   type HistoryPoint,
   type ItemHistorySummary
@@ -19,11 +20,22 @@ const ACTION_BADGE_STYLES: Record<SellTimingAction, string> = {
   fair: "bg-[#1a202b] text-[#9aa5b4] border-[rgba(168,186,206,0.2)]"
 };
 
+const ACTIVITY_PILL_STYLES = {
+  active: "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/35",
+  thin: "bg-[#f3c95f]/14 text-[#ffdf8e] border-[#f3c95f]/35",
+  dead: "bg-[#f07a62]/14 text-[#f6a595] border-[#f07a62]/35"
+} as const;
+
 interface PriceHistoryChartProps {
   itemId: number;
   houseId: number;
   summary?: ItemHistorySummary | null;
   currentFloor?: number | null;
+  /** Optional Blackwater (neutral AH) separate 28d history & house ID (116) */
+  bwHouseId?: number;
+  bwSummary?: ItemHistorySummary | null;
+  currentBwFloor?: number | null;
+  defaultHouse?: "horde" | "bw";
 }
 
 function formatAxisDate(ts: number, hourly: boolean): string {
@@ -38,26 +50,40 @@ export function PriceHistoryChart({
   itemId,
   houseId,
   summary,
-  currentFloor
+  currentFloor,
+  bwHouseId = 116,
+  bwSummary,
+  currentBwFloor,
+  defaultHouse = "horde"
 }: PriceHistoryChartProps) {
+  const [activeHouse, setActiveHouse] = useState<"horde" | "bw">(defaultHouse);
   const [range, setRange] = useState<"30d" | "7d-hourly">("30d");
   const [hourlyPoints, setHourlyPoints] = useState<HistoryPoint[] | null>(null);
   const [hourlyLoading, setHourlyLoading] = useState(false);
   const [hourlyErr, setHourlyErr] = useState("");
   const [hoverIdx, setHoverIdx] = useState<number | null>(null);
 
+  const selectedHouseId = activeHouse === "bw" ? bwHouseId : houseId;
+  const selectedSummary = activeHouse === "bw" ? bwSummary : summary;
+  const selectedFloor = activeHouse === "bw" ? currentBwFloor : currentFloor;
+  const isBw = activeHouse === "bw";
+
+  const strokeColor = isBw ? "#e0ad4a" : "#c67df7";
+  const gradId = `hist-grad-${itemId}-${activeHouse}`;
+
   useEffect(() => {
     setHoverIdx(null);
+    setHourlyPoints(null);
     if (range !== "7d-hourly") return;
     let alive = true;
     setHourlyLoading(true);
     setHourlyErr("");
-    void fetchItemHourlyHistory(itemId, houseId, "7d")
+    void fetchItemHourlyHistory(itemId, selectedHouseId, "7d")
       .then(pts => {
         if (alive) setHourlyPoints(pts);
       })
       .catch(() => {
-        if (alive) setHourlyErr("Hourly history unavailable");
+        if (alive) setHourlyErr(`7d hourly ${isBw ? "Blackwater" : "Horde"} history unavailable`);
       })
       .finally(() => {
         if (alive) setHourlyLoading(false);
@@ -65,12 +91,12 @@ export function PriceHistoryChart({
     return () => {
       alive = false;
     };
-  }, [range, itemId, houseId]);
+  }, [range, itemId, selectedHouseId, isBw]);
 
   const points = useMemo(() => {
     if (range === "7d-hourly") return hourlyPoints ?? [];
-    return summary?.points ?? [];
-  }, [range, hourlyPoints, summary]);
+    return selectedSummary?.points ?? [];
+  }, [range, hourlyPoints, selectedSummary]);
 
   const chart = useMemo(() => {
     if (points.length < 2) return null;
@@ -93,7 +119,7 @@ export function PriceHistoryChart({
     const coords = points.map((pt, i) => ({
       x: xOf(i),
       y: yOf(pt.minp),
-      qtyH: Math.max(2, Math.round((pt.qty / maxQ) * 26)),
+      qtyH: Math.max(2, Math.round((pt.qty / maxQ) * 28)),
       pt
     }));
 
@@ -103,12 +129,15 @@ export function PriceHistoryChart({
     const areaD = `${lineD} L${coords[coords.length - 1].x.toFixed(1)},${(H - padY).toFixed(1)} L${coords[0].x.toFixed(1)},${(H - padY).toFixed(1)} Z`;
 
     const med14Y =
-      range === "30d" && summary?.med14d && summary.med14d >= minP && summary.med14d <= maxP
-        ? yOf(summary.med14d)
+      range === "30d" &&
+      selectedSummary?.med14d &&
+      selectedSummary.med14d >= minP &&
+      selectedSummary.med14d <= maxP
+        ? yOf(selectedSummary.med14d)
         : null;
 
     return { W, H, padY, coords, lineD, areaD, minP, maxP, med14Y };
-  }, [points, range, summary?.med14d]);
+  }, [points, range, selectedSummary?.med14d]);
 
   const activePoint =
     hoverIdx !== null && chart && chart.coords[hoverIdx]
@@ -118,8 +147,8 @@ export function PriceHistoryChart({
         : null;
 
   const itemTiming = useMemo(
-    () => (summary ? computeItemSellTiming(summary, currentFloor) : null),
-    [summary, currentFloor]
+    () => (selectedSummary ? computeItemSellTiming(selectedSummary, selectedFloor) : null),
+    [selectedSummary, selectedFloor]
   );
 
   const hourlyTiming = useMemo(
@@ -127,59 +156,70 @@ export function PriceHistoryChart({
     [hourlyPoints]
   );
 
-  if (!summary && range === "30d") {
-    return (
-      <div className="px-3 py-2.5 rounded-[8px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)] flex items-center justify-between gap-2 text-[11px] text-[#667080]">
-        <span className="inline-flex items-center gap-1.5">
-          <Activity className="w-3.5 h-3.5 text-[#c67df7]" />
-          No daily history recorded for this item yet.
-        </span>
-        <button
-          type="button"
-          onClick={() => setRange("7d-hourly")}
-          className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[10.5px] font-semibold text-[#c5cbd6] cursor-pointer"
-        >
-          Load 7d Hourly
-        </button>
-      </div>
-    );
-  }
+  const houseActivity = useMemo(
+    () => (selectedSummary ? computeHouseActivity(selectedSummary, selectedFloor) : null),
+    [selectedSummary, selectedFloor]
+  );
 
   return (
     <div className="p-3 rounded-[8px] bg-[#0c0f14] border border-[rgba(168,186,206,0.14)] space-y-2.5">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-3 text-[11px]">
-          <span className="inline-flex items-center gap-1.5 font-bold uppercase tracking-wider text-[10px] text-[#c9a36b]">
-            <Activity className="w-3.5 h-3.5 text-[#c67df7]" />
-            Horde AH Price History
-          </span>
-          {summary?.med14d && (
-            <span className="text-[#909aa8]">
-              14d med: <Money value={summary.med14d} size="sm" tone="gold" />
-            </span>
-          )}
-          {summary?.low14d && summary?.high14d && (
-            <span className="text-[#667080] hidden sm:inline">
-              14d range: <Money value={summary.low14d} size="sm" tone="muted" /> –{" "}
-              <Money value={summary.high14d} size="sm" tone="muted" />
-            </span>
-          )}
-          {summary?.trend7dPct !== null && summary?.trend7dPct !== undefined && (
-            <span
-              className={`font-semibold tabular ${
-                summary.trend7dPct <= -10
-                  ? "text-[#8fd494]"
-                  : summary.trend7dPct >= 15
-                    ? "text-[#f07a62]"
-                    : "text-[#909aa8]"
+        <div className="flex flex-wrap items-center gap-2.5 text-[11px]">
+          {/* House Toggle: Horde AH vs Blackwater (BW) separate price & volume history */}
+          <div className="inline-flex items-center gap-0.5 rounded-[6px] bg-[#141922] p-0.5 border border-[rgba(168,186,206,0.14)]">
+            <button
+              type="button"
+              onClick={() => setActiveHouse("horde")}
+              className={`px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                activeHouse === "horde"
+                  ? "bg-[#c67df7]/20 text-[#e4c2ff]"
+                  : "text-[#909aa8] hover:text-[#f1efe9]"
               }`}
             >
-              7d: {summary.trend7dPct > 0 ? `+${summary.trend7dPct}%` : `${summary.trend7dPct}%`}
+              <Activity className="w-3 h-3 text-[#c67df7]" />
+              Horde AH
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveHouse("bw")}
+              className={`px-2 py-0.5 rounded-[4px] text-[10.5px] font-bold inline-flex items-center gap-1 cursor-pointer transition-colors ${
+                activeHouse === "bw"
+                  ? "bg-[#e0ad4a]/22 text-[#ffdf8e]"
+                  : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
+            >
+              <span className="w-1.5 h-1.5 rounded-full bg-[#e0ad4a]" />
+              Blackwater (BW)
+            </button>
+          </div>
+
+          {selectedSummary?.med14d && (
+            <span className="text-[#909aa8]">
+              14d med: <Money value={selectedSummary.med14d} size="sm" tone="gold" />
             </span>
           )}
-          {currentFloor && summary?.med14d && currentFloor >= summary.med14d * 1.9 && (
+          {selectedSummary?.low14d && selectedSummary?.high14d && (
+            <span className="text-[#667080] hidden sm:inline">
+              14d: <Money value={selectedSummary.low14d} size="xs" tone="muted" /> –{" "}
+              <Money value={selectedSummary.high14d} size="xs" tone="muted" />
+            </span>
+          )}
+          {houseActivity && (
+            <span
+              title={`${isBw ? "Blackwater" : "Horde"}-specific 14d listing presence & average daily inventory churn (separate from shared region volume)`}
+              className={`px-1.5 py-[1px] rounded-[4px] border text-[10px] font-semibold tabular ${
+                ACTIVITY_PILL_STYLES[houseActivity.tier]
+              }`}
+            >
+              {isBw ? "BW " : ""}
+              {houseActivity.label}
+            </span>
+          )}
+          {selectedFloor && selectedSummary?.med14d && selectedFloor >= selectedSummary.med14d * 1.9 && (
             <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#f07a62]/15 text-[#ff9f8c] border border-[#f07a62]/40">
-              Spike Wall (+{Math.round(((currentFloor - summary.med14d) / summary.med14d) * 100)}% vs 14d)
+              {isBw ? "BW " : ""}Spike Wall (+
+              {Math.round(((selectedFloor - selectedSummary.med14d) / selectedSummary.med14d) * 100)}
+              % vs 14d)
             </span>
           )}
         </div>
@@ -192,7 +232,7 @@ export function PriceHistoryChart({
               range === "30d" ? "bg-[#f3c95f]/20 text-[#ffdf8e]" : "text-[#909aa8] hover:text-[#f1efe9]"
             }`}
           >
-            {summary?.daysCovered ?? 30}d Daily
+            {selectedSummary?.daysCovered ?? 28}d Daily
           </button>
           <button
             type="button"
@@ -209,10 +249,23 @@ export function PriceHistoryChart({
 
       {hourlyLoading && range === "7d-hourly" ? (
         <div className="h-[112px] grid place-items-center text-[11px] text-[#909aa8]">
-          Loading 7-day hourly Horde AH history…
+          Loading 7-day hourly {isBw ? "Blackwater (BW)" : "Horde"} AH price &amp; volume history…
         </div>
       ) : hourlyErr && range === "7d-hourly" ? (
         <div className="h-[72px] grid place-items-center text-[11px] text-[#f07a62]">{hourlyErr}</div>
+      ) : !selectedSummary && range === "30d" ? (
+        <div className="h-[72px] px-3 rounded-[6px] bg-[#0a0d13] border border-[rgba(168,186,206,0.08)] flex items-center justify-between gap-2 text-[11px] text-[#848e9c]">
+          <span>
+            No 28-day daily {isBw ? "Blackwater (BW)" : "Horde"} history recorded for this item (rarely or never listed on {isBw ? "Blackwater" : "Horde"}).
+          </span>
+          <button
+            type="button"
+            onClick={() => setRange("7d-hourly")}
+            className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[10.5px] font-semibold text-[#c5cbd6] cursor-pointer shrink-0"
+          >
+            Check 7d Hourly
+          </button>
+        </div>
       ) : chart ? (
         <div className="space-y-1.5">
           <div className="relative">
@@ -228,13 +281,13 @@ export function PriceHistoryChart({
               }}
             >
               <defs>
-                <linearGradient id={`hist-grad-${itemId}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#c67df7" stopOpacity="0.28" />
-                  <stop offset="100%" stopColor="#c67df7" stopOpacity="0.01" />
+                <linearGradient id={gradId} x1="0" y1="0" x2="0" y2="1">
+                  <stop offset="0%" stopColor={strokeColor} stopOpacity="0.28" />
+                  <stop offset="100%" stopColor={strokeColor} stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
-              {/* Supply volume bars along bottom */}
+              {/* House-specific supply volume bars along bottom */}
               {chart.coords.map((c, i) => (
                 <rect
                   key={`q-${i}`}
@@ -243,7 +296,13 @@ export function PriceHistoryChart({
                   width={Math.max(2, 440 / chart.coords.length)}
                   height={c.qtyH}
                   rx="1"
-                  fill={hoverIdx === i ? "rgba(243,201,95,0.45)" : "rgba(168,186,206,0.12)"}
+                  fill={
+                    hoverIdx === i
+                      ? "rgba(243,201,95,0.55)"
+                      : isBw
+                        ? "rgba(224,173,74,0.22)"
+                        : "rgba(168,186,206,0.14)"
+                  }
                 />
               ))}
 
@@ -261,11 +320,11 @@ export function PriceHistoryChart({
               )}
 
               {/* Area + Price line */}
-              <path d={chart.areaD} fill={`url(#hist-grad-${itemId})`} />
+              <path d={chart.areaD} fill={`url(#${gradId})`} />
               <path
                 d={chart.lineD}
                 fill="none"
-                stroke="#c67df7"
+                stroke={strokeColor}
                 strokeWidth="2"
                 strokeLinejoin="round"
                 strokeLinecap="round"
@@ -298,27 +357,33 @@ export function PriceHistoryChart({
           {activePoint && (
             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#909aa8] tabular">
               <span>
-                {formatAxisDate(activePoint.pt.ts, range === "7d-hourly")}
+                {formatAxisDate(activePoint.pt.ts, range === "7d-hourly")} ·{" "}
+                <strong className={isBw ? "text-[#e5bc68]" : "text-[#d5a8fa]"}>
+                  {isBw ? "Blackwater (BW)" : "Horde AH"}
+                </strong>
               </span>
               <span className="inline-flex items-center gap-3">
                 <span>
                   Floor: <Money value={activePoint.pt.minp} size="sm" tone="gold" />
                 </span>
                 <span>
-                  Qty: <span className="text-[#f1efe9] font-semibold">{activePoint.pt.qty.toLocaleString()}</span>
+                  {isBw ? "BW Listed" : "Horde Listed"}:{" "}
+                  <span className="text-[#f1efe9] font-semibold">
+                    {activePoint.pt.qty.toLocaleString()}
+                  </span>
                 </span>
               </span>
             </div>
           )}
 
-          {/* Per-Item Sell Timing Strip (weekday profile in 30d view, peak sell hours in 7d Hourly view) */}
+          {/* Per-Item Sell Timing Strip */}
           {range === "30d" && itemTiming && itemTiming.confidence !== "insufficient" && (
             <div className="pt-2 mt-1 border-t border-[rgba(168,186,206,0.1)] flex flex-col gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#909aa8]">
                     <CalendarClock className="w-3 h-3 text-[#f3c95f]" />
-                    Sell Timing
+                    {isBw ? "BW Sell Timing" : "Sell Timing"}
                   </span>
                   <span
                     className={`px-1.5 py-[1px] rounded-[4px] border text-[10.5px] font-semibold ${ACTION_BADGE_STYLES[itemTiming.action]}`}
@@ -384,7 +449,7 @@ export function PriceHistoryChart({
             <div className="pt-2 mt-1 border-t border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular">
               <span className="inline-flex items-center gap-1.5 text-[#9ee0ad] font-semibold">
                 <Clock className="w-3 h-3" />
-                Best sell hours: {hourlyTiming.bestWindowLabel} {hourlyTiming.tzLabel} (
+                Best {isBw ? "BW " : ""}sell hours: {hourlyTiming.bestWindowLabel} {hourlyTiming.tzLabel} (
                 {hourlyTiming.bestWindowDeltaPct >= 0 ? "+" : ""}
                 {hourlyTiming.bestWindowDeltaPct.toFixed(1)}%)
               </span>

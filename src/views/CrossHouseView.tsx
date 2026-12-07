@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { CROSS_HOUSES, filterCrossHouseDeals } from "../domain/crossHouse.ts";
 import { downloadCsv } from "../domain/csv.ts";
+import type { ItemHistorySummary } from "../domain/history.ts";
 import { copper } from "../domain/money.ts";
 import type {
   CrossHouseDeal,
@@ -25,6 +26,7 @@ import { useSessionState } from "../hooks/useSessionState.ts";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { TransmuteArbRadar } from "../components/TransmuteArbRadar.tsx";
@@ -34,6 +36,10 @@ import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 interface CrossHouseViewProps {
   deals: CrossHouseDeal[];
   houseScans: HouseScans | null;
+  historyMap?: Map<number, ItemHistorySummary> | null;
+  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  hordeHouseId?: number;
+  bwHouseId?: number;
   loading: boolean;
   error: string;
   watchlistSet: ReadonlySet<number>;
@@ -88,12 +94,12 @@ function shortSellabilityHint(deal: CrossHouseDeal): string {
       return `${otherName} is ${copper(deal.otherFactionFloor)}`;
     }
     if (deal.otherFactionFloor === null) {
-      return `Unlisted ${otherName} · ${deal.sellAuctions} BH`;
+      return `Unlisted ${otherName} · ${deal.sellAuctions} BW`;
     }
     if (deal.buyerSavings !== null && deal.buyerSavings > 0) {
       return `${otherName} saves ${copper(deal.buyerSavings)}`;
     }
-    return `${deal.sellAuctions} BH listings`;
+    return `${deal.sellAuctions} BW listings`;
   }
   return `${CROSS_HOUSES[deal.sellHouse]} AH · ${deal.sellAuctions} listed`;
 }
@@ -101,6 +107,10 @@ function shortSellabilityHint(deal: CrossHouseDeal): string {
 export function CrossHouseView({
   deals,
   houseScans,
+  historyMap,
+  bwHistoryMap,
+  hordeHouseId = 113,
+  bwHouseId = 116,
   loading,
   error,
   watchlistSet,
@@ -605,7 +615,36 @@ export function CrossHouseView({
                         </td>
 
                         <td className="py-2.5 px-2 text-right align-middle whitespace-nowrap">
-                          <StockSpeed demand={deal.demand} stockDays={deal.stockDays} stockQty={deal.stockQty} />
+                          {deal.sellHouse === "neutral" && deal.bwActivityTier ? (
+                            <div className="inline-flex flex-col items-end">
+                              <span
+                                title={`Blackwater-only 14d churn (${deal.bwDaysListed14d ?? 0}/14d listed). Region shared demand is ${deal.demand.toFixed(1)}/d.`}
+                                className={`text-[11px] font-bold tabular ${
+                                  deal.bwActivityTier === "active"
+                                    ? "text-[#9ee0ad]"
+                                    : deal.bwActivityTier === "thin"
+                                      ? "text-[#ffdf8e]"
+                                      : "text-[#f6a595]"
+                                }`}
+                              >
+                                BW ~
+                                {(deal.bwDailyChurn ?? 0) >= 10
+                                  ? Math.round(deal.bwDailyChurn ?? 0)
+                                  : (deal.bwDailyChurn ?? 0).toFixed(1)}
+                                /d
+                              </span>
+                              <span className="text-[10px] text-[#788290] tabular">
+                                {deal.bwActivityTier === "active"
+                                  ? "Active BW"
+                                  : deal.bwActivityTier === "thin"
+                                    ? "Thin BW"
+                                    : "Dead BW"}{" "}
+                                · {deal.stockQty.toLocaleString()} qty
+                              </span>
+                            </div>
+                          ) : (
+                            <StockSpeed demand={deal.demand} stockDays={deal.stockDays} stockQty={deal.stockQty} />
+                          )}
                         </td>
 
                         <td className="py-2.5 pl-1 pr-3 text-right">
@@ -685,6 +724,20 @@ export function CrossHouseView({
                                       <div className="mt-1"><Money value={deal.med14d} size="sm" tone="gold" /></div>
                                     </div>
                                   )}
+                                  {deal.bwMed14d && (
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">BW 14d med</div>
+                                      <div className="mt-1"><Money value={deal.bwMed14d} size="sm" tone="gold" /></div>
+                                    </div>
+                                  )}
+                                  {deal.bwActivityTier && (
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">BW 14d churn</div>
+                                      <div className="mt-1 font-semibold text-[#f1efe9] tabular">
+                                        ~{(deal.bwDailyChurn ?? 0).toFixed(1)}/d ({deal.bwDaysListed14d ?? 0}/14d)
+                                      </div>
+                                    </div>
+                                  )}
                                   {deal.deposit24h && (
                                     <div>
                                       <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
@@ -737,6 +790,17 @@ export function CrossHouseView({
                                   </button>
                                 </div>
                               </div>
+
+                              <PriceHistoryChart
+                                itemId={deal.id}
+                                houseId={hordeHouseId}
+                                summary={historyMap?.get(deal.id) ?? null}
+                                currentFloor={deal.prices.horde}
+                                bwHouseId={bwHouseId}
+                                bwSummary={bwHistoryMap?.get(deal.id) ?? null}
+                                currentBwFloor={deal.prices.neutral}
+                                defaultHouse={deal.sellHouse === "neutral" ? "bw" : "horde"}
+                              />
                             </div>
                           </td>
                         </tr>
