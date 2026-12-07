@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCrossHouseDeals } from "../src/domain/crossHouse.ts";
+import { buildDurotarSupplyReport, getDurotarFavorInfo } from "../src/domain/durotarSupply.ts";
 import { buildBwMetaMap, buildHistoryMap, computeHouseActivity, type BulkHistoryFeed } from "../src/domain/history.ts";
 import { buildSessionQueue } from "../src/domain/sessionQueue.ts";
 import {
@@ -421,5 +422,39 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(play).toBeDefined();
     expect(play.qty).toBe(1);
     expect(play.actionStep).toContain("1× (4d CD)");
+  });
+
+  it("builds Durotar Supply & Rep report with Favor costs, live crates/writs, and Orgrimmar cloth math", () => {
+    expect(getDurotarFavorInfo("Runecloth Reagent Bag", "tailoring")).toEqual({
+      favorCost: 60,
+      tradeable: true,
+      slot: "Bag"
+    });
+    expect(getDurotarFavorInfo("Pattern: Gilded Sandals", "tailoring")).toEqual({
+      favorCost: 90,
+      tradeable: false,
+      slot: "Sandals"
+    });
+
+    const scan = {
+      ts: 1_796_000_000,
+      fields: ["id", "bkey", "sfx", "name", "cls", "icon", "q", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate"],
+      rows: [
+        [248699, "", "", "Waylaid Crate: Artisan Curiosities", 0, "", 1, 50, 50, 2000, 100, 400, 0.5],
+        [248684, "", "", "Waylaid Crate: Apprentice Textiles", 0, "", 1, 150, 150, 500, 40, 100, 0.5],
+        [264011, "", "", "Craftsman's Writ: Elixir of Ogre's Strength", 0, "", 3, 200, 200, 50, 15, 20, 0.4],
+        [2592, "", "", "Wool Cloth", 7, "", 1, 100, 100, 500, 20, 200, 0.7],
+        [4306, "", "", "Silk Cloth", 7, "", 1, 200, 200, 500, 20, 200, 0.7],
+        [4338, "", "", "Mageweave Cloth", 7, "", 1, 400, 400, 500, 20, 200, 0.7],
+        [14047, "", "", "Runecloth", 7, "", 1, 500, 500, 1000, 50, 500, 0.8]
+      ]
+    };
+    const rep = buildDurotarSupplyReport(scan, []);
+    expect(rep.cheapestEmptyCrates[0].id).toBe(248699);
+    expect(rep.forgedReceiptCrateCost110).toBe(50 * 110);
+    expect(rep.forgedReceiptCrateCost120).toBe(50 * 120);
+    expect(rep.cheapestWrits[0].id).toBe(264011);
+    expect(rep.orgrimmarInitialClothTotal).toBe(60 * (100 + 200 + 400 + 500));
+    expect(rep.tailoringPatterns.length).toBe(68);
   });
 });

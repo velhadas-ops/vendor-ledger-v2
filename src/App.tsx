@@ -29,6 +29,7 @@ import {
   listKeyDeMatPrices
 } from "./domain/disenchant.ts";
 import { buildDarkmoonMarketReport } from "./domain/events.ts";
+import { buildDurotarSupplyReport } from "./domain/durotarSupply.ts";
 import { buildHistoricalDipDeals } from "./domain/history.ts";
 import { buildMarketSeasonality } from "./domain/sellTiming.ts";
 import { tradePicks } from "./domain/opportunities.ts";
@@ -83,6 +84,7 @@ const WatchlistView = lazy(() =>
 const HASH_TO_VIEW: Record<string, ViewId> = {
   "#sniper": "sniper",
   "#events": "events",
+  "#durotar-supply": "events",
   "#sell-timing": "timing",
   "#trade-now": "trade",
   "#opportunities": "opportunities",
@@ -144,6 +146,9 @@ export function App() {
   const market = useMarketData(prefs.honoredDiscount);
 
   const [view, setView] = useState<ViewId>(initialViewFromHash);
+  const [eventsRequestedTab, setEventsRequestedTab] = useState<"durotar" | null>(() =>
+    typeof window !== "undefined" && location.hash === "#durotar-supply" ? "durotar" : null
+  );
   const [ledgerSub, setLedgerSub] = useState<LedgerSubTab>("pnl");
   const [lookupQuery, setLookupQuery] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -340,6 +345,11 @@ export function App() {
     [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
   );
 
+  const durotarReport = useMemo(
+    () => buildDurotarSupplyReport(market.activeScan ?? market.onlineScan, hordeCraftingDeals),
+    [market.activeScan, market.onlineScan, hordeCraftingDeals]
+  );
+
   const historicalDips = useMemo(
     () =>
       buildHistoricalDipDeals(
@@ -416,8 +426,8 @@ export function App() {
     },
     {
       id: "events",
-      label: "Events",
-      sub: "Darkmoon Faire dips & decks",
+      label: "Events & Rep",
+      sub: "Darkmoon & Durotar Supply",
       count: darkmoonReport.buyNowCount || undefined,
       icon: Sparkles,
       highlight: true
@@ -944,6 +954,18 @@ export function App() {
             {view === "events" && (
               <EventsView
                 report={darkmoonReport}
+                durotarReport={durotarReport}
+                requestedTab={eventsRequestedTab}
+                onClearRequestedTab={() => setEventsRequestedTab(null)}
+                onOpenCraftingDurotar={() => {
+                  try {
+                    sessionStorage.setItem("vl2:crafting:source", JSON.stringify("durotar"));
+                    sessionStorage.setItem("vl2:crafting:prof", JSON.stringify("tailoring"));
+                  } catch {
+                    // ignore storage errors
+                  }
+                  selectView("crafting");
+                }}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
                 bwHistoryMap={market.bwHistoryMap}
@@ -1014,6 +1036,10 @@ export function App() {
                 onToggleIgnored={toggleIgnored}
                 myProfessions={prefs.myProfessions}
                 onSetProfessionSkill={setProfessionSkill}
+                onOpenDurotarGuide={() => {
+                  setEventsRequestedTab("durotar");
+                  selectView("events");
+                }}
               />
             )}
 

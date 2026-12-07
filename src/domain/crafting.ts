@@ -1,3 +1,4 @@
+import { getDurotarFavorInfo } from "./durotarSupply.ts";
 import type { ItemHistorySummary } from "./history.ts";
 import { classicAhDeposit24h, copper, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
@@ -417,7 +418,8 @@ export function filterCraftingDeals(
         (profession === "all" || item.profession === profession) &&
         (source === "all" ||
           (source === "trainer" && item.taughtBy.length === 0) ||
-          (source === "item" && item.taughtBy.length > 0)) &&
+          (source === "item" && item.taughtBy.length > 0) ||
+          (source === "durotar" && getDurotarFavorInfo(item.name, item.profession) !== null)) &&
         (!query ||
           `${item.name} ${item.recipeName} ${item.id} ${item.recipeId || ""} ${item.spell || ""} ${item.taughtBy.join(" ")} ${item.materials.map(material => `${material.name} ${material.id}`).join(" ")}`
             .toLowerCase()

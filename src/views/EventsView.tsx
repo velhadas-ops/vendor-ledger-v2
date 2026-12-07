@@ -1,6 +1,7 @@
-import { Fragment, useDeferredValue, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   ChevronDown,
+  Compass,
   ExternalLink,
   Flame,
   Hammer,
@@ -16,6 +17,7 @@ import {
   TrendingUp
 } from "lucide-react";
 import { buildAuctionatorCappedShoppingList } from "../domain/csv.ts";
+import type { DurotarSupplyReport } from "../domain/durotarSupply.ts";
 import {
   getDarkmoonSchedule,
   type DarkmoonMarketReport,
@@ -29,6 +31,7 @@ import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
+import { DurotarSupplySection } from "../components/DurotarSupplySection.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
@@ -38,6 +41,10 @@ import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface EventsViewProps {
   report: DarkmoonMarketReport;
+  durotarReport?: DurotarSupplyReport | null;
+  requestedTab?: EventsSubTab | null;
+  onClearRequestedTab?: () => void;
+  onOpenCraftingDurotar?: () => void;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
   bwHistoryMap?: Map<number, ItemHistorySummary>;
@@ -51,7 +58,7 @@ interface EventsViewProps {
   onToggleWatchlist: (id: number) => void;
 }
 
-type EventsSubTab = "plays" | "turnins" | "decks" | "mats";
+export type EventsSubTab = "plays" | "turnins" | "decks" | "mats" | "durotar";
 type PlayKindFilter = "all" | DmfTopPlay["kind"];
 type PlaySortKey = "profit" | "roi" | "buyPrice" | "bhPrice" | "refPrice" | "name";
 type TierFilter = "all" | DmfTurnInDef["tier"];
@@ -175,6 +182,10 @@ function HousePriceRow({
 
 export function EventsView({
   report,
+  durotarReport,
+  requestedTab,
+  onClearRequestedTab,
+  onOpenCraftingDurotar,
   houseFloors,
   historyMap,
   bwHistoryMap,
@@ -188,6 +199,13 @@ export function EventsView({
   onToggleWatchlist
 }: EventsViewProps) {
   const [subTab, setSubTab] = useSessionState<EventsSubTab>("events:tab", "plays");
+
+  useEffect(() => {
+    if (requestedTab) {
+      setSubTab(requestedTab);
+      onClearRequestedTab?.();
+    }
+  }, [requestedTab, setSubTab, onClearRequestedTab]);
 
   // Buy Now Plays filters & sorting
   const [playKind, setPlayKind] = useSessionState<PlayKindFilter>("events:playKind", "all");
@@ -375,8 +393,12 @@ export function EventsView({
         icon={DESK_ICONS.events}
         eyebrow="EVENT MARKET INTELLIGENCE"
         eyebrowRight={schedule.headline.toUpperCase()}
-        title="Darkmoon Faire"
-        description={`Pre-event stockpile radar & live Faire arbitrage. ${schedule.subline}. Sort by Net Profit to spot undervalued Card Decks, dipped cards, profitable ticket crafts, and 1g Faire pets.`}
+        title={subTab === "durotar" ? "Durotar Supply & Rep" : "Darkmoon Faire"}
+        description={
+          subTab === "durotar"
+            ? "Step-by-step Horde reputation & Merchant's Favor roadmap for Tailoring and Durotar Supply vendors, paired with live EU PvP Horde crate, writ, and cloth prices."
+            : `Pre-event stockpile radar & live Faire arbitrage. ${schedule.subline}. Sort by Net Profit to spot undervalued Card Decks, dipped cards, profitable ticket crafts, and 1g Faire pets.`
+        }
         accentRgba="rgba(181,137,247,0.16)"
         actions={
           <>
@@ -395,7 +417,8 @@ export function EventsView({
                 ["plays", "Buy Now Plays", Flame, report.buyNowCount],
                 ["turnins", "Ticket Turn-Ins", Ticket, report.turnIns.length],
                 ["decks", "Card Decks", Layers, report.decks.length],
-                ["mats", "Raw Mats & Pets", Package, report.rawMats.length + report.exclusives.length]
+                ["mats", "Raw Mats & Pets", Package, report.rawMats.length + report.exclusives.length],
+                ["durotar", "Durotar Supply & Rep", Compass, durotarReport?.tailoringPatterns.length ?? 68]
               ] as const
             ).map(([key, label, Icon, count]) => (
               <button
@@ -475,6 +498,14 @@ export function EventsView({
           </div>
         </div>
       </DeskHero>
+
+      {/* ==================== SUB-TAB 0: DUROTAR SUPPLY & REP GUIDE ==================== */}
+      {subTab === "durotar" && durotarReport && (
+        <DurotarSupplySection
+          report={durotarReport}
+          onOpenCraftingDurotar={onOpenCraftingDurotar}
+        />
+      )}
 
       {/* ==================== SUB-TAB 1: BUY NOW TOP PLAYS ==================== */}
       {subTab === "plays" && (

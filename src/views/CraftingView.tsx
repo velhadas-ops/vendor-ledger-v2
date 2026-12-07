@@ -18,6 +18,7 @@ import {
   filterCraftingDeals
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import { getDurotarFavorInfo } from "../domain/durotarSupply.ts";
 import type { ItemHistorySummary } from "../domain/history.ts";
 import { copper, speedLabel, stockDaysText } from "../domain/money.ts";
 import type {
@@ -67,6 +68,7 @@ interface CraftingViewProps {
   onToggleIgnored: (id: number) => void;
   myProfessions: Partial<Record<CraftingProfession, number>>;
   onSetProfessionSkill: (prof: CraftingProfession, skill: number | null) => void;
+  onOpenDurotarGuide?: () => void;
 }
 
 type SortKey = "profit" | "dailyPotential" | "roi" | "demand" | "stockDays" | "cost" | "floor" | "name";
@@ -473,7 +475,8 @@ export function CraftingView({
   onToggleWatchlist,
   onToggleIgnored,
   myProfessions,
-  onSetProfessionSkill
+  onSetProfessionSkill,
+  onOpenDurotarGuide
 }: CraftingViewProps) {
   const [house, setHouse] = useSessionState<CraftingHouseKey>("crafting:house", "horde");
   const [profession, setProfession] = useSessionState<CraftingProfession | "all">("crafting:prof", "all");
@@ -484,7 +487,7 @@ export function CraftingView({
   const [minDaily, setMinDaily] = useSessionState("crafting:minDaily", "");
   const [minSaleRate, setMinSaleRate] = useSessionState("crafting:minSaleRate", 0);
   const [maxStockDays, setMaxStockDays] = useSessionState("crafting:maxStock", "");
-  const [sourceFilter, setSourceFilter] = useSessionState<"all" | "trainer" | "item">("crafting:source", "all");
+  const [sourceFilter, setSourceFilter] = useSessionState<"all" | "trainer" | "item" | "durotar">("crafting:source", "all");
   const [sort, setSort] = useSessionState<SortKey>("crafting:sort", "profit");
   const [direction, setDirection] = useSessionState<"asc" | "desc">("crafting:dir", "desc");
   const [limit, setLimit] = useState(60);
@@ -870,14 +873,36 @@ export function CraftingView({
 
             <select
               value={sourceFilter}
-              onChange={e => setSourceFilter(e.target.value as "all" | "trainer" | "item")}
+              onChange={e => setSourceFilter(e.target.value as "all" | "trainer" | "item" | "durotar")}
               aria-label="Recipe source"
               className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
             >
               <option value="all" className="bg-[#12161d]">Any source</option>
               <option value="trainer" className="bg-[#12161d]">Trainer / spell</option>
               <option value="item" className="bg-[#12161d]">Recipe item</option>
+              <option value="durotar" className="bg-[#12161d]">Durotar Supply (Favor)</option>
             </select>
+
+            <button
+              type="button"
+              onClick={() => setSourceFilter(s => (s === "durotar" ? "all" : "durotar"))}
+              title="Filter to Durotar Supply and Logistics Merchant's Favor patterns (shows Favor cost on each recipe)"
+              className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                sourceFilter === "durotar" ? "fv-pill-active" : "fv-pill"
+              }`}
+            >
+              <span>Durotar Supply</span>
+            </button>
+
+            {onOpenDurotarGuide && (
+              <button
+                type="button"
+                onClick={onOpenDurotarGuide}
+                className="h-9 px-2.5 rounded-[8px] text-xs font-semibold fv-btn-ghost text-[#ffdf8e] border-[#f3c95f]/30 hover:border-[#f3c95f]/60 inline-flex items-center gap-1 cursor-pointer"
+              >
+                <span>Rep &amp; Favor Guide →</span>
+              </button>
+            )}
 
             <select
               value={sort}
@@ -1141,18 +1166,53 @@ export function CraftingView({
                                         <span className="text-[#eea08e]">{cooldownText(deal.cooldownHours)}</span>
                                       </>
                                     )}
+                                    {(() => {
+                                      const favor = getDurotarFavorInfo(deal.name, deal.profession);
+                                      if (!favor) return null;
+                                      return (
+                                        <>
+                                          <span className="fv-sep" />
+                                          <span
+                                            title={
+                                              favor.tradeable
+                                                ? `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — AH-tradeable gold-maker`
+                                                : `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — BoP personal gear`
+                                            }
+                                            className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/35"
+                                          >
+                                            {favor.favorCost} Favor{favor.tradeable ? " · AH" : " · BoP"}
+                                          </span>
+                                        </>
+                                      );
+                                    })()}
                                   </div>
                                 </div>
                               </div>
                             </td>
 
                             <td className="py-2.5 px-3 text-right hidden xl:table-cell">
-                              <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#c9a36b]">
-                                {deal.taughtBy.length ? "RECIPE ITEM" : "TRAINER"}
-                              </div>
-                              <div className="text-[11px] text-[#667080] truncate max-w-[145px] ml-auto">
-                                {deal.taughtByNames[0] || "Profession trainer"}
-                              </div>
+                              {(() => {
+                                const favor = getDurotarFavorInfo(deal.name, deal.profession);
+                                return favor ? (
+                                  <>
+                                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#ffdf8e]">
+                                      DUROTAR SUPPLY
+                                    </div>
+                                    <div className="text-[11px] text-[#c9a36b] truncate max-w-[145px] ml-auto">
+                                      {favor.favorCost} Merchant's Favor
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#c9a36b]">
+                                      {deal.taughtBy.length ? "RECIPE ITEM" : "TRAINER"}
+                                    </div>
+                                    <div className="text-[11px] text-[#667080] truncate max-w-[145px] ml-auto">
+                                      {deal.taughtByNames[0] || "Profession trainer"}
+                                    </div>
+                                  </>
+                                );
+                              })()}
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">

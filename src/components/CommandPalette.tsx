@@ -29,7 +29,7 @@ interface CommandPaletteProps {
 
 const VIEWS: { id: ViewId; label: string; desc: string }[] = [
   { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, DE sniper & rare vendor spawns" },
-  { id: "events", label: "Events · Darkmoon Faire", desc: "Pre-event dips, 1,200-ticket turn-ins, Card Decks & vendor pets" },
+  { id: "events", label: "Events & Rep · Darkmoon / Durotar Supply", desc: "Durotar Supply & Logistics rep guide, Tailoring Favor patterns, Waylaid Crates, Writs & Darkmoon Faire" },
   { id: "timing", label: "Sell timing", desc: "Best days & hours to sell higher · 28d heatmap & 24h intraday clock" },
   { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips" },
   { id: "crafting", label: "Crafting profits", desc: "9 professions with vendor-mat & BW hints" },
