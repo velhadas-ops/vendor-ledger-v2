@@ -32,7 +32,7 @@ export interface ParsedItemTooltip {
   name: string;
   quality: number;
   icon: string;
-  source: "wowhead" | "forever";
+  source: "umbral" | "wowhead" | "forever";
   lines: TooltipLine[];
 }
 
@@ -42,6 +42,7 @@ export interface ForeverTooltipContext {
   sellbacks: SellbackCatalog | null;
   recipeData: CraftingRecipeFeed | null;
   itemCatalog: ItemCatalog | null;
+  hordeHouseId?: number;
 }
 
 const ITEM_CLASS_LABELS: Readonly<Record<number, string>> = Object.freeze({
@@ -257,6 +258,90 @@ export function parseWowheadTooltipPayload(
   };
 }
 
+export interface UmbralTooltipLine {
+  t?: string;
+  r?: string;
+  c?: string;
+  k?: string;
+  m?: number;
+}
+
+export interface UmbralTooltipPayload {
+  id?: number;
+  name?: string;
+  q?: number;
+  icon?: string;
+  lines?: UmbralTooltipLine[];
+  price?: { minp?: number; mkt?: number; qty?: number; ts?: number };
+}
+
+/**
+ * Parses Umbral Market's native WoW Forever tooltip JSON (`/api/forever/v1/item/{id}/tooltip`),
+ * supporting both classic items and 200,000+ WoW Forever custom items.
+ */
+export function parseUmbralTooltipPayload(
+  id: number,
+  payload: UmbralTooltipPayload
+): ParsedItemTooltip {
+  const name = String(payload.name || `Item #${id}`);
+  const quality = Number.isFinite(Number(payload.q)) ? Number(payload.q) : 1;
+  const icon = String(payload.icon || "");
+  const lines: TooltipLine[] = [{ tone: "title", text: name, quality }];
+
+  for (const row of payload.lines || []) {
+    if (row.k === "hr" || row.k === "sp") {
+      lines.push({ tone: "divider", text: "" });
+      continue;
+    }
+    if (row.k === "money" && typeof row.m === "number" && row.m > 0) {
+      lines.push({
+        tone: "sellprice",
+        text: (row.t || "Sell Price").replace(/:\s*$/, ""),
+        copperValue: row.m
+      });
+      continue;
+    }
+    const text = String(row.t || "").trim();
+    const rightText = row.r ? String(row.r).trim() : undefined;
+    if (!text && !rightText) continue;
+    if (rightText) {
+      lines.push({ tone: "split", text, rightText });
+      continue;
+    }
+    const tone: TooltipLineTone =
+      row.c === "g"
+        ? "green"
+        : row.c === "y"
+          ? "gold"
+          : row.c === "gr"
+            ? "muted"
+            : row.c === "r"
+              ? "amber"
+              : row.k === "desc" || row.k === "set"
+                ? "amber"
+                : "white";
+    lines.push({ tone, text });
+  }
+
+  if (payload.price?.minp && payload.price.minp > 0) {
+    lines.push({ tone: "divider", text: "" });
+    lines.push({
+      tone: "sellprice",
+      text: `Horde AH (${payload.price.qty ?? 1} listed)`,
+      copperValue: payload.price.minp
+    });
+  }
+
+  return {
+    id,
+    name,
+    quality,
+    icon,
+    source: "umbral",
+    lines: lines.slice(0, 28)
+  };
+}
+
 /**
  * Builds a rich WoW-style fallback tooltip for WoW Forever custom items
  * (items not present on Classic Era Wowhead, e.g. IDs >= 200000).
@@ -407,22 +492,17 @@ export async function fetchItemTooltip(
 
   const promise = (async (): Promise<ParsedItemTooltip> => {
     try {
-      // WoW Forever custom item IDs >= 200000 aren't in Classic Era Wowhead; resolve locally immediately
-      if (id < 200000) {
-        const res = await fetch(`https://nether.wowhead.com/tooltip/item/${id}?dataEnv=4&locale=0`);
-        if (res.ok) {
-          const data = (await res.json()) as {
-            name?: string;
-            quality?: number;
-            icon?: string;
-            tooltip?: string;
-            error?: string;
-          };
-          if (!data.error && data.tooltip) {
-            const parsed = parseWowheadTooltipPayload(id, data);
-            tooltipCache.set(id, parsed);
-            return parsed;
-          }
+      const houseId = ctx.hordeHouseId ?? 113;
+      const res = await fetch(
+        `https://umbralmarket.com/api/forever/v1/item/${id}/tooltip?region=eu&house=${houseId}`,
+        { cache: "default" }
+      );
+      if (res.ok) {
+        const data = (await res.json()) as UmbralTooltipPayload;
+        if (data && Array.isArray(data.lines) && data.lines.length > 0) {
+          const parsed = parseUmbralTooltipPayload(id, data);
+          tooltipCache.set(id, parsed);
+          return parsed;
         }
       }
     } catch {

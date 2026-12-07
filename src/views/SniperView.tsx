@@ -16,6 +16,7 @@ import {
 } from "lucide-react";
 import { buildAuctionatorCappedShoppingList, buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import type { DeMatPriceSummary, DisenchantDeal } from "../domain/disenchant.ts";
+import type { HistoricalDipDeal, ItemHistorySummary } from "../domain/history.ts";
 import {
   buildHubWaypointLoops,
   evaluateRareVendorTimer,
@@ -36,18 +37,24 @@ import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { DisenchantSniperSection } from "../components/DisenchantSniperSection.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
+import { MarketDipsSection } from "../components/MarketDipsSection.tsx";
 import { Money } from "../components/Money.tsx";
+import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
   deals: SniperDeal[];
+  historicalDips: HistoricalDipDeal[];
   disenchantSnipes: DisenchantDeal[];
   craftDeShuffles: DisenchantDeal[];
   deKeyMatPrices: DeMatPriceSummary[];
   rareVendorSpawns: RareVendorSpawnRow[];
   rareVendorChecks: Readonly<Record<number, RareVendorCheckEntry>>;
+  historyMap?: Map<number, ItemHistorySummary>;
+  hordeHouseId?: number;
+  historyLoading?: boolean;
   nowMs: number;
   loading: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -59,7 +66,7 @@ interface SniperViewProps {
 
 type SortKey = NonNullable<SniperFilterState["sort"]>;
 type SegmentKey = NonNullable<SniperFilterState["segment"]>;
-type SniperMode = "gear" | "de" | "vendors";
+type SniperMode = "gear" | "dips" | "de" | "vendors";
 type RareSortKey = NonNullable<RareVendorFilterState["sort"]>;
 
 const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
@@ -74,11 +81,15 @@ const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
 
 export function SniperView({
   deals,
+  historicalDips,
   disenchantSnipes,
   craftDeShuffles,
   deKeyMatPrices,
   rareVendorSpawns,
   rareVendorChecks,
+  historyMap,
+  hordeHouseId = 113,
+  historyLoading = false,
   nowMs,
   loading,
   watchlistSet,
@@ -451,6 +462,19 @@ export function SniperView({
             </button>
             <button
               type="button"
+              onClick={() => setMode("dips")}
+              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mode === "dips" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
+            >
+              <TrendingDown className="w-3.5 h-3.5 text-[#8fd494]" />
+              <span>14d Market Dips</span>
+              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#8fd494]/20 text-[#9ee0ad] tabular">
+                {historicalDips.length}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setMode("de")}
               className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 mode === "de" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
@@ -478,7 +502,40 @@ export function SniperView({
           </div>
         </div>
 
-        {mode === "de" ? (
+        {mode === "dips" ? (
+          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">14D MARKET DIPS</div>
+              <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{historicalDips.length.toLocaleString()}</div>
+              <div className="text-[11px] text-[#667080]">Fast mats &amp; consumables ≥15% below 14d med</div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP DIP PROFIT</div>
+              <div className="mt-1">
+                {historicalDips[0] ? (
+                  <Money value={historicalDips[0].estProfit} sign="+" tone="positive" />
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {historicalDips[0] ? `${historicalDips[0].name} (−${historicalDips[0].discountVs14dPct}%)` : "Loading 30d history"}
+              </div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AT 14D LOW</div>
+              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">
+                {historicalDips.filter(d => d.isAt14dLow).length}
+              </div>
+              <div className="text-[11px] text-[#667080]">Trading within 8% of 2-week bottom</div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">HISTORY DEPTH</div>
+              <div className="text-[16px] font-bold text-[#c67df7] mt-1">30d Daily + 7d Hourly</div>
+              <div className="text-[11px] text-[#667080]">Click any item for live price chart</div>
+            </div>
+          </div>
+        ) : mode === "de" ? (
           <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AH DE SNIPES</div>
@@ -574,7 +631,18 @@ export function SniperView({
         )}
       </DeskHero>
 
-      {mode === "de" ? (
+      {mode === "dips" ? (
+        <MarketDipsSection
+          deals={historicalDips}
+          hordeHouseId={hordeHouseId}
+          loading={loading}
+          historyLoading={historyLoading}
+          watchlistSet={watchlistSet}
+          ignoredSet={ignoredSet}
+          onToggleWatchlist={onToggleWatchlist}
+          onToggleIgnored={onToggleIgnored}
+        />
+      ) : mode === "de" ? (
         <DisenchantSniperSection
           ahDeals={disenchantSnipes}
           craftDeals={craftDeShuffles}
@@ -1305,7 +1373,14 @@ export function SniperView({
                       {open && (
                         <tr>
                           <td colSpan={7} className="p-0">
-                            <div className="fv-det px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                              <PriceHistoryChart
+                                itemId={deal.id}
+                                houseId={hordeHouseId}
+                                summary={historyMap?.get(deal.id)}
+                                currentFloor={deal.floor}
+                              />
+                              <div className="flex flex-wrap items-center justify-between gap-4">
                               <div className="flex flex-wrap items-center gap-6">
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Buy on Horde AH</div>
@@ -1365,6 +1440,7 @@ export function SniperView({
                                   <EyeOff className="w-3.5 h-3.5" />
                                   Hide
                                 </button>
+                              </div>
                               </div>
                             </div>
                           </td>

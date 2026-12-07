@@ -8,6 +8,11 @@ import {
 } from "../src/domain/disenchant.ts";
 import { buildDarkmoonMarketReport, getDarkmoonSchedule } from "../src/domain/events.ts";
 import {
+  buildHistoricalDipDeals,
+  buildHistoryMap,
+  evaluatePriceAgainstHistory
+} from "../src/domain/history.ts";
+import {
   AH_CUT,
   buildFirstAidBooks,
   buildOpportunities,
@@ -35,7 +40,7 @@ import {
 } from "../src/domain/crossHouse.ts";
 import { buildItemLookup, searchItemLookup } from "../src/domain/lookup.ts";
 import { evaluateCooldowns, formatCooldownRemaining } from "../src/domain/cooldowns.ts";
-import { buildForeverFallbackTooltip } from "../src/domain/itemTooltip.ts";
+import { buildForeverFallbackTooltip, parseUmbralTooltipPayload } from "../src/domain/itemTooltip.ts";
 import { evaluatePriceAlerts } from "../src/domain/priceAlerts.ts";
 import {
   buildHubWaypointLoops,
@@ -869,5 +874,84 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     const sched = getDarkmoonSchedule(activeSunday);
     expect(sched.status).toBe("active");
     expect(sched.waypoint).toContain("/way ");
+  });
+
+  it("uses bulk 30d /history to catch 1-day Portals Deck walls, detect 14d Market Dips, and parse Umbral Forever tooltips", () => {
+    const days = [1, 2, 3, 4, 5, 6, 7].map(d => 1_796_000_000 + d * 86_400);
+    const historyMap = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        // Portals Deck normally ~21g all week, then spiked to 120g today
+        "19277": [
+          [200_000, 220_000, 220_000, 8],
+          [210_000, 220_000, 220_000, 8],
+          [220_000, 230_000, 230_000, 7],
+          [215_000, 225_000, 225_000, 9],
+          [195_000, 210_000, 210_000, 10],
+          [205_000, 215_000, 215_000, 8],
+          [1_200_000, 1_200_000, 1_200_000, 1]
+        ],
+        // Plaguebloom normally 1g 50s all week, dipped today to 95s (-37% vs 14d med!)
+        "13466": [
+          [15_000, 15_500, 15_500, 200],
+          [14_800, 15_000, 15_000, 210],
+          [15_200, 15_500, 15_500, 190],
+          [15_000, 15_200, 15_200, 220],
+          [14_900, 15_100, 15_100, 230],
+          [15_100, 15_400, 15_400, 210],
+          [9_500, 10_000, 10_000, 350]
+        ]
+      }
+    });
+
+    const portalsHist = historyMap.get(19277)!;
+    expect(portalsHist.med14d).toBe(207_500); // excludes today's 120g spike from baseline!
+    const evalWall = evaluatePriceAgainstHistory(1_200_000, portalsHist);
+    expect(evalWall.isWallTrap).toBe(true);
+
+    // Confirm Portals Deck 120g wall is caught and NOT pushed as fake +91g deck arbitrage
+    const scan = makeScan([
+      [19277, "", "", "Portals Deck", 4, "", 15, 1_200_000, 1_200_000, 1_200_000, 1, 1, 463, 0.3, 0.1],
+      [19276, "", "", "Ace of Portals", 3, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19278, "", "", "Two of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19279, "", "", "Three of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19280, "", "", "Four of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19281, "", "", "Five of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19282, "", "", "Six of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19283, "", "", "Seven of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [19284, "", "", "Eight of Portals", 2, "", 15, 20_000, 20_000, 20_000, 5, 5, 0, 4, 0.2],
+      [13466, "", "", "Plaguebloom", 1, "", 7, 9_500, 10_000, 10_000, 350, 30, -35, 180, 0.7]
+    ]);
+    const report = buildDarkmoonMarketReport(scan, { historyMap });
+    const portals = report.decks.find(d => d.deckId === 19277)!;
+    expect(portals.isSpikeTrap).toBe(true);
+    expect(report.topPlays.some(p => p.id === 19277 && p.kind === "deck")).toBe(false);
+
+    // Historical 14d Market Dips detects Plaguebloom at its 14d low
+    const dips = buildHistoricalDipDeals(scan, historyMap);
+    expect(dips).toHaveLength(1);
+    expect(dips[0].id).toBe(13466);
+    expect(dips[0].isAt14dLow).toBe(true);
+    expect(dips[0].discountVs14dPct).toBeGreaterThanOrEqual(35);
+
+    // Native Umbral Forever tooltip parser
+    const tip = parseUmbralTooltipPayload(1728, {
+      id: 1728,
+      name: "Teebu's Blazing Longsword",
+      q: 4,
+      icon: "inv_sword_22",
+      lines: [
+        { t: "Item Level 65", c: "y" },
+        { t: "Main Hand", r: "Sword" },
+        { t: "Chance on hit: Blasts a target for 140 Fire damage.", c: "g" },
+        { k: "money", t: "Sell Price:", m: 87008 }
+      ],
+      price: { minp: 120_000_000, qty: 1 }
+    });
+    expect(tip.source).toBe("umbral");
+    expect(tip.lines.some(l => l.tone === "split" && l.rightText === "Sword")).toBe(true);
+    expect(tip.lines.some(l => l.tone === "sellprice" && l.copperValue === 87008)).toBe(true);
+    expect(tip.lines.some(l => l.tone === "sellprice" && l.copperValue === 120_000_000)).toBe(true);
   });
 });

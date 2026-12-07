@@ -1,5 +1,6 @@
+import { evaluatePriceAgainstHistory, type ItemHistorySummary } from "./history.ts";
 import { stockCoverage } from "./money.ts";
-import type { AuctionScan } from "./types.ts";
+import type { AuctionScan, HouseKey } from "./types.ts";
 
 export type EventBuySignal = "buy-dip" | "craft-profit" | "stockpile" | "spiked" | "watch";
 
@@ -32,6 +33,9 @@ export interface DmfTurnInRow extends DmfTurnInDef {
   costFor1200Tickets: number | null;
   craftCost: number | null;
   craftProfit: number | null;
+  med14d: number | null;
+  trend7dPct: number | null;
+  isWallTrap: boolean;
   signal: EventBuySignal;
   signalNote: string;
 }
@@ -58,11 +62,14 @@ export interface DmfDeckRow {
   icon: string;
   deckFloor: number | null;
   deckMedian: number;
+  deckMed14d: number | null;
   deckQty: number;
   deckDemand: number;
+  isSpikeTrap: boolean;
+  spikeTrapReason: string | null;
   assembleCost: number | null;
   missingCardCount: number;
-  assembleProfit: number | null; // floor(deckFloor * 0.95) - assembleCost
+  assembleProfit: number | null; // floor(safeDeckPrice * 0.95) - assembleCost
   assembleRoi: number | null;
   cards: DmfDeckCardRow[];
 }
@@ -89,6 +96,8 @@ export interface DmfSpecialItemRow extends DmfSpecialItemDef {
   stockDays: number | null;
   discountVsMedianPct: number | null;
   vendorFlipProfit: number | null;
+  med14d: number | null;
+  trend7dPct: number | null;
   signal: EventBuySignal;
   signalNote: string;
 }
@@ -683,19 +692,30 @@ export function getDarkmoonSchedule(nowMs = Date.now()): {
   };
 }
 
-export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefined): DarkmoonMarketReport {
+export function buildDarkmoonMarketReport(
+  hordeScan: AuctionScan | null | undefined,
+  options: {
+    historyMap?: Map<number, ItemHistorySummary> | null;
+    houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
+  } = {}
+): DarkmoonMarketReport {
   const byId = indexPlainScan(hordeScan);
+  const historyMap = options.historyMap ?? null;
+  const houseFloors = options.houseFloors ?? null;
   const topPlays: DmfTopPlay[] = [];
 
   // 1. Ticket Turn-Ins
   const turnIns: DmfTurnInRow[] = DMF_TURN_INS.map(def => {
     const live = byId.get(def.id);
+    const hist = historyMap?.get(def.id);
     const floor = live?.floor ?? null;
-    const median = live?.median ?? 0;
+    const med14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const median = med14d ?? (live?.median ?? 0);
     const qty = live?.qty ?? 0;
     const change24 = live?.change24 ?? 0;
     const demand = live?.demand ?? 0;
     const saleRate = live?.saleRate ?? 0;
+    const evalHist = evaluatePriceAgainstHistory(floor, hist);
 
     let craftCost: number | null = null;
     if (def.craftReagents) {
@@ -719,7 +739,13 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
     const costFor1200Tickets =
       def.tier === "20-ticket" && costPerTurnIn !== null ? costPerTurnIn * 60 : null;
 
-    const sig = classifyPreEventSignal(floor, median, change24, demand, craftProfit);
+    const sig = evalHist.isWallTrap
+      ? {
+          signal: "spiked" as EventBuySignal,
+          note: `Wall trap: ${evalHist.pctVs14d ?? 0}% above 14d median — don't buy`,
+          discountPct: evalHist.pctVs14d !== null ? -evalHist.pctVs14d : null
+        }
+      : classifyPreEventSignal(floor, median, change24, demand, craftProfit);
 
     const row: DmfTurnInRow = {
       ...def,
@@ -738,11 +764,14 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
       costFor1200Tickets,
       craftCost,
       craftProfit,
+      med14d,
+      trend7dPct: hist?.trend7dPct ?? null,
+      isWallTrap: evalHist.isWallTrap,
       signal: sig.signal,
       signalNote: sig.note
     };
 
-    if (floor !== null && (sig.signal === "buy-dip" || sig.signal === "craft-profit")) {
+    if (floor !== null && !evalHist.isWallTrap && (sig.signal === "buy-dip" || sig.signal === "craft-profit")) {
       const estProfit =
         sig.signal === "craft-profit" && craftProfit
           ? craftProfit
@@ -772,22 +801,29 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
   // 2. Darkmoon Card Decks + Individual Card Dip Snipes
   const decks: DmfDeckRow[] = DMF_DECK_DEFS.map(def => {
     const deckLive = byId.get(def.deckId);
+    const deckHist = historyMap?.get(def.deckId);
+    const deckAllyFloor = houseFloors?.get(def.deckId)?.alliance ?? null;
     let assembleSum = 0;
     let missingCardCount = 0;
 
     const cards: DmfDeckCardRow[] = def.cards.map(c => {
       const cl = byId.get(c.id);
+      const ch = historyMap?.get(c.id);
       const floor = cl?.floor ?? null;
-      const median = cl?.median ?? 0;
+      const median = (ch && ch.daysCovered >= 4 && ch.med14d) ? ch.med14d : (cl?.median ?? 0);
       const change24 = cl?.change24 ?? 0;
       const discountPct = floor !== null && median > 0 ? Math.round(((median - floor) / median) * 100) : null;
-      const isDip = floor !== null && (change24 <= -18 || (discountPct !== null && discountPct >= 18));
+      const evalCard = evaluatePriceAgainstHistory(floor, ch);
+      const isDip =
+        floor !== null &&
+        !evalCard.isWallTrap &&
+        (change24 <= -18 || (discountPct !== null && discountPct >= 18));
 
       if (floor !== null) assembleSum += floor;
       else missingCardCount++;
 
       if (isDip && floor !== null) {
-        const target = Math.max(median, Math.round(floor * 1.25));
+        const target = median > floor ? median : Math.round(floor * 1.25);
         const estProfit = Math.floor(target * 0.95) - floor;
         if (estProfit >= 3000) {
           topPlays.push({
@@ -799,13 +835,13 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
             badge: "Card Dip",
             signal: "buy-dip",
             buyPrice: floor,
-            refPrice: median || target,
+            refPrice: target,
             estProfit,
             reason:
-              change24 <= -18
-                ? `${Math.round(change24)}% 24h crash — ${def.deckName} card`
-                : `${discountPct}% below median — ${def.deckName} card`,
-            maxBuyCap: Math.max(1, Math.floor((median || floor) * 0.88)),
+              discountPct !== null && discountPct >= 18
+                ? `${discountPct}% below ${ch && ch.daysCovered >= 4 ? "14d median" : "median"} — ${def.deckName} card`
+                : `${Math.round(change24)}% 24h crash — ${def.deckName} card`,
+            maxBuyCap: Math.max(1, Math.floor((target || floor) * 0.88)),
             suggestedQty: 1
           });
         }
@@ -828,12 +864,54 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
 
     const assembleCost = missingCardCount === 0 ? assembleSum : null;
     const deckFloor = deckLive?.floor ?? null;
+    const deckMed14d = deckHist && deckHist.daysCovered >= 4 ? deckHist.med14d : null;
+    const deckEval = evaluatePriceAgainstHistory(deckFloor, deckHist);
+    const lowStockSpike =
+      deckFloor !== null && (deckLive?.qty ?? 0) <= 2 && (deckLive?.change24 ?? 0) >= 120;
+    const allyWallTrap =
+      deckFloor !== null &&
+      deckAllyFloor !== null &&
+      (deckLive?.qty ?? 0) <= 2 &&
+      deckFloor >= Math.round(deckAllyFloor * 2.2);
+    const isSpikeTrap = deckEval.isWallTrap || lowStockSpike || allyWallTrap;
+
+    let spikeTrapReason: string | null = null;
+    if (isSpikeTrap) {
+      if (deckEval.isWallTrap && deckMed14d) {
+        spikeTrapReason = `14d median is ${Math.round(deckMed14d / 10000)}g (+${deckEval.pctVs14d ?? 0}% spike wall)`;
+      } else if (allyWallTrap && deckAllyFloor) {
+        spikeTrapReason = `Thin listing vs Alliance ${Math.round(deckAllyFloor / 10000)}g`;
+      } else {
+        spikeTrapReason = `+${Math.round(deckLive?.change24 ?? 0)}% thin-stock spike (${deckLive?.qty ?? 0} listed)`;
+      }
+    }
+
+    // Use realistic resale cap when current Horde floor is a spike trap
+    const effectiveDeckResale =
+      deckFloor === null
+        ? null
+        : isSpikeTrap
+          ? Math.min(
+              deckFloor,
+              deckEval.safeReference ?? deckFloor,
+              deckAllyFloor ? Math.round(deckAllyFloor * 1.25) : deckFloor
+            )
+          : deckFloor;
+
     const assembleProfit =
-      assembleCost !== null && deckFloor !== null ? Math.floor(deckFloor * 0.95) - assembleCost : null;
+      assembleCost !== null && effectiveDeckResale !== null
+        ? Math.floor(effectiveDeckResale * 0.95) - assembleCost
+        : null;
     const assembleRoi =
       assembleProfit !== null && assembleCost && assembleCost > 0 ? assembleProfit / assembleCost : null;
 
-    if (assembleProfit !== null && assembleProfit >= 15_000 && assembleCost !== null && deckFloor !== null) {
+    if (
+      !isSpikeTrap &&
+      assembleProfit !== null &&
+      assembleProfit >= 15_000 &&
+      assembleCost !== null &&
+      deckFloor !== null
+    ) {
       topPlays.push({
         id: def.deckId,
         name: def.deckName,
@@ -858,9 +936,12 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
       role: def.role,
       icon: deckLive?.icon || "",
       deckFloor,
-      deckMedian: deckLive?.median ?? 0,
+      deckMedian: deckMed14d ?? (deckLive?.median ?? 0),
+      deckMed14d,
       deckQty: deckLive?.qty ?? 0,
       deckDemand: deckLive?.demand ?? 0,
+      isSpikeTrap,
+      spikeTrapReason,
       assembleCost,
       missingCardCount,
       assembleProfit,
@@ -872,8 +953,10 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
   // 3. Raw Mats & DMF Exclusives
   const buildSpecial = (def: DmfSpecialItemDef): DmfSpecialItemRow => {
     const live = byId.get(def.id);
+    const hist = historyMap?.get(def.id);
     const floor = live?.floor ?? null;
-    const median = live?.median ?? 0;
+    const med14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const median = med14d ?? (live?.median ?? 0);
     const qty = live?.qty ?? 0;
     const change24 = live?.change24 ?? 0;
     const demand = live?.demand ?? 0;
@@ -933,6 +1016,8 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
       stockDays: stockCoverage(qty, demand),
       discountVsMedianPct: sig.discountPct,
       vendorFlipProfit,
+      med14d,
+      trend7dPct: hist?.trend7dPct ?? null,
       signal: vendorFlipProfit !== null && vendorFlipProfit >= 10_000 ? "buy-dip" : sig.signal,
       signalNote:
         vendorFlipProfit !== null && vendorFlipProfit >= 10_000
@@ -953,12 +1038,12 @@ export function buildDarkmoonMarketReport(hordeScan: AuctionScan | null | undefi
 
   const bestCraftTurnIn =
     [...turnIns]
-      .filter(t => (t.craftProfit ?? 0) > 0)
+      .filter(t => !t.isWallTrap && (t.craftProfit ?? 0) > 0)
       .sort((a, b) => (b.craftProfit ?? 0) - (a.craftProfit ?? 0))[0] ?? null;
 
   const bestDeckSpread =
     [...decks]
-      .filter(d => (d.assembleProfit ?? 0) > 0)
+      .filter(d => !d.isSpikeTrap && (d.assembleProfit ?? 0) > 0)
       .sort((a, b) => (b.assembleProfit ?? 0) - (a.assembleProfit ?? 0))[0] ?? null;
 
   return {

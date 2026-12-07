@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auctionatorToScan } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
+import { buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
 import { buildItemLookup } from "../domain/lookup.ts";
 import { localObservationDate } from "../domain/money.ts";
 import { evaluateMarketRefresh } from "../domain/refreshSchedule.ts";
@@ -58,6 +59,8 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const [onlineScan, setOnlineScan] = useState<AuctionScan | null>(null);
   const [houseScans, setHouseScans] = useState<HouseScans | null>(null);
+  const [historyFeed, setHistoryFeed] = useState<BulkHistoryFeed | null>(null);
+  const [historyLoading, setHistoryLoading] = useState(false);
   const [pvpSet, setPvpSet] = useState<HouseIndexSet | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -100,6 +103,8 @@ export function useMarketData(honoredDiscount: boolean) {
   const checkingLocalRef = useRef(false);
   const loadingMarketRef = useRef(false);
   const crossLoadingRef = useRef(false);
+  const historyLoadingRef = useRef(false);
+  const historyTsRef = useRef<number>(0);
   const recipeLoadingRef = useRef(false);
   const lastMarketAttemptRef = useRef(0);
   const marketErrorRef = useRef("");
@@ -154,6 +159,33 @@ export function useMarketData(honoredDiscount: boolean) {
       } finally {
         crossLoadingRef.current = false;
         setCrossLoading(false);
+      }
+    },
+    []
+  );
+
+  const loadHistory = useCallback(
+    async (setOverride?: HouseIndexSet | null, scanTs?: number, force = false) => {
+      const targetSet = setOverride ?? pvpSetRef.current;
+      const houseId = targetSet?.houses.horde;
+      if (!houseId || historyLoadingRef.current) return;
+      if (!force && scanTs && historyTsRef.current === scanTs) return;
+      historyLoadingRef.current = true;
+      setHistoryLoading(true);
+      try {
+        const data = await fetchJson<BulkHistoryFeed>(
+          `${API}/history?region=eu&house=${houseId}`,
+          "default"
+        );
+        if (Array.isArray(data.days) && data.items) {
+          setHistoryFeed(data);
+          if (scanTs) historyTsRef.current = scanTs;
+        }
+      } catch {
+        // Non-fatal: history enriches medians, trap detection & sparklines when available
+      } finally {
+        historyLoadingRef.current = false;
+        setHistoryLoading(false);
       }
     },
     []
@@ -240,6 +272,7 @@ export function useMarketData(honoredDiscount: boolean) {
         marketErrorRef.current = "";
         if (!recipeDataRef.current) void loadRecipes();
         void loadCrossHouse(pvp, scan, forceCross);
+        void loadHistory(pvp, scan.ts, forceCross);
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         marketErrorRef.current = msg;
@@ -249,7 +282,7 @@ export function useMarketData(honoredDiscount: boolean) {
         setLoading(false);
       }
     },
-    [loadStaticCatalogs, loadCrossHouse, loadRecipes]
+    [loadStaticCatalogs, loadCrossHouse, loadHistory, loadRecipes]
   );
 
   const companionEndpoint = useCallback(
@@ -417,6 +450,8 @@ export function useMarketData(honoredDiscount: boolean) {
     return buildItemLookup({ horde, alliance, neutral }, localParsed, itemCatalog);
   }, [activeScan, onlineScan, houseScans, localParsed, itemCatalog]);
 
+  const historyMap = useMemo(() => buildHistoryMap(historyFeed), [historyFeed]);
+
   const houseFloors = useMemo(() => {
     const latestHorde = activeScan ?? onlineScan;
     const scans: Partial<Record<HouseKey, AuctionScan>> = {
@@ -452,6 +487,9 @@ export function useMarketData(honoredDiscount: boolean) {
     localScan,
     activeScan,
     houseScans,
+    hordeHouseId: pvpSet?.houses.horde ?? 113,
+    historyMap,
+    historyLoading,
     loading,
     lastUpdatedMs,
     marketError,

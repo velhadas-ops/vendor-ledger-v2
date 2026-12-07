@@ -1,0 +1,387 @@
+import { stockCoverage } from "./money.ts";
+import type { AuctionScan, HouseKey } from "./types.ts";
+
+const API = "https://umbralmarket.com/api/forever/v1";
+
+export interface BulkHistoryFeed {
+  days: number[];
+  fields: string[];
+  items: Record<string, (number[] | null)[]>;
+  house?: number;
+  region?: string;
+}
+
+export interface HourlyHistoryFeed {
+  fields: string[];
+  points: number[][];
+  res: "1h" | "1d";
+}
+
+export interface HistoryPoint {
+  ts: number; // unix seconds
+  minp: number;
+  mkt: number;
+  med: number;
+  qty: number;
+}
+
+export interface ItemHistorySummary {
+  id: number;
+  points: HistoryPoint[];
+  daysCovered: number;
+  avg7d: number | null;
+  med14d: number | null;
+  med30d: number | null;
+  low14d: number | null;
+  high14d: number | null;
+  low30d: number | null;
+  high30d: number | null;
+  trend7dPct: number | null;
+  supplyTrend7dPct: number | null;
+  avgQty7d: number;
+}
+
+export interface HistoricalDipDeal {
+  id: number;
+  name: string;
+  icon: string;
+  quality: number;
+  itemClass: number;
+  category: "trade-goods" | "consumable" | "recipe" | "other";
+  floor: number;
+  med14d: number;
+  med30d: number | null;
+  low14d: number | null;
+  high14d: number | null;
+  discountVs14dPct: number;
+  isAt14dLow: boolean;
+  estProfit: number; // floor(med14d * 0.95) - floor
+  roi: number;
+  qty: number;
+  demand: number;
+  saleRate: number;
+  stockDays: number | null;
+  change24: number;
+  trend7dPct: number | null;
+  bhFloor: number | null;
+  allianceFloor: number | null;
+  history: ItemHistorySummary;
+}
+
+export interface HistoricalDipFilterState {
+  category?: "all" | HistoricalDipDeal["category"];
+  minDiscountPct?: number | string;
+  minProfitSilver?: number | string;
+  minDaily?: number | string;
+  maxBuyGold?: number | string;
+  query?: string;
+  sort?: "profit" | "discount" | "roi" | "demand" | "floor";
+  direction?: "asc" | "desc";
+  ignoredIds?: ReadonlySet<number>;
+}
+
+function medianOf(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
+function meanOf(values: number[]): number | null {
+  if (!values.length) return null;
+  return Math.round(values.reduce((s, v) => s + v, 0) / values.length);
+}
+
+/**
+ * Parses Umbral Market's bulk daily `/history?region=eu&house=X` payload into a fast O(1) map
+ * of 7d/14d/30d price medians, lows, highs, supply drain trends, and chart points.
+ */
+export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<number, ItemHistorySummary> {
+  const out = new Map<number, ItemHistorySummary>();
+  if (!feed || !Array.isArray(feed.days) || !feed.days.length || !feed.items) return out;
+
+  const days = feed.days;
+  const fields = Array.isArray(feed.fields) ? feed.fields : ["minp", "mkt", "med", "qty"];
+  const iMinp = fields.indexOf("minp");
+  const iMkt = fields.indexOf("mkt");
+  const iMed = fields.indexOf("med");
+  const iQty = fields.indexOf("qty");
+  if (iMinp < 0) return out;
+
+  const startIdx = Math.max(0, days.length - 30);
+
+  for (const [idStr, series] of Object.entries(feed.items)) {
+    const id = Number(idStr);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Array.isArray(series)) continue;
+
+    const points: HistoryPoint[] = [];
+    for (let i = startIdx; i < Math.min(days.length, series.length); i++) {
+      const entry = series[i];
+      if (!Array.isArray(entry)) continue;
+      const minp = Number(entry[iMinp]);
+      if (!Number.isFinite(minp) || minp <= 0) continue;
+      const mkt = iMkt >= 0 && Number.isFinite(Number(entry[iMkt])) ? Number(entry[iMkt]) : minp;
+      const med = iMed >= 0 && Number.isFinite(Number(entry[iMed])) ? Number(entry[iMed]) : mkt;
+      const qty = iQty >= 0 && Number.isFinite(Number(entry[iQty])) ? Math.max(0, Number(entry[iQty])) : 0;
+      points.push({ ts: days[i], minp, mkt, med, qty });
+    }
+
+    if (!points.length) continue;
+
+    const last7 = points.slice(-7);
+    const last14 = points.slice(-14);
+    const minp7 = last7.map(p => p.minp);
+    const minp14 = last14.map(p => p.minp);
+    const minp30 = points.map(p => p.minp);
+
+    // Exclude today (last point) from prior baseline when we have >= 4 days so a 1-day spike doesn't pollute med14d
+    const baseline14 = minp14.length >= 4 ? minp14.slice(0, -1) : minp14;
+    const baseline30 = minp30.length >= 6 ? minp30.slice(0, -1) : minp30;
+
+    const avg7d = meanOf(minp7);
+    const med14d = medianOf(baseline14);
+    const med30d = medianOf(baseline30);
+    const low14d = Math.min(...minp14);
+    const high14d = Math.max(...minp14);
+    const low30d = Math.min(...minp30);
+    const high30d = Math.max(...minp30);
+
+    const first7 = last7[0]?.minp ?? 0;
+    const latest = last7[last7.length - 1]?.minp ?? 0;
+    const trend7dPct =
+      last7.length >= 3 && first7 > 0 ? Math.round(((latest - first7) / first7) * 100) : null;
+
+    const recentQty = meanOf(last7.slice(-3).map(p => p.qty)) ?? 0;
+    const priorQty = meanOf(last7.slice(0, Math.max(1, last7.length - 3)).map(p => p.qty)) ?? 0;
+    const supplyTrend7dPct =
+      last7.length >= 5 && priorQty >= 5 ? Math.round(((recentQty - priorQty) / priorQty) * 100) : null;
+
+    const avgQty7d = meanOf(last7.map(p => p.qty)) ?? 0;
+
+    out.set(id, {
+      id,
+      points,
+      daysCovered: points.length,
+      avg7d,
+      med14d,
+      med30d,
+      low14d,
+      high14d,
+      low30d,
+      high30d,
+      trend7dPct,
+      supplyTrend7dPct,
+      avgQty7d
+    });
+  }
+
+  return out;
+}
+
+/**
+ * Evaluates a live AH floor against an item's true 14-day history to catch fake 1-day walls
+ * (like a +460% single-auction spike) and confirm genuine multi-week dips.
+ */
+export function evaluatePriceAgainstHistory(
+  floor: number | null,
+  history: ItemHistorySummary | null | undefined
+): {
+  pctVs14d: number | null;
+  isWallTrap: boolean;
+  isNear14dLow: boolean;
+  safeReference: number | null;
+} {
+  if (floor === null || floor <= 0 || !history || !history.med14d || history.daysCovered < 4) {
+    return { pctVs14d: null, isWallTrap: false, isNear14dLow: false, safeReference: null };
+  }
+  const pctVs14d = Math.round(((floor - history.med14d) / history.med14d) * 100);
+  const isWallTrap = floor >= Math.round(history.med14d * 1.9);
+  const isNear14dLow = history.low14d !== null && floor <= Math.round(history.low14d * 1.08);
+  const safeReference =
+    history.med30d !== null ? Math.min(history.med14d, Math.round(history.med30d * 1.15)) : history.med14d;
+  return { pctVs14d, isWallTrap, isNear14dLow, safeReference };
+}
+
+/**
+ * Historical 14d Market Dip Scanner:
+ * Finds fast-selling Trade Goods, Consumables, Recipes & Mats trading meaningfully below their
+ * true 14-day Horde median floor (buy Sunday/off-peak dips, sell raid night / restock).
+ */
+export function buildHistoricalDipDeals(
+  hordeScan: AuctionScan | null | undefined,
+  historyMap: Map<number, ItemHistorySummary> | null | undefined,
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null
+): HistoricalDipDeal[] {
+  if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows) || !historyMap || historyMap.size === 0) {
+    return [];
+  }
+  const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
+  for (const req of ["id", "name", "minp"]) {
+    if (!(req in idx)) return [];
+  }
+
+  const bestById = new Map<number, HistoricalDipDeal>();
+
+  for (const row of hordeScan.rows) {
+    if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) continue;
+    const id = Number(row[idx.id]);
+    const floor = Number(row[idx.minp]);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
+
+    const hist = historyMap.get(id);
+    if (!hist || hist.daysCovered < 5 || !hist.med14d || hist.med14d <= floor) continue;
+
+    const cls = idx.cls === undefined ? 15 : Number(row[idx.cls]);
+    // Skip BoE Weapons & Armor here (handled by Gear Sniper / DE Sniper)
+    if (cls === 2 || cls === 4) continue;
+
+    const demand = idx.sold_per_day === undefined ? 0 : Math.max(0, Number(row[idx.sold_per_day]) || 0);
+    const saleRate = idx.sale_rate === undefined ? 0 : Math.max(0, Number(row[idx.sale_rate]) || 0);
+    if (demand < 3) continue; // need real turnover
+
+    // Conservative reference: don't over-estimate if 30d median is lower than 14d median
+    const targetRef =
+      hist.med30d !== null ? Math.min(hist.med14d, Math.round(hist.med30d * 1.15)) : hist.med14d;
+    if (targetRef <= floor) continue;
+
+    const discountVs14dPct = Math.round(((targetRef - floor) / targetRef) * 100);
+    if (discountVs14dPct < 15) continue;
+
+    const estProfit = Math.floor(targetRef * 0.95) - floor;
+    if (estProfit < 100) continue; // at least 1s net flip profit per unit
+
+    const prev = bestById.get(id);
+    if (prev && prev.floor <= floor) continue;
+
+    const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
+    const change24 = idx.chg24 === undefined ? 0 : Number(row[idx.chg24]) || 0;
+    const category: HistoricalDipDeal["category"] =
+      cls === 7 ? "trade-goods" : cls === 0 ? "consumable" : cls === 9 ? "recipe" : "other";
+    const floors = houseFloors?.get(id);
+
+    bestById.set(id, {
+      id,
+      name: String(row[idx.name] || `Item #${id}`),
+      icon: idx.icon === undefined ? "" : String(row[idx.icon] || ""),
+      quality: idx.q === undefined ? 1 : Number(row[idx.q]) || 1,
+      itemClass: cls,
+      category,
+      floor,
+      med14d: targetRef,
+      med30d: hist.med30d,
+      low14d: hist.low14d,
+      high14d: hist.high14d,
+      discountVs14dPct,
+      isAt14dLow: hist.low14d !== null && floor <= Math.round(hist.low14d * 1.08),
+      estProfit,
+      roi: estProfit / floor,
+      qty,
+      demand,
+      saleRate,
+      stockDays: stockCoverage(qty, demand),
+      change24,
+      trend7dPct: hist.trend7dPct,
+      bhFloor: floors?.neutral ?? null,
+      allianceFloor: floors?.alliance ?? null,
+      history: hist
+    });
+  }
+
+  return [...bestById.values()].sort(
+    (a, b) => b.estProfit - a.estProfit || b.discountVs14dPct - a.discountVs14dPct
+  );
+}
+
+export function filterHistoricalDipDeals(
+  deals: HistoricalDipDeal[],
+  state: HistoricalDipFilterState = {}
+): HistoricalDipDeal[] {
+  const category = state.category ?? "all";
+  const minDiscount = Math.max(0, Number(state.minDiscountPct) || 0);
+  const minProfitCopper = Math.max(0, Number(state.minProfitSilver) || 0) * 100;
+  const minDaily = Math.max(0, Number(state.minDaily) || 0);
+  const maxBuyCopper = Number(state.maxBuyGold) > 0 ? Number(state.maxBuyGold) * 10_000 : Infinity;
+  const q = (state.query || "").trim().toLowerCase();
+  const ignored = state.ignoredIds;
+
+  const filtered = deals.filter(d => {
+    if (ignored?.has(d.id)) return false;
+    if (category !== "all" && d.category !== category) return false;
+    if (d.discountVs14dPct < minDiscount) return false;
+    if (d.estProfit < minProfitCopper) return false;
+    if (d.demand < minDaily) return false;
+    if (d.floor > maxBuyCopper) return false;
+    if (q && !d.name.toLowerCase().includes(q) && String(d.id) !== q) return false;
+    return true;
+  });
+
+  const sort = state.sort ?? "profit";
+  const dir = state.direction === "asc" ? 1 : -1;
+  return filtered.sort((a, b) => {
+    const av =
+      sort === "profit"
+        ? a.estProfit
+        : sort === "discount"
+          ? a.discountVs14dPct
+          : sort === "roi"
+            ? a.roi
+            : sort === "demand"
+              ? a.demand
+              : a.floor;
+    const bv =
+      sort === "profit"
+        ? b.estProfit
+        : sort === "discount"
+          ? b.discountVs14dPct
+          : sort === "roi"
+            ? b.roi
+            : sort === "demand"
+              ? b.demand
+              : b.floor;
+    return (av - bv) * dir || b.estProfit - a.estProfit;
+  });
+}
+
+// On-demand hourly 7d history cache (per item+house, 10m TTL)
+const hourlyCache = new Map<string, { at: number; points: HistoryPoint[] }>();
+const HOURLY_TTL_MS = 10 * 60_000;
+
+export async function fetchItemHourlyHistory(
+  itemId: number,
+  houseId: number,
+  period: "24h" | "7d" = "7d"
+): Promise<HistoryPoint[]> {
+  const key = `${houseId}:${itemId}:${period}`;
+  const hit = hourlyCache.get(key);
+  if (hit && Date.now() - hit.at < HOURLY_TTL_MS) return hit.points;
+
+  const res = await fetch(
+    `${API}/history/${itemId}?region=eu&house=${houseId}&period=${period}`,
+    { cache: "default" }
+  );
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = (await res.json()) as HourlyHistoryFeed;
+  const fields = Array.isArray(data.fields) ? data.fields : ["ts", "minp", "mkt", "med", "qty"];
+  const iTs = fields.indexOf("ts");
+  const iMinp = fields.indexOf("minp");
+  const iMkt = fields.indexOf("mkt");
+  const iMed = fields.indexOf("med");
+  const iQty = fields.indexOf("qty");
+
+  const points: HistoryPoint[] = [];
+  for (const row of data.points || []) {
+    const ts = Number(row[iTs]);
+    const minp = Number(row[iMinp]);
+    if (!Number.isFinite(ts) || !Number.isFinite(minp) || minp <= 0) continue;
+    points.push({
+      ts,
+      minp,
+      mkt: iMkt >= 0 && Number.isFinite(Number(row[iMkt])) ? Number(row[iMkt]) : minp,
+      med: iMed >= 0 && Number.isFinite(Number(row[iMed])) ? Number(row[iMed]) : minp,
+      qty: iQty >= 0 && Number.isFinite(Number(row[iQty])) ? Math.max(0, Number(row[iQty])) : 0
+    });
+  }
+  hourlyCache.set(key, { at: Date.now(), points });
+  return points;
+}

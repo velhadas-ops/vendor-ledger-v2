@@ -28,6 +28,7 @@ import {
   listKeyDeMatPrices
 } from "./domain/disenchant.ts";
 import { buildDarkmoonMarketReport } from "./domain/events.ts";
+import { buildHistoricalDipDeals } from "./domain/history.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
@@ -296,8 +297,22 @@ export function App() {
   );
 
   const darkmoonReport = useMemo(
-    () => buildDarkmoonMarketReport(market.activeScan ?? market.onlineScan),
-    [market.activeScan, market.onlineScan]
+    () =>
+      buildDarkmoonMarketReport(market.activeScan ?? market.onlineScan, {
+        historyMap: market.historyMap,
+        houseFloors: market.houseFloors
+      }),
+    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
+  );
+
+  const historicalDips = useMemo(
+    () =>
+      buildHistoricalDipDeals(
+        market.activeScan ?? market.onlineScan,
+        market.historyMap,
+        market.houseFloors
+      ),
+    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
   );
 
   const hotSniperCount = useMemo(
@@ -818,11 +833,15 @@ export function App() {
             {view === "sniper" && (
               <SniperView
                 deals={sniperDeals}
+                historicalDips={historicalDips}
                 disenchantSnipes={disenchantSnipes}
                 craftDeShuffles={craftDeShuffles}
                 deKeyMatPrices={deKeyMatPrices}
                 rareVendorSpawns={rareVendorSpawns}
                 rareVendorChecks={prefs.rareVendorChecks}
+                historyMap={market.historyMap}
+                hordeHouseId={market.hordeHouseId}
+                historyLoading={market.historyLoading}
                 nowMs={nowMs}
                 loading={market.loading}
                 watchlistSet={watchlistSet}
@@ -837,6 +856,8 @@ export function App() {
               <EventsView
                 report={darkmoonReport}
                 houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
+                hordeHouseId={market.hordeHouseId}
                 crossLoading={market.crossLoading}
                 nowMs={nowMs}
                 loading={market.loading}
@@ -976,9 +997,8 @@ export function App() {
       {/* Footer matching Umbral Market .fv-foot */}
       <footer className="mt-8 border-t border-[rgba(168,186,206,0.12)] py-6 px-4 text-center text-xs text-[#667080] space-y-2">
         <p>
-          Auction prices & recipes powered by{" "}
           <a href="https://umbralmarket.com/forever" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
-            Umbral Market
+            Data by Umbral Market
           </a>{" "}
           · Vendor prices via{" "}
           <a href="https://github.com/erorus/shatari-data" target="_blank" rel="noopener noreferrer" className="text-[#c9a36b] hover:underline">
@@ -1021,6 +1041,7 @@ export function App() {
         sellbacks={market.sellbacks}
         recipeData={market.recipeData}
         itemCatalog={market.itemCatalog}
+        hordeHouseId={market.hordeHouseId}
       />
     </div>
   );

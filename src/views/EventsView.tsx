@@ -24,6 +24,7 @@ import {
   type DmfTurnInDef,
   type EventBuySignal
 } from "../domain/events.ts";
+import type { ItemHistorySummary } from "../domain/history.ts";
 import { roiPercent } from "../domain/money.ts";
 import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
@@ -31,6 +32,7 @@ import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
@@ -38,6 +40,8 @@ import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 interface EventsViewProps {
   report: DarkmoonMarketReport;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  historyMap?: Map<number, ItemHistorySummary>;
+  hordeHouseId?: number;
   crossLoading?: boolean;
   nowMs: number;
   loading: boolean;
@@ -164,6 +168,8 @@ function HousePriceRow({
 export function EventsView({
   report,
   houseFloors,
+  historyMap,
+  hordeHouseId = 113,
   crossLoading,
   nowMs,
   loading,
@@ -705,6 +711,13 @@ export function EventsView({
                                     crossLoading={crossLoading}
                                   />
 
+                                  <PriceHistoryChart
+                                    itemId={play.id}
+                                    houseId={hordeHouseId}
+                                    summary={historyMap?.get(play.id)}
+                                    currentFloor={play.kind !== "deck" ? play.buyPrice : play.refPrice}
+                                  />
+
                                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                                     <div className="text-[#c5cbd6] space-y-0.5">
                                       <div>{play.reason}</div>
@@ -959,6 +972,12 @@ export function EventsView({
                             <td colSpan={7} className="p-0">
                               <div className="fv-det px-5 py-4 space-y-3 text-xs">
                                 <HousePriceRow floors={floors} fallbackHorde={row.floor} crossLoading={crossLoading} />
+                                <PriceHistoryChart
+                                  itemId={row.id}
+                                  houseId={hordeHouseId}
+                                  summary={historyMap?.get(row.id)}
+                                  currentFloor={row.floor}
+                                />
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div className="text-[#c5cbd6] max-w-xl">
                                     <span className="text-[#ffdf8e] font-semibold">{row.signalNote}. </span>
@@ -1026,7 +1045,17 @@ export function EventsView({
                     <div className="flex items-center gap-3 min-w-0">
                       <ItemIcon icon={deck.icon} quality={4} category="other" />
                       <div className="min-w-0">
-                        <div className="font-ui text-[15px] font-bold text-[#c67df7]">{deck.deckName}</div>
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-ui text-[15px] font-bold text-[#c67df7]">{deck.deckName}</span>
+                          {deck.isSpikeTrap && (
+                            <span
+                              title={deck.spikeTrapReason || "Current Horde listing is a thin spike wall"}
+                              className="px-1.5 py-[2px] rounded-[4px] text-[10px] font-bold bg-[#f07a62]/15 text-[#ff9f8c] border border-[#f07a62]/40"
+                            >
+                              Spike Trap · {deck.spikeTrapReason || "Inflated wall"}
+                            </span>
+                          )}
+                        </div>
                         <div className="text-xs text-[#ffdf8e] font-semibold">{deck.trinketName}</div>
                         <div className="text-[11px] text-[#909aa8]">{deck.role}</div>
                       </div>
