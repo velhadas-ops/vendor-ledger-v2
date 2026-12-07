@@ -1,11 +1,23 @@
 import { useEffect, useMemo, useState } from "react";
-import { Activity, Clock } from "lucide-react";
+import { Activity, CalendarClock, Clock } from "lucide-react";
 import {
   fetchItemHourlyHistory,
   type HistoryPoint,
   type ItemHistorySummary
 } from "../domain/history.ts";
+import {
+  computeHourlySellTiming,
+  computeItemSellTiming,
+  type SellTimingAction
+} from "../domain/sellTiming.ts";
 import { Money } from "./Money.tsx";
+
+const ACTION_BADGE_STYLES: Record<SellTimingAction, string> = {
+  "sell-now": "bg-[#8fd494]/16 text-[#9ee0ad] border-[#8fd494]/40",
+  hold: "bg-[#f3c95f]/14 text-[#ffdf8e] border-[#f3c95f]/40",
+  "buy-dip": "bg-[#72b5e8]/15 text-[#9fd0f5] border-[#72b5e8]/40",
+  fair: "bg-[#1a202b] text-[#9aa5b4] border-[rgba(168,186,206,0.2)]"
+};
 
 interface PriceHistoryChartProps {
   itemId: number;
@@ -104,6 +116,16 @@ export function PriceHistoryChart({
       : chart
         ? chart.coords[chart.coords.length - 1]
         : null;
+
+  const itemTiming = useMemo(
+    () => (summary ? computeItemSellTiming(summary, currentFloor) : null),
+    [summary, currentFloor]
+  );
+
+  const hourlyTiming = useMemo(
+    () => (hourlyPoints && hourlyPoints.length >= 36 ? computeHourlySellTiming([hourlyPoints]) : null),
+    [hourlyPoints]
+  );
 
   if (!summary && range === "30d") {
     return (
@@ -285,6 +307,93 @@ export function PriceHistoryChart({
                 <span>
                   Qty: <span className="text-[#f1efe9] font-semibold">{activePoint.pt.qty.toLocaleString()}</span>
                 </span>
+              </span>
+            </div>
+          )}
+
+          {/* Per-Item Sell Timing Strip (weekday profile in 30d view, peak sell hours in 7d Hourly view) */}
+          {range === "30d" && itemTiming && itemTiming.confidence !== "insufficient" && (
+            <div className="pt-2 mt-1 border-t border-[rgba(168,186,206,0.1)] flex flex-col gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 text-[10px] font-bold uppercase tracking-wider text-[#909aa8]">
+                    <CalendarClock className="w-3 h-3 text-[#f3c95f]" />
+                    Sell Timing
+                  </span>
+                  <span
+                    className={`px-1.5 py-[1px] rounded-[4px] border text-[10.5px] font-semibold ${ACTION_BADGE_STYLES[itemTiming.action]}`}
+                    title={itemTiming.actionDetail}
+                  >
+                    {itemTiming.actionLabel}
+                  </span>
+                </div>
+                {itemTiming.bestSellDay && itemTiming.bestBuyDay && (
+                  <div className="flex flex-wrap items-center gap-2.5 text-[10.5px] text-[#909aa8] tabular">
+                    <span>
+                      Peak:{" "}
+                      <strong className="text-[#9ee0ad]">
+                        {itemTiming.bestSellDay.label} (
+                        {itemTiming.bestSellDay.deltaPct >= 0 ? "+" : ""}
+                        {itemTiming.bestSellDay.deltaPct.toFixed(1)}%)
+                      </strong>
+                    </span>
+                    <span>
+                      Low:{" "}
+                      <strong className="text-[#9fd0f5]">
+                        {itemTiming.bestBuyDay.label} (
+                        {itemTiming.bestBuyDay.deltaPct >= 0 ? "+" : ""}
+                        {itemTiming.bestBuyDay.deltaPct.toFixed(1)}%)
+                      </strong>
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="grid grid-cols-7 gap-1">
+                {itemTiming.days.map(d => {
+                  const isBest = itemTiming.bestSellDay?.dow === d.dow && itemTiming.confidence !== "flat";
+                  const isBuy = itemTiming.bestBuyDay?.dow === d.dow && itemTiming.confidence !== "flat";
+                  const isToday = d.dow === itemTiming.todayDow;
+                  return (
+                    <div
+                      key={d.dow}
+                      title={`${d.fullLabel}: ${d.deltaPct >= 0 ? "+" : ""}${d.deltaPct.toFixed(1)}% vs 7d rolling median (${d.samples} wks)${d.qtyDeltaPct !== 0 ? ` · supply ${d.qtyDeltaPct > 0 ? "+" : ""}${d.qtyDeltaPct.toFixed(0)}%` : ""}`}
+                      className={`px-1.5 py-1 rounded-[5px] border text-center tabular ${
+                        isBest
+                          ? "bg-[#8fd494]/12 border-[#8fd494]/40 text-[#9ee0ad]"
+                          : isBuy
+                            ? "bg-[#72b5e8]/10 border-[#72b5e8]/32 text-[#9fd0f5]"
+                            : "bg-[#11151d] border-[rgba(168,186,206,0.1)] text-[#909aa8]"
+                      } ${isToday ? "ring-1 ring-[#f3c95f]/65" : ""}`}
+                    >
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider leading-tight">
+                        {d.label}
+                        {isToday ? "·" : ""}
+                      </div>
+                      <div className="text-[10.5px] font-semibold leading-tight mt-0.5">
+                        {d.samples > 0 ? `${d.deltaPct >= 0 ? "+" : ""}${d.deltaPct.toFixed(0)}%` : "—"}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {range === "7d-hourly" && hourlyTiming && (
+            <div className="pt-2 mt-1 border-t border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular">
+              <span className="inline-flex items-center gap-1.5 text-[#9ee0ad] font-semibold">
+                <Clock className="w-3 h-3" />
+                Best sell hours: {hourlyTiming.bestWindowLabel} {hourlyTiming.tzLabel} (
+                {hourlyTiming.bestWindowDeltaPct >= 0 ? "+" : ""}
+                {hourlyTiming.bestWindowDeltaPct.toFixed(1)}%)
+              </span>
+              <span className="text-[#909aa8]">
+                Cheapest buy:{" "}
+                <strong className="text-[#9fd0f5]">
+                  {hourlyTiming.buyWindowLabel} ({hourlyTiming.buyWindowDeltaPct >= 0 ? "+" : ""}
+                  {hourlyTiming.buyWindowDeltaPct.toFixed(1)}%)
+                </strong>
               </span>
             </div>
           )}

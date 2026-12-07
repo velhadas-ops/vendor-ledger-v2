@@ -3,6 +3,7 @@ import {
   ArrowLeftRight,
   Bell,
   BellRing,
+  CalendarClock,
   Crosshair,
   Flame,
   Hammer,
@@ -27,6 +28,7 @@ import {
 } from "./domain/disenchant.ts";
 import { buildDarkmoonMarketReport } from "./domain/events.ts";
 import { buildHistoricalDipDeals } from "./domain/history.ts";
+import { buildMarketSeasonality } from "./domain/sellTiming.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
@@ -45,6 +47,9 @@ const SniperView = lazy(() =>
 );
 const EventsView = lazy(() =>
   import("./views/EventsView.tsx").then(m => ({ default: m.EventsView }))
+);
+const SellTimingView = lazy(() =>
+  import("./views/SellTimingView.tsx").then(m => ({ default: m.SellTimingView }))
 );
 const CraftingView = lazy(() =>
   import("./views/CraftingView.tsx").then(m => ({ default: m.CraftingView }))
@@ -71,6 +76,7 @@ const WatchlistView = lazy(() =>
 const HASH_TO_VIEW: Record<string, ViewId> = {
   "#sniper": "sniper",
   "#events": "events",
+  "#sell-timing": "timing",
   "#trade-now": "trade",
   "#opportunities": "opportunities",
   "#crafting": "crafting",
@@ -84,6 +90,7 @@ const HASH_TO_VIEW: Record<string, ViewId> = {
 const VIEW_TO_HASH: Record<ViewId, string> = {
   sniper: "#sniper",
   events: "#events",
+  timing: "#sell-timing",
   trade: "#trade-now",
   opportunities: "#opportunities",
   crafting: "#crafting",
@@ -318,6 +325,16 @@ export function App() {
     [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors, market.vendors]
   );
 
+  const seasonalityReport = useMemo(
+    () =>
+      buildMarketSeasonality(
+        market.activeScan ?? market.onlineScan,
+        market.historyMap,
+        market.houseFloors
+      ),
+    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
+  );
+
   const hotSniperCount = useMemo(
     () =>
       filterSniperDeals(sniperDeals, {
@@ -372,6 +389,14 @@ export function App() {
       sub: "Darkmoon Faire dips & decks",
       count: darkmoonReport.buyNowCount || undefined,
       icon: Sparkles,
+      highlight: true
+    },
+    {
+      id: "timing",
+      label: "Sell timing",
+      sub: "Best days & hours to sell",
+      count: seasonalityReport.categories[0]?.bestSellDay?.label || undefined,
+      icon: CalendarClock,
       highlight: true
     },
     { id: "trade", label: "Trade now", sub: "Fast-selling Horde flips", count: fastFlipsCount, icon: Flame },
@@ -674,6 +699,22 @@ export function App() {
               <span className="text-[10px] uppercase tracking-wider text-[#667080]">HORDE FLIPS</span>
               <span className="font-bold text-[#8fd494] tabular">{visibleOpportunitiesCount.toLocaleString()}</span>
             </div>
+            {seasonalityReport.categories[0]?.bestSellDay && (
+              <>
+                <div className="h-4 w-px bg-[rgba(168,186,206,0.14)]" />
+                <button
+                  type="button"
+                  onClick={() => selectView("timing")}
+                  title={seasonalityReport.verdictSubtitle}
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-[#8fd494]/10 border border-[#8fd494]/30 text-[11px] font-semibold text-[#9ee0ad] hover:bg-[#8fd494]/18 transition-colors cursor-pointer"
+                >
+                  <CalendarClock className="w-3 h-3" />
+                  <span>
+                    Peak sell: {seasonalityReport.categories[0].bestSellDay.label}
+                  </span>
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -847,6 +888,18 @@ export function App() {
                 loading={market.loading}
                 watchlistSet={watchlistSet}
                 onToggleWatchlist={toggleWatchlist}
+              />
+            )}
+
+            {view === "timing" && (
+              <SellTimingView
+                report={seasonalityReport}
+                hordeHouseId={market.hordeHouseId}
+                historyLoading={market.historyLoading}
+                watchlistSet={watchlistSet}
+                ignoredSet={ignoredSet}
+                onToggleWatchlist={toggleWatchlist}
+                onToggleIgnore={toggleIgnored}
               />
             )}
 
