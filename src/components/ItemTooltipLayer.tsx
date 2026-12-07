@@ -258,12 +258,9 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
       </div>
 
       {/* Live EU PvP Horde & Blackwater (BW) Price Footer on EVERY item tooltip */}
-      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.18)] grid grid-cols-2 gap-1.5 text-[11px]">
-        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#e0503f]/[0.09] border border-[#e0503f]/28">
-          <span className="inline-flex items-center gap-1 font-extrabold text-[#f48a7c] uppercase text-[9.5px] tracking-wider">
-            <span className="w-[5px] h-[5px] rounded-full bg-[#e0503f]" />
-            H
-          </span>
+      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.15)] grid grid-cols-2 gap-1.5 text-[11px]">
+        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 border-l-[#b85249]/75">
+          <span className="font-bold text-[#b88985] uppercase text-[9.5px] tracking-wider">H</span>
           {hordeLive !== null ? (
             <Money value={hordeLive} size="xs" tone="gold" />
           ) : (
@@ -271,26 +268,19 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
           )}
         </div>
         <div
-          className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] border ${
+          className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 ${
             hordeLive !== null && bwLive !== null && bwLive < hordeLive
-              ? "bg-[#8fd494]/[0.11] border-[#8fd494]/38"
-              : "bg-[#e0ad4a]/[0.06] border-[#e0ad4a]/22"
+              ? "border-l-[#7cc984]/80"
+              : "border-l-[#c59a4f]/65"
           }`}
         >
           <span
-            className={`inline-flex items-center gap-1 font-extrabold uppercase text-[9.5px] tracking-wider ${
+            className={`font-bold uppercase text-[9.5px] tracking-wider ${
               hordeLive !== null && bwLive !== null && bwLive < hordeLive
-                ? "text-[#9ee0ad]"
-                : "text-[#e5bc68]"
+                ? "text-[#8fd494]"
+                : "text-[#a89572]"
             }`}
           >
-            <span
-              className={`w-[5px] h-[5px] rounded-full ${
-                hordeLive !== null && bwLive !== null && bwLive < hordeLive
-                  ? "bg-[#8fd494]"
-                  : "bg-[#e0ad4a]"
-              }`}
-            />
             BW
           </span>
           {bwLive !== null ? (
