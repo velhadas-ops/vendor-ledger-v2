@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { buildAuctionatorCappedShoppingList } from "../src/domain/csv.ts";
 import {
+  buildCraftDisenchantShuffles,
+  buildDisenchantSnipes,
+  extractDeMatPrices,
+  filterDisenchantDeals
+} from "../src/domain/disenchant.ts";
+import {
   AH_CUT,
   buildFirstAidBooks,
   buildOpportunities,
@@ -745,5 +751,60 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(str).toBe(
       'VL AH to Vendor Buy^"Ichor of Undeath";;;;;;;;;0.0399;;#;;200^"Citrine";;;;;;;;;0.0799;;#;;40'
     );
+  });
+
+  it("computes Classic Disenchant Sniper EV (Armor Dust vs Weapon Essence, 3:1 Essence conversion) and Craft-to-DE shuffles", () => {
+    const scan: AuctionScan = {
+      ts: 1_700_000_000,
+      fields: ["id", "bkey", "sfx", "name", "q", "icon", "cls", "ilvl", "minp", "mkt", "qty"],
+      rows: [
+        // Enchanting mats: Illusion Dust 20s, Greater Eternal 4g 50s, Lesser Eternal 1g (should upgrade to 1g 50s via 3:1!), Large Brilliant 5g
+        [16204, "", "", "Illusion Dust", 1, "", 7, 1, 2000, 2000, 200],
+        [16203, "", "", "Greater Eternal Essence", 1, "", 7, 1, 45000, 45000, 80],
+        [16202, "", "", "Lesser Eternal Essence", 1, "", 7, 1, 10000, 10000, 40],
+        [14344, "", "", "Large Brilliant Shard", 1, "", 7, 1, 50000, 50000, 30],
+        // iLvl 58 Green Weapon (75% 1-2x G.Eternal + 20% 1-2x Illusion + 5% Lg.Brilliant) listed cheap at 2g
+        [15001, "", "", "Cheap Green Axe of the Bear", 2, "", 2, 58, 20000, 20000, 2],
+        // iLvl 58 Green Armor listed cheap at 1g (craftable)
+        [15002, "", "", "Runecloth Tunic", 2, "", 4, 58, 10000, 10000, 1],
+        // Reagent: Bolt of Runecloth 15s
+        [14048, "", "", "Bolt of Runecloth", 1, "", 7, 1, 1500, 1500, 100]
+      ]
+    };
+
+    const matPrices = extractDeMatPrices(scan);
+    expect(matPrices.get(16202)).toBe(15000); // 45,000 / 3 = 15,000 > 10,000
+
+    const snipes = buildDisenchantSnipes(scan, matPrices);
+    const axe = snipes.find(d => d.id === 15001)!;
+    expect(axe).toBeDefined();
+    expect(axe.category).toBe("weapon");
+    expect(axe.reqEnchanting).toBe(200);
+    // Gross EV: 0.75 * 1.5 * 45000 (50625) + 0.20 * 1.5 * 2000 (600) + 0.05 * 1 * 50000 (2500) = 53725
+    expect(axe.expectedDeGross).toBe(53725);
+    expect(axe.expectedDeNet).toBe(Math.floor(53725 * 0.95));
+    expect(axe.profit).toBe(Math.floor(53725 * 0.95) - 20000);
+
+    const recipes: CraftingRecipeFeed = {
+      recipes: [
+        {
+          profession: "tailoring",
+          product: 15002,
+          qty: 1,
+          name: "Runecloth Tunic",
+          spell: 18409,
+          skill: 260,
+          reagents: [[14048, 4]] // 4 * 15s = 60s craft cost
+        }
+      ]
+    };
+    const shuffles = buildCraftDisenchantShuffles(recipes, scan, { matPrices });
+    expect(shuffles).toHaveLength(1);
+    expect(shuffles[0].source).toBe("craft");
+    expect(shuffles[0].cost).toBe(6000);
+    expect(shuffles[0].profit).toBeGreaterThan(10000);
+
+    const skillFiltered = filterDisenchantDeals(snipes, { maxEnchantingSkill: 175 });
+    expect(skillFiltered).toHaveLength(0);
   });
 });

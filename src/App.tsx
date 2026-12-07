@@ -20,6 +20,12 @@ import {
 } from "lucide-react";
 import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
 import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
+import {
+  buildCraftDisenchantShuffles,
+  buildDisenchantSnipes,
+  extractDeMatPrices,
+  listKeyDeMatPrices
+} from "./domain/disenchant.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
@@ -237,6 +243,39 @@ export function App() {
   const sniperDeals = useMemo(
     () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans),
     [market.activeScan, market.onlineScan, market.houseScans]
+  );
+
+  const deMatPrices = useMemo(
+    () => extractDeMatPrices(market.activeScan ?? market.onlineScan),
+    [market.activeScan, market.onlineScan]
+  );
+
+  const deKeyMatPrices = useMemo(() => listKeyDeMatPrices(deMatPrices), [deMatPrices]);
+
+  const disenchantSnipes = useMemo(
+    () => buildDisenchantSnipes(market.activeScan ?? market.onlineScan, deMatPrices),
+    [market.activeScan, market.onlineScan, deMatPrices]
+  );
+
+  const craftDeShuffles = useMemo(
+    () =>
+      buildCraftDisenchantShuffles(market.recipeData, market.activeScan ?? market.onlineScan, {
+        itemCatalog: market.itemCatalog,
+        vendors: market.vendors,
+        honoredDiscount: prefs.honoredDiscount,
+        useVendorReagents: prefs.useVendorReagents,
+        matPrices: deMatPrices
+      }),
+    [
+      market.recipeData,
+      market.activeScan,
+      market.onlineScan,
+      market.itemCatalog,
+      market.vendors,
+      prefs.honoredDiscount,
+      prefs.useVendorReagents,
+      deMatPrices
+    ]
   );
 
   const rareVendorSpawns = useMemo(
@@ -751,6 +790,9 @@ export function App() {
             {view === "sniper" && (
               <SniperView
                 deals={sniperDeals}
+                disenchantSnipes={disenchantSnipes}
+                craftDeShuffles={craftDeShuffles}
+                deKeyMatPrices={deKeyMatPrices}
                 rareVendorSpawns={rareVendorSpawns}
                 rareVendorChecks={prefs.rareVendorChecks}
                 nowMs={nowMs}

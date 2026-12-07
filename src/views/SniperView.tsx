@@ -10,10 +10,12 @@ import {
   MapPin,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   TrendingDown
 } from "lucide-react";
-import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import { buildAuctionatorCappedShoppingList, buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import type { DeMatPriceSummary, DisenchantDeal } from "../domain/disenchant.ts";
 import {
   buildHubWaypointLoops,
   evaluateRareVendorTimer,
@@ -32,6 +34,7 @@ import {
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
+import { DisenchantSniperSection } from "../components/DisenchantSniperSection.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
@@ -40,6 +43,9 @@ import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
   deals: SniperDeal[];
+  disenchantSnipes: DisenchantDeal[];
+  craftDeShuffles: DisenchantDeal[];
+  deKeyMatPrices: DeMatPriceSummary[];
   rareVendorSpawns: RareVendorSpawnRow[];
   rareVendorChecks: Readonly<Record<number, RareVendorCheckEntry>>;
   nowMs: number;
@@ -53,7 +59,7 @@ interface SniperViewProps {
 
 type SortKey = NonNullable<SniperFilterState["sort"]>;
 type SegmentKey = NonNullable<SniperFilterState["segment"]>;
-type SniperMode = "gear" | "vendors";
+type SniperMode = "gear" | "de" | "vendors";
 type RareSortKey = NonNullable<RareVendorFilterState["sort"]>;
 
 const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
@@ -68,6 +74,9 @@ const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
 
 export function SniperView({
   deals,
+  disenchantSnipes,
+  craftDeShuffles,
+  deKeyMatPrices,
   rareVendorSpawns,
   rareVendorChecks,
   nowMs,
@@ -221,21 +230,106 @@ export function SniperView({
     setRareDir("desc");
   };
 
+  const deStats = useMemo(() => {
+    const visibleAh = disenchantSnipes.filter(d => !ignoredSet.has(d.id));
+    const visibleCraft = craftDeShuffles.filter(d => !ignoredSet.has(d.id));
+    const bestAh = visibleAh[0] ?? null;
+    const bestCraft = visibleCraft[0] ?? null;
+    const shoppingStringDe = buildAuctionatorCappedShoppingList(
+      "VL Disenchant Sniper",
+      visibleAh.slice(0, 20).map(d => ({
+        name: d.name,
+        maxPriceCopper: Math.max(1, d.expectedDeNet - 1),
+        quantity: 1
+      }))
+    );
+    return {
+      ahCount: visibleAh.length,
+      craftCount: visibleCraft.length,
+      bestAh,
+      bestCraft,
+      shoppingStringDe
+    };
+  }, [disenchantSnipes, craftDeShuffles, ignoredSet]);
+
   return (
     <div className="space-y-4">
       <DeskHero
         icon={DESK_ICONS.sniper}
-        eyebrow={mode === "vendors" ? "LIMITED-SUPPLY VENDOR SNIPES" : "LIVE HORDE AH SNIPER"}
-        eyebrowRight={mode === "vendors" ? "RESPAWN TIMERS" : "BOE WEAPONS, EPICS & GEAR"}
-        title={mode === "vendors" ? "Rare Vendor Spawns" : "AH Sniper"}
+        eyebrow={
+          mode === "vendors"
+            ? "LIMITED-SUPPLY VENDOR SNIPES"
+            : mode === "de"
+              ? "CLASSIC DISENCHANT ARBITRAGE"
+              : "LIVE HORDE AH SNIPER"
+        }
+        eyebrowRight={
+          mode === "vendors"
+            ? "RESPAWN TIMERS"
+            : mode === "de"
+              ? "DUST · ESSENCE · SHARDS"
+              : "BOE WEAPONS, EPICS & GEAR"
+        }
+        title={
+          mode === "vendors"
+            ? "Rare Vendor Spawns"
+            : mode === "de"
+              ? "Disenchant Sniper"
+              : "AH Sniper"
+        }
         description={
           mode === "vendors"
             ? "Horde & Neutral vendors that only stock rare recipes periodically (1 in stock on a respawn timer). Check them when passing through capitals or run a /way snipe loop."
-            : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
+            : mode === "de"
+              ? "Finds Horde AH gear and craftable greens/blues whose expected Disenchant value (dust, essences, shards −5% AH cut) beats buyout or craft cost."
+              : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
         }
-        accentRgba={mode === "vendors" ? "rgba(243,201,95,0.13)" : "rgba(198,125,247,0.13)"}
+        accentRgba={
+          mode === "vendors"
+            ? "rgba(243,201,95,0.13)"
+            : mode === "de"
+              ? "rgba(181,137,247,0.16)"
+              : "rgba(198,125,247,0.13)"
+        }
         actions={
-          mode === "gear" ? (
+          mode === "de" ? (
+            <>
+              {deStats.ahCount > 0 && (
+                <CopyButton
+                  text={deStats.shoppingStringDe}
+                  label="Copy top 20 DE for Auctionator"
+                  size="sm"
+                />
+              )}
+              <button
+                type="button"
+                disabled={!disenchantSnipes.length}
+                onClick={() =>
+                  downloadCsv(
+                    "vendor-ledger-de-sniper.csv",
+                    ["item_id", "item", "type", "quality", "ilvl", "req_ench", "buy_copper", "de_net_copper", "profit_copper", "roi_pct", "primary_mat"],
+                    disenchantSnipes.map(d => [
+                      d.id,
+                      d.name,
+                      d.category,
+                      d.quality,
+                      d.itemLevel,
+                      d.reqEnchanting,
+                      d.cost,
+                      d.expectedDeNet,
+                      d.profit,
+                      Math.round(d.roi * 100),
+                      d.primaryMatName
+                    ])
+                  )
+                }
+                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                Export CSV
+              </button>
+            </>
+          ) : mode === "gear" ? (
             <>
               {filtered.length > 0 && (
                 <CopyButton text={shoppingString} label="Copy top 20 for Auctionator" size="sm" />
@@ -357,6 +451,19 @@ export function SniperView({
             </button>
             <button
               type="button"
+              onClick={() => setMode("de")}
+              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
+                mode === "de" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#b589f7]" />
+              <span>Disenchant Sniper</span>
+              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#b589f7]/20 text-[#e4c2ff] tabular">
+                {deStats.ahCount}
+              </span>
+            </button>
+            <button
+              type="button"
               onClick={() => setMode("vendors")}
               className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
                 mode === "vendors" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
@@ -371,7 +478,38 @@ export function SniperView({
           </div>
         </div>
 
-        {mode === "gear" ? (
+        {mode === "de" ? (
+          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AH DE SNIPES</div>
+              <div className="text-[21px] font-bold text-[#c67df7] mt-0.5 tabular">{deStats.ahCount.toLocaleString()}</div>
+              <div className="text-[11px] text-[#667080]">Gear priced below net DE value</div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP AH DE PROFIT</div>
+              <div className="mt-1">
+                {deStats.bestAh ? (
+                  <Money value={deStats.bestAh.profit} sign="+" tone="positive" />
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">{deStats.bestAh?.name || "Scanning live gear"}</div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">CRAFT → DE SHUFFLES</div>
+              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">{deStats.craftCount.toLocaleString()}</div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {deStats.bestCraft ? `Top: ${deStats.bestCraft.name}` : "Tailoring / LW / BS / Eng"}
+              </div>
+            </div>
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">MAT CONVERSION</div>
+              <div className="text-[16px] font-bold text-[#8fd494] mt-1">3:1 Essence + 5% cut</div>
+              <div className="text-[11px] text-[#667080]">Classic Era exact DE brackets</div>
+            </div>
+          </div>
+        ) : mode === "gear" ? (
           <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">LIVE SNIPES</div>
@@ -436,7 +574,18 @@ export function SniperView({
         )}
       </DeskHero>
 
-      {mode === "vendors" ? (
+      {mode === "de" ? (
+        <DisenchantSniperSection
+          ahDeals={disenchantSnipes}
+          craftDeals={craftDeShuffles}
+          keyMatPrices={deKeyMatPrices}
+          loading={loading}
+          watchlistSet={watchlistSet}
+          ignoredSet={ignoredSet}
+          onToggleWatchlist={onToggleWatchlist}
+          onToggleIgnored={onToggleIgnored}
+        />
+      ) : mode === "vendors" ? (
         <>
           {/* Quick Hub /way Snipe Loops */}
           <section className="fv-panel p-4 space-y-3">
