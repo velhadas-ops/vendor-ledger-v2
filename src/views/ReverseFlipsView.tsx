@@ -15,8 +15,9 @@ import {
 import { buildAuctionatorCappedShoppingList, downloadCsv } from "../domain/csv.ts";
 import { roiPercent } from "../domain/money.ts";
 import { filterReverseOpportunities } from "../domain/opportunities.ts";
-import type { ReverseOpportunityItem } from "../domain/types.ts";
+import type { HouseKey, ReverseOpportunityItem } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
+import { BwPriceTag } from "../components/BwPriceTag.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -25,6 +26,7 @@ import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
@@ -35,6 +37,7 @@ type SortKey = "profit" | "totalProfit" | "roi" | "ah" | "sell" | "name";
 
 export function ReverseFlipsView({
   items,
+  houseFloors,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
@@ -606,7 +609,13 @@ export function ReverseFlipsView({
                             </div>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle"><Money value={item.ah} /></td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <Money value={item.ah} />
+                          <BwPriceTag
+                            bwFloor={houseFloors?.get(item.id)?.neutral}
+                            hordeFloor={item.ah}
+                          />
+                        </td>
                         <td className="py-2.5 px-3 text-right align-middle"><Money value={item.sell} /></td>
                         <td className="py-2.5 px-3 text-right align-middle">
                           <Money value={item.profit} sign="+" tone="positive" />
@@ -629,7 +638,29 @@ export function ReverseFlipsView({
                       {open && (
                         <tr>
                           <td colSpan={8} className="p-0">
-                            <div className="fv-det px-5 py-4 flex flex-wrap items-center justify-between gap-4 text-xs">
+                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                              <div className="flex flex-wrap items-center gap-6">
+                                <div>
+                                  <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                                  <div className="mt-0.5"><Money value={item.ah} size="sm" /></div>
+                                </div>
+                                <div>
+                                  <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
+                                  <div className="mt-0.5">
+                                    <Money
+                                      value={houseFloors?.get(item.id)?.neutral ?? null}
+                                      size="sm"
+                                      tone="gold"
+                                      emptyText="Not listed"
+                                    />
+                                  </div>
+                                </div>
+                                <div>
+                                  <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">NPC Sellback</div>
+                                  <div className="mt-0.5"><Money value={item.sell} size="sm" /></div>
+                                </div>
+                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-4">
                               <p className="text-[#c5cbd6] max-w-xl">
                                 Verify the cheapest listing’s exact stack size and buyout in game — the AH feed reports the lowest per-unit floor, not every listing’s price.
                               </p>
@@ -669,6 +700,7 @@ export function ReverseFlipsView({
                                   <EyeOff className="w-3.5 h-3.5" />
                                   Hide
                                 </button>
+                              </div>
                               </div>
                             </div>
                           </td>

@@ -135,26 +135,56 @@ export function searchItemLookup(
   direction: "asc" | "desc" = "asc"
 ): LookupItem[] {
   const term = String(query || "").trim().toLocaleLowerCase();
-  if (!term) return [];
-  const rank = (item: LookupItem) => {
-    const name = item.name.toLocaleLowerCase();
-    if (String(item.id) === term || name === term) return 0;
-    if (name.startsWith(term)) return 1;
-    if (name.includes(term)) return 2;
-    if (String(item.id).includes(term)) return 3;
-    return 4;
-  };
   const dir = direction === "desc" ? -1 : 1;
   const price = (item: LookupItem, house: HouseKey) => item.prices[house]?.floor ?? null;
   const demandOf = (item: LookupItem) =>
-    item.prices.horde?.demand ?? item.prices.alliance?.demand ?? item.prices.neutral?.demand ?? null;
+    item.prices.horde?.demand ?? item.prices.alliance?.demand ?? item.prices.neutral?.demand ?? 0;
+  const isListed = (item: LookupItem) =>
+    Boolean(item.prices.horde || item.prices.neutral || item.prices.alliance || item.local);
+
+  // When search is empty, return the most actively traded listed EU PvP items so Lookup is immediately useful
+  if (!term) {
+    const listed = items.filter(i => !i.bkey && !i.sfx && (i.prices.horde || i.prices.neutral));
+    return listed.sort((a, b) => {
+      if (sort === "relevance" || sort === "demand") {
+        const cmp = (demandOf(b) - demandOf(a)) * (sort === "demand" && direction === "asc" ? -1 : 1);
+        return cmp || a.name.localeCompare(b.name);
+      }
+      const left = price(a, sort);
+      const right = price(b, sort);
+      if (left == null) return right == null ? a.name.localeCompare(b.name) : 1;
+      if (right == null) return -1;
+      return (left - right) * dir || demandOf(b) - demandOf(a);
+    });
+  }
+
+  const tokens = term.split(/\s+/).filter(Boolean);
+
+  const rank = (item: LookupItem) => {
+    const name = item.name.toLocaleLowerCase();
+    const idStr = String(item.id);
+    if (idStr === term || name === term) return 0;
+    if (name.startsWith(term)) return 1;
+    if (name.includes(term)) return 2;
+    if (tokens.length > 1 && tokens.every(t => name.includes(t))) return 3;
+    if (idStr.includes(term)) return 4;
+    return 5;
+  };
 
   return items
-    .filter(item => rank(item) < 4)
+    .filter(item => rank(item) < 5)
     .sort((a, b) => {
       if (sort === "relevance") {
-        const relevance = rank(a) - rank(b);
-        if (relevance) return relevance;
+        // Put listed items above unlisted catalog stubs within the same match tier,
+        // and plain base items above suffix variants, then sort by demand!
+        const rDiff = rank(a) - rank(b);
+        if (rDiff !== 0) return rDiff;
+        const listedDiff = (isListed(b) ? 1 : 0) - (isListed(a) ? 1 : 0);
+        if (listedDiff !== 0) return listedDiff;
+        const plainDiff = (!b.bkey && !b.sfx ? 1 : 0) - (!a.bkey && !a.sfx ? 1 : 0);
+        if (plainDiff !== 0) return plainDiff;
+        const demandDiff = demandOf(b) - demandOf(a);
+        if (demandDiff !== 0) return demandDiff;
         return a.name.localeCompare(b.name) || a.id - b.id || a.key.localeCompare(b.key);
       }
       const left = sort === "demand" ? demandOf(a) : price(a, sort);

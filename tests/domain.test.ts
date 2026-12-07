@@ -545,13 +545,26 @@ describe("cross-house arbitrage & lookup", () => {
     expect(rows[3].signal).toBe("ghost-trap");
   });
 
-  it("searches catalog + three houses and keeps variants separate", () => {
+  it("searches catalog + three houses, supports multi-word search, ranks listed items first, and shows top items on empty query", () => {
     const h = makeScan([
       [14342, "", "", "Mooncloth", 1, "", 7, 100000, 100000, 100000, 5, 2, 0, 20, 0.7],
-      [14342, "b9", "", "Mooncloth of the Owl", 1, "", 7, 200000, 200000, 200000, 1, 1, 0, 1, 0.1]
+      [14342, "b9", "", "Mooncloth of the Owl", 1, "", 7, 200000, 200000, 200000, 1, 1, 0, 1, 0.1],
+      [13452, "", "", "Elixir of the Mongoose", 1, "", 0, 45000, 45000, 45000, 30, 10, 0, 90, 0.8]
     ]);
-    const items = buildItemLookup({ horde: h }, null, { items: [[999, "Unlisted Relic", "Miscellaneous"]] });
-    expect(searchItemLookup(items, "mooncloth")).toHaveLength(2);
+    const items = buildItemLookup({ horde: h }, null, {
+      items: [
+        [999, "Unlisted Relic", "Miscellaneous"],
+        [998, "Mooncloth Robe Unlisted", "Armor"]
+      ]
+    });
+    expect(searchItemLookup(items, "mooncloth")).toHaveLength(3);
+    // Listed plain Mooncloth ranks before unlisted catalog items and variants
+    expect(searchItemLookup(items, "mooncloth")[0].id).toBe(14342);
+    expect(searchItemLookup(items, "mooncloth")[0].bkey).toBe("");
+    // Multi-word token matching ("elixir mongoose" -> "Elixir of the Mongoose")
+    expect(searchItemLookup(items, "elixir mongoose").map(i => i.id)).toEqual([13452]);
+    // Empty query returns top-traded listed items instead of blank table
+    expect(searchItemLookup(items, "").map(i => i.id)).toEqual([13452, 14342]);
     expect(searchItemLookup(items, "Unlisted Relic")).toHaveLength(1);
   });
 });

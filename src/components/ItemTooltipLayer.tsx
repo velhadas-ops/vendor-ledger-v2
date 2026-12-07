@@ -6,8 +6,13 @@ import {
   type ParsedItemTooltip,
   type TooltipLine
 } from "../domain/itemTooltip.ts";
+import type { HouseKey } from "../domain/types.ts";
 import { Money } from "./Money.tsx";
 import { rarityTextClass } from "./ItemIcon.tsx";
+
+interface ItemTooltipLayerProps extends ForeverTooltipContext {
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
+}
 
 interface HoverState {
   id: number;
@@ -85,7 +90,7 @@ function renderLine(line: TooltipLine, idx: number) {
   );
 }
 
-export function ItemTooltipLayer(ctx: ForeverTooltipContext) {
+export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
   const [hover, setHover] = useState<HoverState | null>(null);
   const ctxRef = useRef(ctx);
   ctxRef.current = ctx;
@@ -219,13 +224,16 @@ export function ItemTooltipLayer(ctx: ForeverTooltipContext) {
   const iconUrl = icon
     ? `https://wow.zamimg.com/images/wow/icons/medium/${icon.toLowerCase()}.jpg`
     : "";
+  const liveFloors = ctx.houseFloors?.get(hover.id);
+  const hordeLive = liveFloors?.horde ?? null;
+  const bwLive = liveFloors?.neutral ?? null;
 
   return (
     <div
       ref={cardRef}
       role="tooltip"
       style={{ transform: `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)` }}
-      className="fixed top-0 left-0 z-[100] pointer-events-none max-w-[330px] min-w-[215px] rounded-[9px] bg-[#0a0f18]/[0.97] border border-[rgba(210,173,104,0.42)] shadow-[0_18px_46px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] p-3 backdrop-blur-md"
+      className="fixed top-0 left-0 z-[100] pointer-events-none max-w-[335px] min-w-[235px] rounded-[9px] bg-[#0a0f18]/[0.97] border border-[rgba(210,173,104,0.42)] shadow-[0_18px_46px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] p-3 backdrop-blur-md"
     >
       <div className="flex items-start gap-2.5">
         {iconUrl && (
@@ -246,6 +254,30 @@ export function ItemTooltipLayer(ctx: ForeverTooltipContext) {
           ) : hover.tooltip ? (
             hover.tooltip.lines.map((line, i) => renderLine(line, i))
           ) : null}
+        </div>
+      </div>
+
+      {/* Live EU PvP Horde & Blackwater (BW) Price Footer on EVERY item tooltip */}
+      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.18)] grid grid-cols-2 gap-2 text-[11px]">
+        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#141922] border border-[rgba(224,80,63,0.28)]">
+          <span className="font-bold text-[#e0503f] uppercase text-[9.5px] tracking-wider">Horde</span>
+          {hordeLive !== null ? (
+            <Money value={hordeLive} size="sm" />
+          ) : (
+            <span className="text-[#667080]">—</span>
+          )}
+        </div>
+        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#141922] border border-[rgba(224,173,74,0.3)]">
+          <span className="font-bold text-[#e0ad4a] uppercase text-[9.5px] tracking-wider">BW</span>
+          {bwLive !== null ? (
+            <Money
+              value={bwLive}
+              size="sm"
+              tone={hordeLive !== null && bwLive < hordeLive ? "positive" : "gold"}
+            />
+          ) : (
+            <span className="text-[#667080]">—</span>
+          )}
         </div>
       </div>
     </div>

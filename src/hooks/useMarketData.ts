@@ -463,21 +463,33 @@ export function useMarketData(honoredDiscount: boolean) {
       ...(houseScans || {}),
       ...(latestHorde ? { horde: latestHorde } : {})
     };
-    const map = new Map<number, Partial<Record<HouseKey, number>>>();
+    const plain = new Map<number, Partial<Record<HouseKey, number>>>();
+    const variantFallback = new Map<number, Partial<Record<HouseKey, number>>>();
     for (const [house, scan] of Object.entries(scans) as [HouseKey, AuctionScan | undefined][]) {
       if (!scan) continue;
       const idx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
       for (const row of scan.rows) {
-        if (row[idx.bkey] || row[idx.sfx]) continue;
         const id = Number(row[idx.id]);
         const floor = Number(row[idx.minp]);
         if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
-        const cur = map.get(id) || {};
+        const isVariant = Boolean(row[idx.bkey] || row[idx.sfx]);
+        const target = isVariant ? variantFallback : plain;
+        const cur = target.get(id) || {};
         cur[house] = Math.min(cur[house] ?? Infinity, floor);
-        map.set(id, cur);
+        target.set(id, cur);
       }
     }
-    return map;
+    // Prefer exact plain item floor, falling back to cheapest suffix variant if no plain entry exists
+    for (const [id, vFloors] of variantFallback) {
+      const cur = plain.get(id) || {};
+      for (const h of ["horde", "alliance", "neutral"] as HouseKey[]) {
+        if (cur[h] === undefined && vFloors[h] !== undefined) {
+          cur[h] = vFloors[h];
+        }
+      }
+      plain.set(id, cur);
+    }
+    return plain;
   }, [houseScans, activeScan, onlineScan]);
 
   return {

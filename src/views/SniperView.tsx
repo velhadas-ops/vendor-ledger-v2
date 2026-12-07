@@ -32,7 +32,9 @@ import {
   type SniperDeal,
   type SniperFilterState
 } from "../domain/sniper.ts";
+import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
+import { BwPriceTag } from "../components/BwPriceTag.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { DisenchantSniperSection } from "../components/DisenchantSniperSection.tsx";
@@ -52,6 +54,7 @@ interface SniperViewProps {
   deKeyMatPrices: DeMatPriceSummary[];
   rareVendorSpawns: RareVendorSpawnRow[];
   rareVendorChecks: Readonly<Record<number, RareVendorCheckEntry>>;
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
   hordeHouseId?: number;
   historyLoading?: boolean;
@@ -87,6 +90,7 @@ export function SniperView({
   deKeyMatPrices,
   rareVendorSpawns,
   rareVendorChecks,
+  houseFloors,
   historyMap,
   hordeHouseId = 113,
   historyLoading = false,
@@ -912,7 +916,7 @@ export function SniperView({
                               <Money value={row.vendorCost} size="sm" />
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle">
+                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
                               {row.listed ? (
                                 <div>
                                   <Money value={row.floor} size="sm" tone="gold" />
@@ -926,6 +930,10 @@ export function SniperView({
                                   0 on AH
                                 </span>
                               )}
+                              <BwPriceTag
+                                bwFloor={houseFloors?.get(row.id)?.neutral}
+                                hordeFloor={row.floor}
+                              />
                             </td>
 
                             <td className="py-2.5 px-2.5 text-right align-middle">
@@ -1323,6 +1331,10 @@ export function SniperView({
                               {Math.round(deal.change24)}% 24h
                             </div>
                           )}
+                          <BwPriceTag
+                            bwFloor={houseFloors?.get(deal.id)?.neutral}
+                            hordeFloor={deal.floor}
+                          />
                         </td>
 
                         <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
@@ -1397,6 +1409,17 @@ export function SniperView({
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Horde median</div>
                                   <div className="mt-1"><Money value={deal.median || null} size="sm" tone="muted" /></div>
+                                </div>
+                                <div>
+                                  <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
+                                  <div className="mt-1">
+                                    <Money
+                                      value={houseFloors?.get(deal.id)?.neutral ?? null}
+                                      size="sm"
+                                      tone="gold"
+                                      emptyText="Not listed"
+                                    />
+                                  </div>
                                 </div>
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#4f93ea]">Alliance floor</div>

@@ -419,10 +419,10 @@ export function OpportunitiesView({
                             </div>
                             <div
                               className="flex items-center justify-between gap-2 px-2 py-[1px]"
-                              title="Blackwater AH reference floor"
+                              title="Blackwater (BW) AH floor"
                             >
-                              <span className="text-[10.5px] font-medium text-[#e4b354]">Blackwater</span>
-                              <Money value={floors?.neutral} size="sm" tone="muted" />
+                              <span className="text-[10.5px] font-bold text-[#e4b354]">Blackwater</span>
+                              <Money value={floors?.neutral} size="sm" tone="gold" />
                             </div>
                             {item.source === "local" && (
                               <div

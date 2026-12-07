@@ -844,6 +844,7 @@ export function App() {
                 deKeyMatPrices={deKeyMatPrices}
                 rareVendorSpawns={rareVendorSpawns}
                 rareVendorChecks={prefs.rareVendorChecks}
+                houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
                 hordeHouseId={market.hordeHouseId}
                 historyLoading={market.historyLoading}
@@ -930,6 +931,7 @@ export function App() {
             {view === "reverse" && (
               <ReverseFlipsView
                 items={market.reverseOpportunities}
+                houseFloors={market.houseFloors}
                 watchlistSet={watchlistSet}
                 ignoredSet={ignoredSet}
                 onToggleWatchlist={toggleWatchlist}
@@ -974,6 +976,9 @@ export function App() {
               <ItemLookupView
                 items={market.lookupItems}
                 vendors={market.vendors}
+                houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
+                hordeHouseId={market.hordeHouseId}
                 honoredDiscount={prefs.honoredDiscount}
                 query={lookupQuery}
                 onQueryChange={setLookupQuery}
@@ -1047,6 +1052,7 @@ export function App() {
         sellbacks={market.sellbacks}
         recipeData={market.recipeData}
         itemCatalog={market.itemCatalog}
+        houseFloors={market.houseFloors}
         hordeHouseId={market.hordeHouseId}
       />
     </div>
