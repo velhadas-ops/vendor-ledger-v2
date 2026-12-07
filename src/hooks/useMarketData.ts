@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { auctionatorToScan } from "../domain/auctionator.ts";
+import { auctionatorToScan, parseAuctionator } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
 import { buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
 import { clearTooltipCache } from "../domain/itemTooltip.ts";
@@ -492,6 +492,27 @@ export function useMarketData(honoredDiscount: boolean) {
     return plain;
   }, [houseScans, activeScan, onlineScan]);
 
+  const loadAuctionatorFile = useCallback(async (file: File) => {
+    try {
+      const buf = await file.arrayBuffer();
+      const parsed = parseAuctionator(buf);
+      const modified = file.lastModified || Date.now();
+      setLocalParsed(parsed);
+      setLocalModified(modified);
+      setLocalVersion(`file:${file.name}:${modified}`);
+      setLocalStatus(
+        `Loaded ${parsed.latestCount.toLocaleString()} live PvP Horde prices from ${file.name} (${new Date(modified).toLocaleTimeString()}).`
+      );
+      sourceChosenRef.current = true;
+      setSourceState("local");
+      return { ok: true as const, count: parsed.latestCount };
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      setLocalStatus(`Could not parse ${file.name}: ${msg}`);
+      return { ok: false as const, error: msg };
+    }
+  }, []);
+
   return {
     runningLocally,
     source,
@@ -527,6 +548,7 @@ export function useMarketData(honoredDiscount: boolean) {
     loadMarket,
     loadCrossHouse,
     loadRecipes,
-    pollLocal
+    pollLocal,
+    loadAuctionatorFile
   };
 }

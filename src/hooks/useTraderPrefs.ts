@@ -2,6 +2,13 @@ import { useCallback, useEffect, useState } from "react";
 import type { CampaignStrategy } from "../domain/goldCampaign.ts";
 import type { PriceAlertRule } from "../domain/priceAlerts.ts";
 import type { RareVendorCheckEntry, RareVendorCheckStatus } from "../domain/rareVendors.ts";
+import {
+  closeLedgerTrade,
+  createOpenTrade,
+  type LedgerTrade,
+  type TradeHouse,
+  type TradeStrategyTag
+} from "../domain/tradeLedger.ts";
 import type { CraftingProfession } from "../domain/types.ts";
 
 const STORAGE_KEY = "vendor-ledger-v2:prefs";
@@ -29,6 +36,9 @@ export interface TraderPrefs {
   priceAlerts: Record<number, PriceAlertRule>;
   cooldownUsedAt: Record<string, number>;
   rareVendorChecks: Record<number, RareVendorCheckEntry>;
+  sessionBudgetGold: string;
+  useBlackwater: boolean;
+  tradeLedger: LedgerTrade[];
   goldGoal: GoldGoalState;
 }
 
@@ -61,6 +71,9 @@ const DEFAULT_PREFS: TraderPrefs = {
   priceAlerts: {},
   cooldownUsedAt: {},
   rareVendorChecks: {},
+  sessionBudgetGold: "250",
+  useBlackwater: true,
+  tradeLedger: [],
   goldGoal: DEFAULT_GOLD_GOAL
 };
 
@@ -85,6 +98,21 @@ function loadPrefs(): TraderPrefs {
         parsed.rareVendorChecks && typeof parsed.rareVendorChecks === "object"
           ? parsed.rareVendorChecks
           : {},
+      sessionBudgetGold:
+        typeof parsed.sessionBudgetGold === "string" && parsed.sessionBudgetGold.trim() !== ""
+          ? parsed.sessionBudgetGold
+          : "250",
+      useBlackwater: parsed.useBlackwater ?? true,
+      tradeLedger: Array.isArray(parsed.tradeLedger)
+        ? parsed.tradeLedger.filter(
+            (t): t is LedgerTrade =>
+              Boolean(t) &&
+              typeof t.id === "string" &&
+              typeof t.itemName === "string" &&
+              Number.isFinite(t.qty) &&
+              Number.isFinite(t.buyUnitCopper)
+          )
+        : [],
       goldGoal: gg
         ? {
             objective: typeof gg.objective === "string" ? gg.objective : DEFAULT_GOLD_GOAL.objective,
@@ -221,6 +249,59 @@ export function useTraderPrefs() {
     []
   );
 
+  const setSessionBudgetGold = useCallback((val: string) => {
+    setPrefs(p => ({ ...p, sessionBudgetGold: val }));
+  }, []);
+
+  const toggleUseBlackwater = useCallback(() => {
+    setPrefs(p => ({ ...p, useBlackwater: !p.useBlackwater }));
+  }, []);
+
+  const addLedgerTrade = useCallback(
+    (input: {
+      itemId: number;
+      itemName: string;
+      icon?: string;
+      quality?: number;
+      strategy?: TradeStrategyTag;
+      qty: number;
+      buyUnitCopper: number;
+      buyHouse?: TradeHouse;
+      note?: string;
+    }) => {
+      const entry = createOpenTrade(input);
+      setPrefs(p => ({ ...p, tradeLedger: [entry, ...p.tradeLedger].slice(0, 500) }));
+    },
+    []
+  );
+
+  const markLedgerTradeSold = useCallback(
+    (tradeId: string, sellUnitCopper: number, sellHouse: TradeHouse = "horde") => {
+      setPrefs(p => ({
+        ...p,
+        tradeLedger: p.tradeLedger.map(t =>
+          t.id === tradeId ? closeLedgerTrade(t, sellUnitCopper, sellHouse) : t
+        )
+      }));
+    },
+    []
+  );
+
+  const deleteLedgerTrade = useCallback((tradeId: string) => {
+    setPrefs(p => ({
+      ...p,
+      tradeLedger: p.tradeLedger.filter(t => t.id !== tradeId)
+    }));
+  }, []);
+
+  const importLedgerTrades = useCallback((incoming: LedgerTrade[]) => {
+    if (!incoming.length) return;
+    setPrefs(p => ({
+      ...p,
+      tradeLedger: [...incoming, ...p.tradeLedger].slice(0, 500)
+    }));
+  }, []);
+
   return {
     prefs,
     watchlistSet: new Set(prefs.watchlistIds),
@@ -239,6 +320,12 @@ export function useTraderPrefs() {
     updateGoldGoal,
     setPriceAlert,
     setCooldownUsed,
-    setRareVendorCheck
+    setRareVendorCheck,
+    setSessionBudgetGold,
+    toggleUseBlackwater,
+    addLedgerTrade,
+    markLedgerTradeSold,
+    deleteLedgerTrade,
+    importLedgerTrades
   };
 }

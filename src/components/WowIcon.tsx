@@ -22,12 +22,15 @@ export const HOUSE_ICONS: Record<HouseKey | "local", string> = {
 };
 
 export const DESK_ICONS = {
+  session: "inv_misc_coin_01",
+  crafting: "trade_blacksmithing",
+  market: "inv_misc_map_01",
   sniper: "ability_hunter_snipershot",
+  ledger: "inv_misc_book_09",
   events: "inv_misc_ticket_darkmoon_01",
   timing: "inv_misc_pocketwatch_01",
   trade: "inv_misc_coin_01",
   opportunities: "inv_misc_bag_08",
-  crafting: "trade_blacksmithing",
   cross: "inv_misc_map_01",
   reverse: "inv_misc_coin_06",
   goal: "ability_mount_ridinghorse",

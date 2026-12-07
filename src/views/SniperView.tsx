@@ -65,6 +65,8 @@ interface SniperViewProps {
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
   onSetRareVendorCheck: (itemId: number, status: RareVendorCheckStatus | null, atMs?: number) => void;
+  isLocalLiveScan?: boolean;
+  onLoadAuctionatorFile?: (file: File) => Promise<{ ok: boolean; count?: number; error?: string }>;
 }
 
 type SortKey = NonNullable<SniperFilterState["sort"]>;
@@ -100,7 +102,9 @@ export function SniperView({
   ignoredSet,
   onToggleWatchlist,
   onToggleIgnored,
-  onSetRareVendorCheck
+  onSetRareVendorCheck,
+  isLocalLiveScan = false,
+  onLoadAuctionatorFile
 }: SniperViewProps) {
   const [mode, setMode] = useSessionState<SniperMode>("sniper:mode", "gear");
   const [segment, setSegment] = useSessionState<SegmentKey>("sniper:segment", "all");
@@ -521,6 +525,30 @@ export function SniperView({
             </button>
           </div>
         </div>
+
+        {/* Honest Live-Scan Guard for fast BoE / DE snipes */}
+        {!isLocalLiveScan && (mode === "gear" || mode === "de") && (
+          <div className="mt-3 px-3 py-2 rounded-[7px] bg-[#f3c95f]/[0.07] border border-[#f3c95f]/28 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
+            <span className="text-[#d6ccb4]">
+              <strong className="text-[#ffdf8e]">Hourly web snapshot active:</strong> fast BoE &amp; DE snipes often sell in minutes. Load your fresh <code className="text-[#ffdf8e]">Auctionator.lua</code> for live prices or copy the Auctionator Shopping List to scan live in-game.
+            </span>
+            {onLoadAuctionatorFile && (
+              <label className="fv-btn-gold px-2.5 py-1 rounded-[6px] text-[11px] font-semibold cursor-pointer shrink-0">
+                Load Auctionator.lua
+                <input
+                  type="file"
+                  accept=".lua"
+                  className="hidden"
+                  onChange={e => {
+                    const f = e.target.files?.[0];
+                    if (f) void onLoadAuctionatorFile(f);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+            )}
+          </div>
+        )}
 
         {mode === "dips" ? (
           <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
