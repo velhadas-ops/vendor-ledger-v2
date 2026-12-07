@@ -22,10 +22,11 @@ import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
-import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { CATEGORY_ICONS, DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
+  bwItems?: ReverseOpportunityItem[];
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   watchlistSet: ReadonlySet<number>;
@@ -38,6 +39,7 @@ type SortKey = "profit" | "totalProfit" | "roi" | "ah" | "sell" | "name";
 
 export function ReverseFlipsView({
   items,
+  bwItems = [],
   houseFloors,
   bwMetaMap,
   watchlistSet,
@@ -45,6 +47,8 @@ export function ReverseFlipsView({
   onToggleWatchlist,
   onToggleIgnored
 }: ReverseFlipsViewProps) {
+  const [buyHouse, setBuyHouse] = useSessionState<"horde" | "neutral">("reverse:house", "horde");
+  const activeItems = buyHouse === "neutral" ? bwItems : items;
   const [category, setCategory] = useSessionState("reverse:category", "all");
   const [query, setQuery] = useSessionState("reverse:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -60,7 +64,7 @@ export function ReverseFlipsView({
 
   const filtered = useMemo(
     () =>
-      filterReverseOpportunities(items, {
+      filterReverseOpportunities(activeItems, {
         query: deferredQuery,
         category,
         minProfit,
@@ -70,7 +74,7 @@ export function ReverseFlipsView({
         direction,
         ignoredIds: ignoredSet
       }),
-    [items, deferredQuery, category, minProfit, minRoi, maxCost, sort, direction, ignoredSet]
+    [activeItems, deferredQuery, category, minProfit, minRoi, maxCost, sort, direction, ignoredSet]
   );
 
   const toggleSort = (col: SortKey) => {
@@ -96,7 +100,7 @@ export function ReverseFlipsView({
   const totalStackPool = filtered.reduce((acc, i) => acc + i.totalProfit, 0);
   const visible = filtered.slice(0, limit);
 
-  const itemsById = useMemo(() => new Map(items.map(i => [i.id, i])), [items]);
+  const itemsById = useMemo(() => new Map(activeItems.map(i => [i.id, i])), [activeItems]);
 
   const basketEntries = useMemo(() => {
     const out: {
@@ -235,7 +239,7 @@ export function ReverseFlipsView({
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REVERSE FLIPS</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#667080]">{items.length.toLocaleString()} total below sellback</div>
+            <div className="text-[11px] text-[#667080]">{activeItems.length.toLocaleString()} total below sellback</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SINGLE UNIT</div>
@@ -260,6 +264,35 @@ export function ReverseFlipsView({
       </DeskHero>
 
       <div className="flex flex-wrap items-center gap-1.5">
+        <div className="fv-inset rounded-[9px] p-1 inline-flex items-center gap-1 mr-1">
+          <button
+            type="button"
+            onClick={() => setBuyHouse("horde")}
+            className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+              buyHouse === "horde" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+            }`}
+          >
+            <WowIcon icon={HOUSE_ICONS.horde} size={14} ring="none" className="rounded-[3px]!" />
+            <span>Horde AH</span>
+            <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
+              {items.length}
+            </span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setBuyHouse("neutral")}
+            title="Buy below-vendor listings on Blackwater AH (0% buyer fee) and vendor straight to the goblin NPC"
+            className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+              buyHouse === "neutral" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+            }`}
+          >
+            <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="none" className="rounded-[3px]!" />
+            <span>Blackwater (BW)</span>
+            <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#f3c95f] tabular">
+              {bwItems.length}
+            </span>
+          </button>
+        </div>
         {[
           ["all", "All"],
           ["gear", "Gear"],

@@ -1,6 +1,6 @@
 import type { ItemHistorySummary } from "./history.ts";
-import { stockCoverage } from "./money.ts";
-import type { AuctionScan, HouseScans } from "./types.ts";
+import { classicAhDeposit24h, stockCoverage } from "./money.ts";
+import type { AuctionScan, HouseScans, SellbackCatalog } from "./types.ts";
 
 export type SniperCategory = "weapon" | "armor";
 export type SniperTier = "hot" | "watch";
@@ -18,6 +18,8 @@ export interface SniperDeal {
   median: number;
   targetResale: number;
   netResale: number;
+  deposit24h?: number | null;
+  estDepositDrag?: number;
   profit: number;
   roi: number;
   discountPct: number;
@@ -78,7 +80,8 @@ function indexAllianceGear(scan: AuctionScan | null | undefined): Map<number, Al
 export function buildSniperDeals(
   hordeScan: AuctionScan | null | undefined,
   houseScans?: Partial<HouseScans> | null,
-  historyMap?: Map<number, ItemHistorySummary> | null
+  historyMap?: Map<number, ItemHistorySummary> | null,
+  sellbacks?: SellbackCatalog | null
 ): SniperDeal[] {
   if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return [];
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -87,6 +90,7 @@ export function buildSniperDeals(
   }
 
   const allyMap = indexAllianceGear(houseScans?.alliance);
+  const sellbackValues = sellbacks?.values ?? null;
   const bestById = new Map<number, SniperDeal>();
 
   for (const row of hordeScan.rows) {
@@ -122,16 +126,16 @@ export function buildSniperDeals(
     if (!isLiquid) continue;
 
     const ally = allyMap.get(id);
-    const allyRef = ally ? (ally.median > 0 ? Math.min(ally.median, Math.round(ally.floor * 1.15)) : ally.floor) : 0;
+    const allyRef = ally ? (ally.median > 0 ? Math.min(ally.median, Math.round(ally.floor * 1.05)) : ally.floor) : 0;
     const hist = historyMap?.get(id);
     const histMed14d = hist && hist.daysCovered >= 5 && hist.med14d ? hist.med14d : 0;
 
-    // Anti-trap fair value: cap Horde median and 24h recovery price against Alliance (+10-15%)
-    // AND true 14-day Horde history median so thin Horde walls or 1-day spikes never manufacture fake snipes.
+    // Anti-trap fair value: strictly cap target resale at true 14-day Horde median (1.00×)
+    // and Alliance reference (+5% max) so temporary Horde spikes never manufacture fake snipes.
     const capWithGuards = (val: number) => {
       let capped = val;
-      if (allyRef > 0) capped = Math.min(capped, Math.round(allyRef * 1.15));
-      if (histMed14d > 0) capped = Math.min(capped, Math.round(histMed14d * 1.15));
+      if (allyRef > 0) capped = Math.min(capped, Math.round(allyRef * 1.05));
+      if (histMed14d > 0) capped = Math.min(capped, histMed14d);
       return capped;
     };
 
@@ -147,9 +151,16 @@ export function buildSniperDeals(
     if (targetResale <= floor) continue;
 
     const netResale = Math.floor((targetResale * 95) / 100);
-    const profit = netResale - floor;
+    // Account for Classic WoW listing deposit lost on expired relists before sale
+    // (deposit is refunded when sold, lost only on failed listings: ~(1 - saleRate) / saleRate)
+    const unitSellback = sellbackValues?.[id]?.[0] ?? null;
+    const deposit24h = classicAhDeposit24h(unitSellback, "horde");
+    const expectedFailedListings =
+      saleRate > 0 ? Math.min(5, Math.max(0, Math.round((1 - saleRate) / saleRate))) : 2;
+    const estDepositDrag = deposit24h ? deposit24h * expectedFailedListings : 0;
+    const profit = netResale - floor - estDepositDrag;
     const discountPct = Math.round((1 - floor / targetResale) * 100);
-    if (profit < 10_000 || discountPct < 15) continue; // Keep >= 1g floor in raw pool, filter defaults to >= 2g
+    if (profit < 10_000 || discountPct < 15) continue; // Keep >= 1g net floor in raw pool, filter defaults to >= 2g
 
     const reasons: string[] = [];
     if (floor <= market * 0.88) {
@@ -183,6 +194,8 @@ export function buildSniperDeals(
       median,
       targetResale,
       netResale,
+      deposit24h,
+      estDepositDrag,
       profit,
       roi: profit / floor,
       discountPct,

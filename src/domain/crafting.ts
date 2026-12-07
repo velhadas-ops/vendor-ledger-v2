@@ -1,5 +1,5 @@
 import type { ItemHistorySummary } from "./history.ts";
-import { classicAhDeposit24h, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
+import { classicAhDeposit24h, copper, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
@@ -311,18 +311,51 @@ export function buildCraftingDeals(
         hasProduct && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
           ? options.historyMap?.get(productId)?.med14d ?? null
           : null,
-      anomaly: vendorBeatsAh
-        ? { level: "ok", ratio: null, reason: "" }
-        : detectPriceAnomaly(
-            product?.floor,
-            product?.market,
-            product?.median,
-            product?.change24,
-            hasProduct && house === "horde" && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
-              ? options.historyMap?.get(productId)?.med14d
-              : null,
-            hasProduct && house === "horde" ? options.houseFloors?.get(productId)?.alliance ?? null : null
-          )
+      anomaly: (() => {
+        if (vendorBeatsAh) return { level: "ok" as const, ratio: null, reason: "" };
+        const hMed =
+          hasProduct && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
+            ? options.historyMap?.get(productId)?.med14d ?? null
+            : null;
+        const base = detectPriceAnomaly(
+          product?.floor,
+          product?.market,
+          product?.median,
+          product?.change24,
+          house === "horde" ? hMed : null,
+          hasProduct && house === "horde" ? options.houseFloors?.get(productId)?.alliance ?? null : null
+        );
+        // Catch 1.15x-1.64x buyout resets where crafting loses gold once AH reverts to its 14d median
+        if (
+          base.level !== "spike" &&
+          house === "horde" &&
+          hMed &&
+          hMed > 0 &&
+          product?.floor &&
+          cost !== null &&
+          profit !== null &&
+          profit > 0 &&
+          product.floor >= Math.round(hMed * 1.15)
+        ) {
+          const netAtMed = Math.floor((hMed * yieldQty * (100 - cutPercent)) / 100) - cost;
+          if (netAtMed <= 0) {
+            return {
+              level: "spike" as const,
+              ratio: product.floor / hMed,
+              reason: `AH floor is ${(product.floor / hMed).toFixed(2)}× its 14d median (${copper(hMed)}) — loses ${copper(-netAtMed)} at normal price.`
+            };
+          }
+        }
+        const dep24 = classicAhDeposit24h(unitSellback, house === "neutral" ? "neutral" : "horde");
+        if (base.level === "ok" && dep24 && profit !== null && profit > 0 && dep24 >= profit) {
+          return {
+            level: "elevated" as const,
+            ratio: null,
+            reason: `24h AH deposit (${copper(dep24)}) exceeds unit profit (${copper(profit)}) — 1 expiry erases gain.`
+          };
+        }
+        return base;
+      })()
     });
   }
   return deals;

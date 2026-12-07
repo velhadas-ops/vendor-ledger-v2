@@ -44,6 +44,7 @@ interface MarketHubViewProps {
   opportunities: OpportunityItem[];
   firstAidBooks: OpportunityItem[];
   reverseOpportunities: ReverseOpportunityItem[];
+  bwReverseOpportunities?: ReverseOpportunityItem[];
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   hideSpikes: boolean;
@@ -78,6 +79,7 @@ export function MarketHubView({
   opportunities,
   firstAidBooks,
   reverseOpportunities,
+  bwReverseOpportunities = [],
   vendors,
   houseFloors,
   hideSpikes,
@@ -251,6 +253,7 @@ export function MarketHubView({
       {subTab === "vendors" && vendorMode === "reverse" && (
         <ReverseFlipsView
           items={reverseOpportunities}
+          bwItems={bwReverseOpportunities}
           houseFloors={houseFloors}
           bwMetaMap={bwMetaMap ?? undefined}
           watchlistSet={watchlistSet}

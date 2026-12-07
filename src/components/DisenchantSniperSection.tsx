@@ -31,6 +31,7 @@ import { HOUSE_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface DisenchantSniperSectionProps {
   ahDeals: DisenchantDeal[];
+  bwDeals?: DisenchantDeal[];
   craftDeals: DisenchantDeal[];
   keyMatPrices: DeMatPriceSummary[];
   loading: boolean;
@@ -44,6 +45,7 @@ type DeSortKey = NonNullable<DisenchantFilterState["sort"]>;
 
 export function DisenchantSniperSection({
   ahDeals,
+  bwDeals = [],
   craftDeals,
   keyMatPrices,
   loading,
@@ -52,7 +54,7 @@ export function DisenchantSniperSection({
   onToggleWatchlist,
   onToggleIgnored
 }: DisenchantSniperSectionProps) {
-  const [source, setSource] = useSessionState<"ah" | "craft">("de:source", "ah");
+  const [source, setSource] = useSessionState<"ah" | "bw" | "craft">("de:source", "ah");
   const [category, setCategory] = useSessionState<"all" | "weapon" | "armor">("de:cat", "all");
   const [quality, setQuality] = useSessionState<"all" | "2" | "3" | "4">("de:qual", "all");
   const [targetMatId, setTargetMatId] = useSessionState<number | "all">("de:mat", "all");
@@ -69,7 +71,8 @@ export function DisenchantSniperSection({
   const [matsOpen, setMatsOpen] = useState(false);
   const [basketIds, setBasketIds] = useSessionState<number[]>("de:basket", []);
 
-  const activePool = source === "ah" ? ahDeals : craftDeals;
+  const isAhMode = source === "ah" || source === "bw";
+  const activePool = source === "ah" ? ahDeals : source === "bw" ? bwDeals : craftDeals;
 
   const filtered = useMemo(
     () =>
@@ -104,7 +107,10 @@ export function DisenchantSniperSection({
 
   const visible = filtered.slice(0, limit);
   const basketSet = useMemo(() => new Set(basketIds), [basketIds]);
-  const byId = useMemo(() => new Map(ahDeals.map(d => [d.id, d])), [ahDeals]);
+  const byId = useMemo(
+    () => new Map((source === "bw" ? bwDeals : ahDeals).map(d => [d.id, d])),
+    [source, ahDeals, bwDeals]
+  );
 
   const basketItems = useMemo(
     () => basketIds.map(id => byId.get(id)).filter((d): d is DisenchantDeal => Boolean(d)),
@@ -139,14 +145,14 @@ export function DisenchantSniperSection({
   const auctionatorImport = useMemo(() => {
     const list = basketItems.length > 0 ? basketItems : filtered.slice(0, 20);
     return buildAuctionatorCappedShoppingList(
-      "VL Disenchant Sniper",
+      source === "bw" ? "VL BW Disenchant Sniper" : "VL Disenchant Sniper",
       list.map(d => ({
         name: d.name,
         maxPriceCopper: safeCapFor(d),
         quantity: 1
       }))
     );
-  }, [basketItems, filtered, minProfitSilver]);
+  }, [basketItems, filtered, minProfitSilver, source]);
 
   const toggleBasket = (id: number) => {
     setBasketIds(prev => (prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]));
@@ -188,9 +194,23 @@ export function DisenchantSniperSection({
               }`}
             >
               <Sparkles className="w-3.5 h-3.5 text-[#c67df7]" />
-              <span>Buy on AH → DE</span>
+              <span>Horde AH → DE</span>
               <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
                 {ahDeals.length}
+              </span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setSource("bw")}
+              title="Buy cheap gear on Blackwater AH (0% buyer fee) → disenchant → sell mats on Horde AH (−5%)"
+              className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                source === "bw" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
+              }`}
+            >
+              <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="none" className="rounded-[3px]!" />
+              <span>BW → DE</span>
+              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#f3c95f] tabular">
+                {bwDeals.length}
               </span>
             </button>
             <button
@@ -306,7 +326,7 @@ export function DisenchantSniperSection({
       )}
 
       {/* AH Buy -> DE Shopping List Bar */}
-      {source === "ah" && (
+      {isAhMode && (
         <section
           className={`fv-panel overflow-hidden ${
             basketTotals.count > 0 ? "border-[rgba(198,125,247,0.4)]" : ""
@@ -414,7 +434,7 @@ export function DisenchantSniperSection({
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder={
-                source === "ah"
+                isAhMode
                   ? "Search gear, dust, essence, or shard…"
                   : "Search craftable gear, profession, or reagent…"
               }
@@ -482,12 +502,12 @@ export function DisenchantSniperSection({
           <table className="w-full border-collapse min-w-[900px]">
             <thead>
               <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                {source === "ah" && (
+                {isAhMode && (
                   <th className="py-3 pl-4 pr-1 text-left w-[40px]">
                     <ShoppingCart className="w-3.5 h-3.5 text-[#909aa8]" />
                   </th>
                 )}
-                <th className={`py-3 ${source === "ah" ? "pl-2" : "pl-4"} pr-2 text-left`}>
+                <th className={`py-3 ${isAhMode ? "pl-2" : "pl-4"} pr-2 text-left`}>
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
@@ -500,7 +520,7 @@ export function DisenchantSniperSection({
                 <th className="py-3 px-2.5 text-left w-[220px]">EXPECTED DE YIELD</th>
                 <th className="py-3 px-2.5 text-right w-[114px]">
                   <button type="button" onClick={() => toggleSort("cost")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    {source === "ah" ? "AH BUY" : "CRAFT COST"} {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
+                    {source === "bw" ? "BW BUY" : source === "ah" ? "AH BUY" : "CRAFT COST"} {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th className="py-3 px-2.5 text-right w-[124px]">
@@ -519,13 +539,13 @@ export function DisenchantSniperSection({
             <tbody>
               {loading && !activePool.length ? (
                 <tr>
-                  <td colSpan={source === "ah" ? 8 : 7} className="py-12 text-center text-sm text-[#909aa8]">
+                  <td colSpan={isAhMode ? 8 : 7} className="py-12 text-center text-sm text-[#909aa8]">
                     Calculating Classic disenchant yields against live EU PvP Horde mat prices…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={source === "ah" ? 8 : 7} className="py-12 text-center text-sm text-[#909aa8]">
+                  <td colSpan={isAhMode ? 8 : 7} className="py-12 text-center text-sm text-[#909aa8]">
                     No disenchant deals match these filters. Try lowering Min profit or clearing Target mat / Max skill.
                   </td>
                 </tr>
@@ -534,14 +554,14 @@ export function DisenchantSniperSection({
                   const open = expandedId === deal.id;
                   const selected = basketSet.has(deal.id);
                   return (
-                    <Fragment key={`${deal.source}-${deal.id}`}>
+                    <Fragment key={`${deal.source}-${deal.buyHouse ?? "horde"}-${deal.id}`}>
                       <tr
                         onClick={() => setExpandedId(open ? null : deal.id)}
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${
                           selected ? "bg-[#c67df7]/[0.06]" : ""
                         }`}
                       >
-                        {source === "ah" && (
+                        {isAhMode && (
                           <td className="py-2.5 pl-4 pr-1 align-middle" onClick={e => e.stopPropagation()}>
                             <button
                               type="button"
@@ -558,7 +578,7 @@ export function DisenchantSniperSection({
                           </td>
                         )}
 
-                        <td className={`py-2.5 ${source === "ah" ? "pl-2" : "pl-4"} pr-2 max-w-[260px]`}>
+                        <td className={`py-2.5 ${isAhMode ? "pl-2" : "pl-4"} pr-2 max-w-[260px]`}>
                           <div
                             data-item-id={deal.id}
                             data-item-name={deal.name}
@@ -633,7 +653,7 @@ export function DisenchantSniperSection({
 
                       {open && (
                         <tr>
-                          <td colSpan={source === "ah" ? 8 : 7} className="p-0">
+                          <td colSpan={isAhMode ? 8 : 7} className="p-0">
                             <div className="fv-det px-5 py-4 space-y-3 text-xs">
                               {deal.source === "craft" && deal.reagentsSummary && (
                                 <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(243,201,95,0.22)] text-[#c5cbd6]">
@@ -801,7 +821,8 @@ export function DisenchantSniperSection({
 
         <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
           <span>
-            Showing {visible.length} of {filtered.length} {source === "ah" ? "AH disenchant snipes" : "craft-to-DE shuffles"}
+            Showing {visible.length} of {filtered.length}{" "}
+            {source === "bw" ? "Blackwater → DE snipes" : source === "ah" ? "Horde AH → DE snipes" : "craft-to-DE shuffles"}
           </span>
           {filtered.length > limit && (
             <button

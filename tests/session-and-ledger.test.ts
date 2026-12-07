@@ -379,4 +379,47 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(belt?.sellability).toBe("verified");
     expect(gearDeals.find(d => d.id === 9991)).toBeUndefined();
   });
+
+  it("caps cooldown crafts (Mooncloth 96h CD) to qty 1 in Run Session instead of 20x demand", () => {
+    const mooncloth: CraftingDeal = {
+      ...sampleCraft,
+      id: 14342,
+      productId: 14342,
+      name: "Mooncloth",
+      recipeName: "Mooncloth",
+      profession: "tailoring",
+      cooldownHours: 96,
+      cooldownDays: 4,
+      cost: 20_598,
+      floor: 667_076,
+      gross: 667_076,
+      net: 633_722,
+      profit: 613_124,
+      roi: 29.7,
+      demand: 80
+    };
+    const res = buildSessionQueue(
+      {
+        craftingDeals: [mooncloth],
+        crossHouseDeals: [],
+        opportunities: [],
+        darkmoonReport: null,
+        historicalDips: [],
+        sniperDeals: [],
+        reverseOpportunities: [],
+        historyMap: null,
+        houseFloors: new Map([[14342, { horde: 667_076 }]])
+      },
+      {
+        budgetGold: 200,
+        useBlackwater: false,
+        myProfessions: {},
+        isLocalLiveScan: false
+      }
+    );
+    const play = res.plays.find(p => p.itemId === 14342)!;
+    expect(play).toBeDefined();
+    expect(play.qty).toBe(1);
+    expect(play.actionStep).toContain("1× (4d CD)");
+  });
 });

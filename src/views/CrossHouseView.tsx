@@ -383,6 +383,9 @@ export function CrossHouseView({
       {deskTab === "transmutes" ? (
         <TransmuteArbRadar
           houseScans={houseScans}
+          historyMap={historyMap}
+          bwHistoryMap={bwHistoryMap}
+          bwMetaMap={bwMetaMap}
           loading={loading}
           error={error}
           onOpenCrossHouse={() => setDeskTab("routes")}

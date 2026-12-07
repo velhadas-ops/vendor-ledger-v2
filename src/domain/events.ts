@@ -906,12 +906,20 @@ export function buildDarkmoonMarketReport(
       deckAllyFloor !== null &&
       (deckLive?.qty ?? 0) <= 2 &&
       deckFloor >= Math.round(deckAllyFloor * 2.2);
-    const isSpikeTrap = deckEval.isWallTrap || lowStockSpike || allyWallTrap;
+    const medResetTrap =
+      deckFloor !== null &&
+      deckMed14d !== null &&
+      assembleCost !== null &&
+      deckFloor >= Math.round(deckMed14d * 1.15) &&
+      Math.floor(deckMed14d * 0.95) <= assembleCost;
+    const isSpikeTrap = deckEval.isWallTrap || lowStockSpike || allyWallTrap || medResetTrap;
 
     let spikeTrapReason: string | null = null;
     if (isSpikeTrap) {
       if (deckEval.isWallTrap && deckMed14d) {
         spikeTrapReason = `14d median is ${Math.round(deckMed14d / 10000)}g (+${deckEval.pctVs14d ?? 0}% spike wall)`;
+      } else if (medResetTrap && deckMed14d && assembleCost !== null) {
+        spikeTrapReason = `14d median (${Math.round(deckMed14d / 10000)}g) loses gold vs ${Math.round(assembleCost / 10000)}g card cost`;
       } else if (allyWallTrap && deckAllyFloor) {
         spikeTrapReason = `Thin listing vs Alliance ${Math.round(deckAllyFloor / 10000)}g`;
       } else {
@@ -919,7 +927,7 @@ export function buildDarkmoonMarketReport(
       }
     }
 
-    // Use realistic resale cap when current Horde floor is a spike trap
+    // Use realistic resale cap when current Horde floor is a spike trap (or cap at 14d median + 10% for deck arb)
     const effectiveDeckResale =
       deckFloor === null
         ? null
@@ -927,9 +935,12 @@ export function buildDarkmoonMarketReport(
           ? Math.min(
               deckFloor,
               deckEval.safeReference ?? deckFloor,
+              deckMed14d ?? deckFloor,
               deckAllyFloor ? Math.round(deckAllyFloor * 1.25) : deckFloor
             )
-          : deckFloor;
+          : deckMed14d && deckFloor > Math.round(deckMed14d * 1.15)
+            ? Math.round(deckMed14d * 1.1)
+            : deckFloor;
 
     const assembleProfit =
       assembleCost !== null && effectiveDeckResale !== null

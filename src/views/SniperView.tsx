@@ -50,6 +50,7 @@ interface SniperViewProps {
   deals: SniperDeal[];
   historicalDips: HistoricalDipDeal[];
   disenchantSnipes: DisenchantDeal[];
+  bwDisenchantSnipes?: DisenchantDeal[];
   craftDeShuffles: DisenchantDeal[];
   deKeyMatPrices: DeMatPriceSummary[];
   rareVendorSpawns: RareVendorSpawnRow[];
@@ -91,6 +92,7 @@ export function SniperView({
   deals,
   historicalDips,
   disenchantSnipes,
+  bwDisenchantSnipes = [],
   craftDeShuffles,
   deKeyMatPrices,
   rareVendorSpawns,
@@ -702,6 +704,7 @@ export function SniperView({
       ) : mode === "de" ? (
         <DisenchantSniperSection
           ahDeals={disenchantSnipes}
+          bwDeals={bwDisenchantSnipes}
           craftDeals={craftDeShuffles}
           keyMatPrices={deKeyMatPrices}
           loading={loading}

@@ -1031,4 +1031,111 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(bhToHorde.sellability).toBe("ghost");
     expect(bhToHorde.sellabilityReason).toContain("14d reset wall");
   });
+
+  it("blocks money-losing deposit traps, 14d median reset traps, spiked DE mats, and unlocks BW DE + suffix reverse flips", () => {
+    const days = [1, 2, 3, 4, 5, 6].map(d => 1_796_000_000 + d * 86_400);
+
+    // 1. Sniper: Enchanted Battlehammer (12.99g buy, 15.89g Ally, 1.44g 24h deposit x 4 failed relists at 20% saleRate) -> rejected!
+    const hSnipe = makeScan([
+      [12798, "", "", "Enchanted Battlehammer", 3, "", 2, 129_900, 185_000, 200_000, 3, 3, -25, 1.0, 0.2]
+    ]);
+    const aSnipe = makeScan([
+      [12798, "", "", "Enchanted Battlehammer", 3, "", 2, 158_900, 158_900, 158_900, 4, 4, 0, 1.0, 0.2]
+    ]);
+    const snipeSellbacks = { values: { 12798: [48_124, "Enchanted Battlehammer", "Weapon"] as [number, string, string] } };
+    const snipesAfterDep = buildSniperDeals(hSnipe, { alliance: aSnipe }, null, snipeSellbacks);
+    expect(snipesAfterDep.some(d => d.id === 12798)).toBe(false);
+
+    // 2. Cross-House: Flurry Axe (400g BW -> 449g Horde) with 279g Horde 14d median -> Reset trap (ghost!)
+    //    AND Huge Quartz Gem (+37s profit vs 6g 24h deposit) -> Deposit trap (ghost!)
+    const hCh = makeScan(
+      [
+        [871, "", "", "Flurry Axe", 4, "", 2, 4_490_000, 4_490_000, 4_490_000, 5, 5, 0, 1.5, 0.3],
+        [7777, "", "", "Huge Quartz Gem", 2, "", 7, 214_490, 214_490, 214_490, 10, 5, 0, 10, 0.5]
+      ],
+      { ts: 6000 }
+    );
+    const nCh = makeScan(
+      [
+        [871, "", "", "Flurry Axe", 4, "", 2, 4_006_969, 4_006_969, 4_006_969, 2, 2, 0, 1.5, 0.3],
+        [7777, "", "", "Huge Quartz Gem", 2, "", 7, 200_000, 200_000, 200_000, 4, 4, 0, 10, 0.5]
+      ],
+      { ts: 6000 }
+    );
+    const aCh = makeScan([], { ts: 6000 });
+    const chHist = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "871": days.map((_, i) => [i === days.length - 1 ? 4_490_000 : 2_790_000, 2_790_000, 2_790_000, 4])
+      }
+    });
+    const chSellbacks = { values: { 7777: [200_000, "Huge Quartz Gem", "Trade Goods"] as [number, string, string] } };
+    const chAudit = buildCrossHouseDeals(
+      { horde: hCh, neutral: nCh, alliance: aCh },
+      { historyMap: chHist, sellbacks: chSellbacks }
+    );
+    const flurry = chAudit.find(d => d.id === 871 && d.sellHouse === "horde")!;
+    expect(flurry.sellability).toBe("ghost");
+    expect(flurry.sellabilityReason).toContain("Reset trap");
+    const quartz = chAudit.find(d => d.id === 7777 && d.sellHouse === "horde")!;
+    expect(quartz.sellability).toBe("ghost");
+    expect(quartz.sellabilityReason).toContain("Deposit trap");
+
+    // 3. DE Mat price cap (spiked 2.1x mat capped to 1.15x 14d median) + Blackwater -> DE snipe scanning
+    const deHorde: AuctionScan = {
+      ts: 6000,
+      fields: ["id", "bkey", "sfx", "name", "q", "icon", "cls", "ilvl", "minp", "mkt", "qty"],
+      rows: [
+        [11134, "", "", "Lesser Mystic Essence", 1, "", 7, 1, 1468, 1468, 20], // Spiked 2.1x above 700c 14d median!
+        [16204, "", "", "Illusion Dust", 1, "", 7, 1, 2000, 2000, 100],
+        [16203, "", "", "Greater Eternal Essence", 1, "", 7, 1, 45000, 45000, 50],
+        [14344, "", "", "Large Brilliant Shard", 1, "", 7, 1, 50000, 50000, 20]
+      ]
+    };
+    const deBw: AuctionScan = {
+      ts: 6000,
+      fields: ["id", "bkey", "sfx", "name", "q", "icon", "cls", "ilvl", "minp", "mkt", "qty"],
+      rows: [[22222, "", "", "Arcane Star", 2, "", 2, 61, 16000, 16000, 2]]
+    };
+    const deHist = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "11134": days.map((_, i) => [i === days.length - 1 ? 1468 : 700, 700, 700, 20])
+      }
+    });
+    const cappedMats = extractDeMatPrices(deHorde, deHist);
+    expect(cappedMats.get(11134)).toBe(Math.round(700 * 1.15)); // Capped!
+    const bwDeSnipes = buildDisenchantSnipes(deBw, cappedMats, { horde: deHorde, neutral: deBw }, "neutral");
+    expect(bwDeSnipes).toHaveLength(1);
+    expect(bwDeSnipes[0].buyHouse).toBe("neutral");
+    expect(bwDeSnipes[0].profit).toBeGreaterThan(20_000);
+
+    // 4. Reverse Flips include random-enchant green gear (bkey/sfx) and deduplicate by item id
+    const suffixRevScan = makeScan([
+      [864, "b1", "1185", "Knightly Longsword of the Bear", 2, "", 2, 9500, 9500, 9500, 2, 2, 0, 1, 0.2],
+      [864, "b2", "1186", "Knightly Longsword of the Monkey", 2, "", 2, 9200, 9200, 9200, 3, 3, 0, 1, 0.2]
+    ]);
+    const suffixRev = buildReverseOpportunities(suffixRevScan, {
+      values: { 864: [9716, "Knightly Longsword", "Weapon"] }
+    });
+    expect(suffixRev).toHaveLength(1);
+    expect(suffixRev[0].ah).toBe(9200);
+    expect(suffixRev[0].qty).toBe(5);
+    expect(suffixRev[0].profit).toBe(516);
+
+    // 5. Transmute Radar catches Horde 14d reset traps (Major Mana Potion)
+    const rH = makeScan([[13444, "", "", "Major Mana Potion", 1, "", 0, 18797, 18797, 18797, 50, 20, 0, 100, 0.8]], { ts: 6000 });
+    const rN = makeScan([[13444, "", "", "Major Mana Potion", 1, "", 0, 15025, 15025, 15025, 20, 10, 0, 100, 0.8]], { ts: 6000 });
+    const rA = makeScan([[13444, "", "", "Major Mana Potion", 1, "", 0, 17400, 17400, 17400, 40, 20, 0, 100, 0.8]], { ts: 6000 });
+    const rHist = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: { "13444": days.map((_, i) => [i === days.length - 1 ? 18797 : 8899, 8899, 8899, 50]) }
+    });
+    const radarRows = buildTransmuteRadar({ horde: rH, neutral: rN, alliance: rA }, undefined, { historyMap: rHist });
+    expect(radarRows[0].signal).toBe("ghost-trap");
+    expect(radarRows[0].signalLabel).toContain("reset trap");
+  });
 });

@@ -9,6 +9,7 @@ import {
   Sparkles
 } from "lucide-react";
 import { buildAuctionatorSearchList } from "../domain/csv.ts";
+import type { BwHouseMeta, ItemHistorySummary } from "../domain/history.ts";
 import {
   buildTransmuteRadar,
   type RadarGroup,
@@ -24,6 +25,9 @@ import { HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface TransmuteArbRadarProps {
   houseScans: HouseScans | null;
+  historyMap?: Map<number, ItemHistorySummary> | null;
+  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, BwHouseMeta> | null;
   loading: boolean;
   error: string;
   onOpenCrossHouse: () => void;
@@ -50,6 +54,9 @@ function isActionable(row: TransmuteRadarRow): boolean {
 
 export function TransmuteArbRadar({
   houseScans,
+  historyMap,
+  bwHistoryMap,
+  bwMetaMap,
   loading,
   error,
   onOpenCrossHouse,
@@ -61,7 +68,10 @@ export function TransmuteArbRadar({
   const [showAll, setShowAll] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
 
-  const allRows = useMemo(() => buildTransmuteRadar(houseScans), [houseScans]);
+  const allRows = useMemo(
+    () => buildTransmuteRadar(houseScans, undefined, { historyMap, bwHistoryMap, bwMetaMap }),
+    [houseScans, historyMap, bwHistoryMap, bwMetaMap]
+  );
 
   const counts = useMemo(() => {
     let arbs = 0;

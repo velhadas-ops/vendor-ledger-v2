@@ -1,3 +1,4 @@
+import type { ItemHistorySummary } from "./history.ts";
 import { effectiveVendorCost } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
 import type { AuctionScan, CraftingRecipeFeed, HouseKey, ItemCatalog, VendorCatalog } from "./types.ts";
@@ -138,17 +139,32 @@ const CLASSIC_CRAFT_DE_FALLBACK: Readonly<
 > = Object.freeze({
   15086: { cls: 4, quality: 2, ilvl: 57, name: "Wicked Leather Headband", icon: "inv_misc_bandage_13" },
   15084: { cls: 4, quality: 2, ilvl: 58, name: "Wicked Leather Bracers", icon: "inv_bracer_07" },
+  15083: { cls: 4, quality: 2, ilvl: 56, name: "Wicked Leather Gauntlets", icon: "inv_gauntlets_31" },
+  15088: { cls: 4, quality: 2, ilvl: 61, name: "Wicked Leather Belt", icon: "inv_belt_03" },
   13856: { cls: 4, quality: 2, ilvl: 56, name: "Runecloth Belt", icon: "inv_belt_15" },
   13857: { cls: 4, quality: 2, ilvl: 57, name: "Runecloth Tunic", icon: "inv_chest_cloth_04" },
   13860: { cls: 4, quality: 2, ilvl: 58, name: "Runecloth Bracers", icon: "inv_bracer_09" },
+  13863: { cls: 4, quality: 2, ilvl: 59, name: "Runecloth Gloves", icon: "inv_gauntlets_19" },
+  13864: { cls: 4, quality: 2, ilvl: 60, name: "Runecloth Boots", icon: "inv_boots_05" },
+  13866: { cls: 4, quality: 2, ilvl: 61, name: "Runecloth Headband", icon: "inv_misc_bandana_03" },
   12408: { cls: 4, quality: 2, ilvl: 57, name: "Thorium Bracers", icon: "inv_bracer_13" },
+  12406: { cls: 4, quality: 2, ilvl: 56, name: "Thorium Belt", icon: "inv_belt_30" },
   12409: { cls: 4, quality: 2, ilvl: 58, name: "Thorium Boots", icon: "inv_boots_plate_08" },
+  12410: { cls: 4, quality: 2, ilvl: 59, name: "Thorium Helm", icon: "inv_helmet_23" },
   12425: { cls: 4, quality: 2, ilvl: 57, name: "Imperial Plate Bracers", icon: "inv_bracer_19" },
+  12424: { cls: 4, quality: 2, ilvl: 56, name: "Imperial Plate Belt", icon: "inv_belt_34" },
+  12427: { cls: 4, quality: 2, ilvl: 59, name: "Imperial Plate Helm", icon: "inv_helmet_22" },
+  12415: { cls: 4, quality: 2, ilvl: 57, name: "Radiant Belt", icon: "inv_belt_33" },
+  12417: { cls: 4, quality: 2, ilvl: 59, name: "Radiant Gloves", icon: "inv_gauntlets_29" },
   10003: { cls: 4, quality: 2, ilvl: 47, name: "Black Mageweave Gloves", icon: "inv_gauntlets_05" },
   10001: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Vest", icon: "inv_chest_cloth_07" },
+  10023: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Boots", icon: "inv_boots_05" },
   3835:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Bracers", icon: "inv_bracer_06" },
   3836:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Helm", icon: "inv_helmet_03" },
+  3842:  { cls: 4, quality: 2, ilvl: 36, name: "Green Iron Leggings", icon: "inv_pants_05" },
+  3843:  { cls: 4, quality: 2, ilvl: 37, name: "Green Iron Hauberk", icon: "inv_chest_chain_08" },
   8176:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Headband", icon: "inv_belt_24" },
+  8175:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Tunic", icon: "inv_chest_leather_03" },
   11288: { cls: 2, quality: 2, ilvl: 23, name: "Greater Magic Wand", icon: "inv_staff_07" },
   11287: { cls: 2, quality: 2, ilvl: 13, name: "Lesser Magic Wand", icon: "inv_staff_02" }
 });
@@ -234,6 +250,7 @@ export interface DisenchantDeal {
   category: "weapon" | "armor";
   reqEnchanting: number;
   source: "ah" | "craft";
+  buyHouse?: "horde" | "neutral";
   profession?: string;
   recipeSkill?: number;
   reagentsSummary?: string;
@@ -271,9 +288,13 @@ export interface DisenchantFilterState {
 
 /**
  * Extracts live Horde AH floor prices for all 24 Classic enchanting materials,
- * applying 3x Lesser -> 1x Greater Essence conversion when Greater pays more.
+ * capping temporary buyout resets against each mat's 14d Horde median (+15% max) when history is loaded,
+ * and applying 3x Lesser -> 1x Greater Essence conversion when Greater pays more.
  */
-export function extractDeMatPrices(hordeScan: AuctionScan | null | undefined): Map<number, number> {
+export function extractDeMatPrices(
+  hordeScan: AuctionScan | null | undefined,
+  historyMap?: Map<number, ItemHistorySummary> | null
+): Map<number, number> {
   const raw = new Map<number, number>();
   if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return raw;
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -289,6 +310,19 @@ export function extractDeMatPrices(hordeScan: AuctionScan | null | undefined): M
     if (!Number.isSafeInteger(price) || price <= 0) continue;
     const prev = raw.get(id);
     if (!prev || price < prev) raw.set(id, price);
+  }
+
+  // Cap spiked enchanting mats (e.g. 2.1x Lesser Mystic Essence reset) against 14d Horde median (+15%)
+  if (historyMap && historyMap.size > 0) {
+    for (const [matId, livePrice] of raw.entries()) {
+      const hist = historyMap.get(matId);
+      if (hist && hist.daysCovered >= 4 && hist.med14d && hist.med14d > 0) {
+        const safeCap = Math.round(hist.med14d * 1.15);
+        if (livePrice > safeCap) {
+          raw.set(matId, safeCap);
+        }
+      }
+    }
   }
 
   // Apply 3:1 Lesser <-> Greater Essence value check (when selling, 3 Lesser can become 1 Greater)
@@ -406,30 +440,31 @@ function indexScanFloorsById(scan: AuctionScan | null | undefined): Map<number, 
 }
 
 /**
- * Mode A: Scans live Horde AH gear listings for items whose Net Expected DE Value (-5%)
- * exceeds their current AH buyout floor.
+ * Mode A: Scans live AH gear listings (Horde or Blackwater) for items whose Net Expected DE Value
+ * (selling mats on Horde AH, -5% cut) exceeds their current AH buyout floor.
  */
 export function buildDisenchantSnipes(
-  hordeScan: AuctionScan | null | undefined,
+  sourceScan: AuctionScan | null | undefined,
   matPrices?: Map<number, number>,
-  houseScans?: Partial<Record<HouseKey, AuctionScan>> | null
+  houseScans?: Partial<Record<HouseKey, AuctionScan>> | null,
+  buyHouse: "horde" | "neutral" = "horde"
 ): DisenchantDeal[] {
-  if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return [];
-  const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
+  if (!Array.isArray(sourceScan?.fields) || !Array.isArray(sourceScan?.rows)) return [];
+  const idx = Object.fromEntries(sourceScan.fields.map((f, i) => [f, i]));
   for (const req of ["id", "name", "cls", "minp"]) {
     if (!(req in idx)) return [];
   }
 
-  const prices = matPrices ?? extractDeMatPrices(hordeScan);
+  const prices = matPrices ?? extractDeMatPrices(houseScans?.horde ?? sourceScan);
   if (prices.size === 0) return [];
 
-  const hordeFloors = indexScanFloorsById(hordeScan);
-  const bhFloors = indexScanFloorsById(houseScans?.neutral);
+  const hordeFloors = indexScanFloorsById(houseScans?.horde ?? (buyHouse === "horde" ? sourceScan : null));
+  const bhFloors = indexScanFloorsById(houseScans?.neutral ?? (buyHouse === "neutral" ? sourceScan : null));
   const allianceFloors = indexScanFloorsById(houseScans?.alliance);
 
   const bestById = new Map<number, DisenchantDeal>();
 
-  for (const row of hordeScan.rows) {
+  for (const row of sourceScan.rows) {
     // Allow random-enchant green gear too (bkey/sfx!) since "... of the Monkey" greens DE identically!
     const cls = Number(row[idx.cls]);
     const sub = idx.sub === undefined ? null : Number(row[idx.sub]);
@@ -467,6 +502,7 @@ export function buildDisenchantSnipes(
       category: cls === 2 ? "weapon" : "armor",
       reqEnchanting: requiredEnchantingSkill(itemLevel, quality),
       source: "ah",
+      buyHouse,
       cost: floor,
       expectedDeGross: evalDe.gross,
       expectedDeNet: evalDe.net,
@@ -477,10 +513,10 @@ export function buildDisenchantSnipes(
       yields: evalDe.yields,
       primaryMatId: primary?.matId ?? 0,
       primaryMatName: primary?.shortName ?? "",
-      hordeFloor: hInfo?.floor ?? floor,
-      hordeQty: hInfo?.qty ?? qty,
-      bhFloor: bhInfo?.floor ?? null,
-      bhQty: bhInfo?.qty ?? 0,
+      hordeFloor: hInfo?.floor ?? (buyHouse === "horde" ? floor : null),
+      hordeQty: hInfo?.qty ?? (buyHouse === "horde" ? qty : 0),
+      bhFloor: bhInfo?.floor ?? (buyHouse === "neutral" ? floor : null),
+      bhQty: bhInfo?.qty ?? (buyHouse === "neutral" ? qty : 0),
       allianceFloor: aInfo?.floor ?? null
     });
   }

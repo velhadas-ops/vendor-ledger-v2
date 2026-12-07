@@ -1,5 +1,5 @@
 import type { ItemHistorySummary } from "./history.ts";
-import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
+import { copper, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
 import {
   GOLD_GOAL_VENDOR_ROUTES,
   isLikelyAllianceOnlyVendor,
@@ -194,15 +194,26 @@ export function buildOpportunities(
       vendorCount: Number(vendor.npccount) || null,
       allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, id),
       limitedStock: isLimitedStockVendorItem(id),
-      anomaly: detectPriceAnomaly(
-        floor,
-        market,
-        median,
-        change24,
-        options.historyMap?.get(id)?.daysCovered && (options.historyMap.get(id)?.daysCovered ?? 0) >= 4
-          ? options.historyMap.get(id)?.med14d
-          : null
-      )
+      anomaly: (() => {
+        const hist = options.historyMap?.get(id);
+        const hMed = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+        const base = detectPriceAnomaly(floor, market, median, change24, hMed);
+        // Flag vendor flips whose entire profit disappears at the item's true 14-day Horde median
+        if (
+          base.level !== "spike" &&
+          hMed &&
+          hMed > 0 &&
+          floor >= Math.round(hMed * 1.1) &&
+          Math.floor(hMed * 0.95) <= cost
+        ) {
+          return {
+            level: "spike" as const,
+            ratio: floor / hMed,
+            reason: `AH floor is ${(floor / hMed).toFixed(2)}× its 14d median (${copper(hMed)}) — loses gold at normal price.`
+          };
+        }
+        return base;
+      })()
     });
   }
   return result;
@@ -378,9 +389,9 @@ export function buildReverseOpportunities(
     Consumable: "consumables"
   };
 
-  const result: ReverseOpportunityItem[] = [];
+  const bestById = new Map<number, ReverseOpportunityItem>();
   for (const row of scan.rows) {
-    if (row[indexes.bkey] || row[indexes.sfx]) continue;
+    // Include random-enchant greens (bkey/sfx!) since their NPC vendor sellback equals the base item ID
     const id = Number(row[indexes.id]);
     const data = values[id];
     if (!Array.isArray(data)) continue;
@@ -401,7 +412,27 @@ export function buildReverseOpportunities(
         : depthTier === "deep"
           ? Math.max(1, Math.min(qty, Math.ceil(qty * 0.25)))
           : Math.max(1, Math.min(qty, Math.min(20, Math.ceil(qty * 0.05))));
-    result.push({
+
+    const prev = bestById.get(id);
+    if (prev) {
+      const mergedQty = prev.qty + qty;
+      const bestAh = Math.min(prev.ah, ah);
+      const bestProfit = sell - bestAh;
+      const mergedCheapQty = (prev.estCheapQty ?? 1) + estCheapQty;
+      bestById.set(id, {
+        ...prev,
+        ah: bestAh,
+        profit: bestProfit,
+        qty: mergedQty,
+        totalProfit: bestProfit * Math.max(1, mergedQty),
+        roi: bestProfit / bestAh,
+        depthTier: prev.depthTier === "deep" || depthTier === "deep" ? "deep" : "thin",
+        estCheapQty: Math.min(mergedQty || 1, mergedCheapQty)
+      });
+      continue;
+    }
+
+    bestById.set(id, {
       id,
       name: scanName && !/^Item #\d+$/.test(scanName) ? scanName : catalogName || `Item #${id}`,
       category: categories[itemClass] || "other",
@@ -420,7 +451,7 @@ export function buildReverseOpportunities(
       source: scan.source || "api"
     });
   }
-  return result;
+  return [...bestById.values()];
 }
 
 export interface ReverseFilterState {

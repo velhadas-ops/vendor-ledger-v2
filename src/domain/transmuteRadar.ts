@@ -1,3 +1,4 @@
+import type { BwHouseMeta, ItemHistorySummary } from "./history.ts";
 import { copper } from "./money.ts";
 import type { AuctionScan, HouseKey, HouseScans } from "./types.ts";
 
@@ -132,7 +133,12 @@ const SIGNAL_ORDER: Record<RadarSignal, number> = {
 
 export function buildTransmuteRadar(
   houseScans: Partial<HouseScans> | null | undefined,
-  watchlist: readonly RadarWatchEntry[] = TRANSMUTE_RADAR_ITEMS
+  watchlist: readonly RadarWatchEntry[] = TRANSMUTE_RADAR_ITEMS,
+  options: {
+    historyMap?: Map<number, ItemHistorySummary> | null;
+    bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+    bwMetaMap?: Map<number, BwHouseMeta> | null;
+  } = {}
 ): TransmuteRadarRow[] {
   if (!houseScans?.horde && !houseScans?.neutral) return [];
   const trackedIds = new Set(watchlist.map(w => w.id));
@@ -166,6 +172,33 @@ export function buildTransmuteRadar(
     const hordeToBhBuyerOk =
       allianceFloor === null || (bhFloor !== null && bhFloor <= allianceFloor * 1.05);
 
+    const hordeHist = options.historyMap?.get(entry.id);
+    const hordeMed14d = hordeHist && hordeHist.daysCovered >= 4 ? hordeHist.med14d : null;
+    const bwHist = options.bwHistoryMap?.get(entry.id);
+    const bwMed14d = bwHist && bwHist.daysCovered >= 4 ? bwHist.med14d : null;
+    const bwMeta = options.bwMetaMap?.get(entry.id) ?? null;
+
+    // Catch Horde 14d reset traps (e.g. Major Mana Potion / Living Essence spiked 2x-4x on Horde)
+    const hordeResetTrap =
+      hordeFloor !== null &&
+      bhFloor !== null &&
+      hordeMed14d !== null &&
+      hordeMed14d > 0 &&
+      hordeFloor >= Math.round(hordeMed14d * 1.2) &&
+      Math.floor(hordeMed14d * 0.95) <= bhFloor;
+
+    // Catch BW spike/dead traps on Horde -> BW trades
+    const bwSpikeOrDeadTrap =
+      hordeFloor !== null &&
+      bhFloor !== null &&
+      (Boolean(bwMeta?.isBwSpikeWall) ||
+        Boolean(bwMeta?.overpricedVsAlliance) ||
+        bwMeta?.tier === "dead" ||
+        (bwMed14d !== null &&
+          bwMed14d > 0 &&
+          bhFloor >= Math.round(bwMed14d * 1.25) &&
+          Math.floor(bwMed14d * 0.85) <= hordeFloor));
+
     let cheaperBuyHouse: HouseKey | null = null;
     let buySavings = 0;
     if (hordeFloor !== null && bhFloor !== null && hordeFloor !== bhFloor) {
@@ -183,13 +216,20 @@ export function buildTransmuteRadar(
     let signalNote = "Spread inside 5%/15% cut";
     let bestProfit: number | null =
       bhToHordeProfit !== null && hordeToBhProfit !== null
-        ? Math.max(bhToHordeProfit, hordeToBhBuyerOk ? hordeToBhProfit : -Infinity)
-        : bhToHordeProfit ?? (hordeToBhBuyerOk ? hordeToBhProfit : null);
+        ? Math.max(
+            hordeResetTrap ? -Infinity : bhToHordeProfit,
+            hordeToBhBuyerOk && !bwSpikeOrDeadTrap ? hordeToBhProfit : -Infinity
+          )
+        : !hordeResetTrap && bhToHordeProfit !== null
+          ? bhToHordeProfit
+          : hordeToBhBuyerOk && !bwSpikeOrDeadTrap
+            ? hordeToBhProfit
+            : null;
     let bestRoi: number | null = null;
 
-    const bhToHordeActionable = bhToHordeProfit !== null && bhToHordeProfit > 0;
+    const bhToHordeActionable = bhToHordeProfit !== null && bhToHordeProfit > 0 && !hordeResetTrap;
     const hordeToBhActionable =
-      hordeToBhProfit !== null && hordeToBhProfit > 0 && hordeToBhBuyerOk;
+      hordeToBhProfit !== null && hordeToBhProfit > 0 && hordeToBhBuyerOk && !bwSpikeOrDeadTrap;
 
     if (
       bhToHordeActionable &&
@@ -211,11 +251,19 @@ export function buildTransmuteRadar(
             : `Matches Alliance · ${bh?.auctions ?? 0} BH`;
       bestProfit = hordeToBhProfit;
       bestRoi = hordeFloor ? hordeToBhProfit / hordeFloor : null;
-    } else if (hordeToBhProfit !== null && hordeToBhProfit > 0 && !hordeToBhBuyerOk) {
+    } else if (bhToHordeProfit !== null && bhToHordeProfit > 0 && hordeResetTrap) {
       signal = "ghost-trap";
-      signalLabel = "BH trap (Ally cheaper)";
-      signalNote = `Alliance is ${copper(allianceFloor)} — won't sell on BH`;
-      bestProfit = bhToHordeProfit;
+      signalLabel = "Horde reset trap";
+      signalNote = `Horde 14d med is ${copper(hordeMed14d ?? 0)} — buying on BW at ${copper(bhFloor ?? 0)} loses gold`;
+      bestProfit = null;
+      bestRoi = null;
+    } else if (hordeToBhProfit !== null && hordeToBhProfit > 0 && (!hordeToBhBuyerOk || bwSpikeOrDeadTrap)) {
+      signal = "ghost-trap";
+      signalLabel = !hordeToBhBuyerOk ? "BH trap (Ally cheaper)" : "BW spike / dead trap";
+      signalNote = !hordeToBhBuyerOk
+        ? `Alliance is ${copper(allianceFloor ?? 0)} — won't sell on BH`
+        : bwMeta?.reason || `BW 14d med (${copper(bwMed14d ?? 0)}) loses gold after 15% cut`;
+      bestProfit = bhToHordeActionable ? bhToHordeProfit : null;
       bestRoi = null;
     } else if (cheaperBuyHouse === "neutral" && buySavings >= 500) {
       signal = "watch";

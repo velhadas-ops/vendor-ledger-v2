@@ -238,19 +238,30 @@ export function App() {
   const armedAlertCount = Object.keys(prefs.priceAlerts).length;
 
   const sniperDeals = useMemo(
-    () => buildSniperDeals(market.activeScan ?? market.onlineScan, market.houseScans, market.historyMap),
-    [market.activeScan, market.onlineScan, market.houseScans, market.historyMap]
+    () =>
+      buildSniperDeals(
+        market.activeScan ?? market.onlineScan,
+        market.houseScans,
+        market.historyMap,
+        market.sellbacks
+      ),
+    [market.activeScan, market.onlineScan, market.houseScans, market.historyMap, market.sellbacks]
   );
 
   const deMatPrices = useMemo(
-    () => extractDeMatPrices(market.activeScan ?? market.onlineScan),
-    [market.activeScan, market.onlineScan]
+    () => extractDeMatPrices(market.activeScan ?? market.onlineScan, market.historyMap),
+    [market.activeScan, market.onlineScan, market.historyMap]
   );
   const deKeyMatPrices = useMemo(() => listKeyDeMatPrices(deMatPrices), [deMatPrices]);
 
   const disenchantSnipes = useMemo(
-    () => buildDisenchantSnipes(market.activeScan ?? market.onlineScan, deMatPrices, market.houseScans),
+    () => buildDisenchantSnipes(market.activeScan ?? market.onlineScan, deMatPrices, market.houseScans, "horde"),
     [market.activeScan, market.onlineScan, deMatPrices, market.houseScans]
+  );
+
+  const bwDisenchantSnipes = useMemo(
+    () => buildDisenchantSnipes(market.houseScans?.neutral, deMatPrices, market.houseScans, "neutral"),
+    [market.houseScans, deMatPrices]
   );
 
   const craftDeShuffles = useMemo(
@@ -918,6 +929,7 @@ export function App() {
                 opportunities={market.opportunities}
                 firstAidBooks={market.firstAidBooks}
                 reverseOpportunities={market.reverseOpportunities}
+                bwReverseOpportunities={market.bwReverseOpportunities}
                 vendors={market.vendors}
                 houseFloors={market.houseFloors}
                 hideSpikes={prefs.hideSpikes}
@@ -936,6 +948,7 @@ export function App() {
                 deals={sniperDeals}
                 historicalDips={historicalDips}
                 disenchantSnipes={disenchantSnipes}
+                bwDisenchantSnipes={bwDisenchantSnipes}
                 craftDeShuffles={craftDeShuffles}
                 deKeyMatPrices={deKeyMatPrices}
                 rareVendorSpawns={rareVendorSpawns}

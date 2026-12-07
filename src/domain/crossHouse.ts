@@ -109,9 +109,14 @@ export function evaluateCrossHouseSellability(
   prices: Record<HouseKey, number | null>,
   hordeMed14d?: number | null,
   bwMed14d?: number | null,
-  bwActivity?: HouseActivityMetrics | null
+  bwActivity?: HouseActivityMetrics | null,
+  buyFloor?: number | null,
+  deposit24h?: number | null
 ): SellabilityResult {
   const salePct = sellItem.saleRate !== null ? `${Math.round(sellItem.saleRate * 100)}% sell rate` : null;
+  const cutPct = sellHouse === "neutral" ? 15 : 5;
+  const dealProfit =
+    buyFloor && buyFloor > 0 ? Math.floor((sellItem.floor * (100 - cutPct)) / 100) - buyFloor : null;
 
   if (sellHouse === "neutral") {
     const otherFactionHouse: HouseKey = buyHouse === "horde" ? "alliance" : "horde";
@@ -136,6 +141,31 @@ export function evaluateCrossHouseSellability(
         buyerSavings,
         sellability: "ghost",
         sellabilityReason: `BW 14d spike wall (${(sellItem.floor / bwMed14d).toFixed(1)}× above BW 14d med ${copper(bwMed14d)})`
+      };
+    }
+    if (
+      bwMed14d &&
+      bwMed14d > 0 &&
+      buyFloor &&
+      buyFloor > 0 &&
+      sellItem.floor >= Math.round(bwMed14d * 1.25) &&
+      Math.floor(bwMed14d * 0.85) <= buyFloor
+    ) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `BW reset trap — BW 14d med (${copper(bwMed14d)}) loses gold after 15% cut vs ${copper(buyFloor)} buy`
+      };
+    }
+    if (deposit24h && dealProfit !== null && deposit24h >= dealProfit) {
+      return {
+        otherFactionHouse,
+        otherFactionFloor: otherFloor,
+        buyerSavings,
+        sellability: "ghost",
+        sellabilityReason: `Deposit trap — 1× 24h BW deposit (${copper(deposit24h)}) exceeds profit (${copper(dealProfit)})`
       };
     }
     if (bwActivity && bwActivity.tier === "dead") {
@@ -172,8 +202,9 @@ export function evaluateCrossHouseSellability(
     const hasVelocity = sellItem.demand >= 8 && (sellItem.saleRate === null || sellItem.saleRate >= 0.35);
     const priceSane = sellItem.market === null || sellItem.floor <= sellItem.market * 1.6;
     const bwActiveOk = !bwActivity || bwActivity.tier === "active";
+    const depositSafe = !deposit24h || dealProfit === null || deposit24h < Math.round(dealProfit * 0.5);
 
-    if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane && bwActiveOk) {
+    if (hasBuyerIncentive && hasDepth && hasVelocity && priceSane && bwActiveOk && depositSafe) {
       let reason: string;
       const bwTag = bwActivity ? ` · BW ${bwActivity.avgDailyDrop14d.toFixed(1)}/d churn` : "";
       if (otherFloor === null) {
@@ -194,9 +225,11 @@ export function evaluateCrossHouseSellability(
       };
     }
 
-    // Speculative / thin neutral trade (real price ceiling, but weak depth or BW turnover)
+    // Speculative / thin neutral trade (real price ceiling, but weak depth, BW turnover, or steep deposit)
     let reason: string;
-    if (bwActivity && bwActivity.tier === "thin") {
+    if (!depositSafe && deposit24h && dealProfit !== null) {
+      reason = `High 3× BW deposit (${copper(deposit24h)}/24h vs ${copper(dealProfit)} profit) — 2 expiries erase gain`;
+    } else if (bwActivity && bwActivity.tier === "thin") {
       reason = `Thin BW turnover (${bwActivity.label}) — list 1–2 max & watch 3× deposit`;
     } else if (sellItem.auctions > 0 && sellItem.auctions < 3) {
       reason = `Thin Blackwater depth (${sellItem.auctions} ${sellItem.auctions === 1 ? "listing" : "listings"})`;
@@ -233,6 +266,32 @@ export function evaluateCrossHouseSellability(
       buyerSavings: null,
       sellability: "ghost",
       sellabilityReason: `Horde 14d reset wall (${(sellItem.floor / hordeMed14d).toFixed(1)}× above 14d med ${copper(hordeMed14d)})`
+    };
+  }
+  if (
+    sellHouse === "horde" &&
+    hordeMed14d &&
+    hordeMed14d > 0 &&
+    buyFloor &&
+    buyFloor > 0 &&
+    sellItem.floor >= Math.round(hordeMed14d * 1.1) &&
+    Math.floor(hordeMed14d * 0.95) <= buyFloor
+  ) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `Reset trap — Horde 14d med (${copper(hordeMed14d)}) loses gold vs ${copper(buyFloor)} buy`
+    };
+  }
+  if (deposit24h && dealProfit !== null && deposit24h >= dealProfit) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `Deposit trap — 1× 24h deposit (${copper(deposit24h)}) exceeds profit (${copper(dealProfit)})`
     };
   }
   if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.0) {
@@ -339,6 +398,7 @@ export function buildCrossHouseDeals(
       const profit = resaleAfterCut - buyItem.floor;
       if (profit <= 0) continue;
       const demand = sellItem.demand;
+      const deposit24h = classicAhDeposit24h(unitSellback, sellHouse);
       const sellabilityInfo = evaluateCrossHouseSellability(
         buyHouse,
         sellHouse,
@@ -346,7 +406,9 @@ export function buildCrossHouseDeals(
         prices,
         sellHouse === "horde" ? hordeMed14d : null,
         sellHouse === "neutral" ? bwMed14d : null,
-        sellHouse === "neutral" ? bwActivity : null
+        sellHouse === "neutral" ? bwActivity : null,
+        buyItem.floor,
+        deposit24h
       );
       deals.push({
         id,
@@ -372,7 +434,7 @@ export function buildCrossHouseDeals(
         saleRate: sellItem.saleRate,
         market: sellItem.market,
         avgSale: sellItem.avgSale,
-        deposit24h: classicAhDeposit24h(unitSellback, sellHouse),
+        deposit24h,
         med14d: hordeMed14d,
         bwMed14d,
         bwActivityTier: bwActivity?.tier ?? null,

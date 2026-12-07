@@ -154,12 +154,20 @@ export function buildSessionQueue(
     const { mult: lMult, badge } = ledgerMultiplier(opts.ledgerStats?.get(deal.productId));
     const timing = timingOf(sources.historyMap, deal.productId, hordeFloor, nowMs);
 
-    const maxByDemand = Math.max(1, Math.min(20, Math.floor(demand * 0.4)));
+    // Cooldown crafts (Mooncloth 4d, Arcanite 48h, Transmutes 23h) can only be crafted 1x per session!
+    const isCooldownCraft = deal.cooldownHours !== null && deal.cooldownHours > 0;
+    const maxByDemand = isCooldownCraft ? 1 : Math.max(1, Math.min(20, Math.floor(demand * 0.4)));
     const maxByCap = Math.max(1, Math.floor(maxPerPlayCopper / Math.max(1, deal.cost)));
-    const qty = Math.max(1, Math.min(maxByDemand, maxByCap));
+    const qty = isCooldownCraft ? 1 : Math.max(1, Math.min(maxByDemand, maxByCap));
     const totalCost = deal.cost * qty;
     const totalProfit = deal.profit * qty;
     if (totalCost > totalBudgetCopper || totalProfit < 10_000) continue;
+
+    const cdLabel = isCooldownCraft && deal.cooldownHours
+      ? deal.cooldownHours >= 24 && deal.cooldownHours % 24 === 0
+        ? `${deal.cooldownHours / 24}d CD`
+        : `${deal.cooldownHours}h CD`
+      : null;
 
     const shoppingTerms: SessionShoppingTerm[] = deal.materials
       .filter(m => m.unitPrice !== null && m.unitPrice > 0)
@@ -198,7 +206,9 @@ export function buildSessionQueue(
       buyHouse: "horde",
       sellHouse: deal.vendorBeatsAh ? "vendor" : "horde",
       priceMode: "sell",
-      actionStep: `Buy mats for ${qty}× on Horde AH → craft → post on Horde`,
+      actionStep: cdLabel
+        ? `Buy mats for 1× (${cdLabel}) → craft → post on Horde`
+        : `Buy mats for ${qty}× on Horde AH → craft → post on Horde`,
       timingAction: timing.action,
       timingLabel: timing.label,
       ledgerBadge: badge,
@@ -616,6 +626,7 @@ export function buildSessionQueue(
           qty: affordableQty,
           totalCost: play.unitCost * affordableQty,
           totalProfit: play.unitProfit * affordableQty,
+          actionStep: play.actionStep.replace(/\b\d+×/, `${affordableQty}×`),
           shoppingTerms: play.shoppingTerms.map(t => ({
             ...t,
             qty: Math.max(1, Math.ceil(t.qty * scale))

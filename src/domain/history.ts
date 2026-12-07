@@ -507,8 +507,11 @@ export function buildHistoricalDipDeals(
 
     const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
     const stockDays = stockCoverage(qty, demand);
-    // Reject structural falling knives: >14 days of unsold supply sitting on AH while 7d trend is plunging
-    if (stockDays !== null && stockDays > 14 && (hist.trend7dPct ?? 0) <= -20) continue;
+    // Reject structural falling knives: heavy 7d plunges (-65%+, or -45%+ with >5d stock, or -20%+ with >14d stock)
+    const trend7 = hist.trend7dPct ?? 0;
+    if (trend7 <= -65) continue;
+    if (stockDays !== null && stockDays > 5 && trend7 <= -45) continue;
+    if (stockDays !== null && stockDays > 14 && trend7 <= -20) continue;
 
     const floors = houseFloors?.get(id);
     const allyFloor = floors?.alliance ?? null;

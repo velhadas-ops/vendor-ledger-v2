@@ -443,6 +443,16 @@ export function useMarketData(honoredDiscount: boolean) {
     }
   }, [activeScan, sellbacks]);
 
+  const bwReverseOpportunities = useMemo(() => {
+    const neutral = houseScans?.neutral;
+    if (!neutral || !sellbacks) return [];
+    try {
+      return buildReverseOpportunities(neutral, sellbacks);
+    } catch {
+      return [];
+    }
+  }, [houseScans?.neutral, sellbacks]);
+
   const { crossHouseDeals, crossHouseAlignError } = useMemo(() => {
     if (!houseScans) return { crossHouseDeals: [], crossHouseAlignError: crossError };
     try {
@@ -557,6 +567,7 @@ export function useMarketData(honoredDiscount: boolean) {
     opportunities,
     firstAidBooks,
     reverseOpportunities,
+    bwReverseOpportunities,
     crossHouseDeals,
     lookupItems,
     houseFloors,
