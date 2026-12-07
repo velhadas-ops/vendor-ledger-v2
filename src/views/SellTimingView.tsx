@@ -795,6 +795,23 @@ export function SellTimingView({
                 <option value={25}>25%+</option>
               </select>
             </label>
+
+            <label className="inline-flex items-center gap-1.5 text-[#8e98a6] ml-auto">
+              <span>Sort</span>
+              <select
+                value={sort}
+                onChange={e => {
+                  setSort(e.target.value as SortKey);
+                  setDirection("desc");
+                }}
+                className="fv-input px-2 py-1 rounded-[6px] text-[11px] font-semibold"
+              >
+                <option value="profit">Extra Profit</option>
+                <option value="spread">Weekly Uplift %</option>
+                <option value="demand">Daily Sold</option>
+                <option value="floor">Live Floor</option>
+              </select>
+            </label>
           </div>
         </div>
 
@@ -803,7 +820,7 @@ export function SellTimingView({
           <table className="w-full text-left border-collapse">
             <thead className="fv-table-head">
               <tr>
-                <th className="py-2.5 pl-3.5 pr-2">Item</th>
+                <th className="py-2.5 pl-3 pr-2">Item</th>
                 <th className="py-2.5 px-2">Right Now</th>
                 <th
                   onClick={() => toggleSort("floor")}
@@ -811,32 +828,26 @@ export function SellTimingView({
                 >
                   Live Floor / BW {renderSortIcon("floor")}
                 </th>
-                <th className="py-2.5 px-2 text-right">Best Buy Day</th>
-                <th className="py-2.5 px-2 text-right">Best Sell Day</th>
+                <th className="py-2.5 px-2 text-right">Buy Day</th>
+                <th className="py-2.5 px-2 text-right">Sell Day</th>
                 <th
                   onClick={() => toggleSort("profit")}
                   className="py-2.5 px-2 text-right cursor-pointer hover:text-[#f1efe9]"
                 >
-                  Est. Extra Profit {renderSortIcon("profit")}
-                </th>
-                <th
-                  onClick={() => toggleSort("spread")}
-                  className="py-2.5 px-2 text-right cursor-pointer hover:text-[#f1efe9]"
-                >
-                  Weekly Uplift {renderSortIcon("spread")}
+                  Extra Profit / Uplift {renderSortIcon("profit")}
                 </th>
                 <th
                   onClick={() => toggleSort("demand")}
-                  className="py-2.5 pl-2 pr-3.5 text-right cursor-pointer hover:text-[#f1efe9]"
+                  className="py-2.5 pl-2 pr-3 text-right cursor-pointer hover:text-[#f1efe9]"
                 >
-                  Daily Sold {renderSortIcon("demand")}
+                  Sold/d {renderSortIcon("demand")}
                 </th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(168,186,206,0.08)] text-[12px]">
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-[#848e9c]">
+                  <td colSpan={7} className="py-10 text-center text-[#848e9c]">
                     {historyLoading
                       ? "Loading 28-day EU PvP Horde price history…"
                       : "No items match these timing filters. Try lowering Min Spread or Min Sold/d."}
@@ -855,7 +866,7 @@ export function SellTimingView({
                           open ? "bg-[#151b26]" : "hover:bg-[#121721]"
                         }`}
                       >
-                        <td className="py-2.5 pl-3.5 pr-2">
+                        <td className="py-2.5 pl-3 pr-2">
                           <div className="flex items-center gap-2 min-w-0">
                             <span className="text-[#667080] shrink-0">
                               {open ? (
@@ -888,7 +899,7 @@ export function SellTimingView({
                               <div
                                 data-wow-item-id={item.id}
                                 data-wow-item-name={item.name}
-                                className={`font-semibold truncate max-w-[230px] ${rarityTextClass(
+                                className={`font-semibold truncate max-w-[205px] ${rarityTextClass(
                                   item.quality
                                 )}`}
                               >
@@ -897,7 +908,7 @@ export function SellTimingView({
                               <div className="text-[10.5px] text-[#788290] flex items-center gap-1.5">
                                 <span>{CAT_BADGES[item.category]}</span>
                                 {item.timing.confidence === "high" && (
-                                  <span className="text-[#8fd494]">· High confidence</span>
+                                  <span className="text-[#8fd494]">· High conf</span>
                                 )}
                               </div>
                             </div>
@@ -907,7 +918,7 @@ export function SellTimingView({
                         <td className="py-2.5 px-2 whitespace-nowrap">
                           <span
                             title={item.timing.actionDetail}
-                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] border text-[11px] font-semibold ${act.badge}`}
+                            className={`inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] border text-[10.5px] font-semibold ${act.badge}`}
                           >
                             <span className={`w-1.5 h-1.5 rounded-full ${act.dot}`} />
                             {item.timing.actionLabel}
@@ -947,16 +958,13 @@ export function SellTimingView({
 
                         <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
                           <Money value={item.estExtraProfit} size="sm" tone="positive" sign="+" />
-                          <div className="text-[10px] text-[#667080]">after 5% cut</div>
+                          <div className="text-[10.5px] font-semibold text-[#9ee0ad]/85 mt-0.5">
+                            +{item.weeklySpreadPct.toFixed(0)}%{" "}
+                            <span className="font-normal text-[#667080]">(−5% AH)</span>
+                          </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                          <span className="font-bold text-[#9ee0ad]">
-                            +{item.weeklySpreadPct.toFixed(0)}%
-                          </span>
-                        </td>
-
-                        <td className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap tabular">
+                        <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap tabular">
                           <div className="font-semibold text-[#e4e8ef]">
                             {item.demand >= 10 ? Math.round(item.demand) : item.demand.toFixed(1)}/d
                           </div>
@@ -968,7 +976,7 @@ export function SellTimingView({
 
                       {open && (
                         <tr className="bg-[#0d1118]">
-                          <td colSpan={8} className="px-4 py-3.5">
+                          <td colSpan={7} className="px-4 py-3.5">
                             <div className="space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
                                 <p className="text-[#c5cbd6]">{item.timing.actionDetail}</p>

@@ -322,7 +322,7 @@ export function computeItemSellTiming(
     todayStat && bestSellDay ? round1(scoreOf(bestSellDay) - scoreOf(todayStat)) : 0;
 
   let action: SellTimingAction = "fair";
-  let actionLabel = "Fair — Sell Anytime";
+  let actionLabel = "Fair";
   let actionDetail =
     confidence === "flat"
       ? `Steady price all week (${weeklySpreadPct.toFixed(1)}% spread). List whenever supply is thin.`
@@ -334,7 +334,7 @@ export function computeItemSellTiming(
     actionDetail = `Currently +${Math.round(pctVsMed)}% above 14d median — strong listing window right now.`;
   } else if (pctVsMed !== null && pctVsMed <= -10) {
     action = "buy-dip";
-    actionLabel = `Buy Dip · Hold for ${bestSellDay.label}`;
+    actionLabel = `Buy Dip → ${bestSellDay.label}`;
     actionDetail = `Trading ${Math.round(pctVsMed)}% below 14d median. Avoid dumping; peak sell day is ${bestSellDay.fullLabel}.`;
   } else if (
     confidence !== "flat" &&
@@ -342,7 +342,7 @@ export function computeItemSellTiming(
     (pctVsMed === null || pctVsMed >= -3)
   ) {
     action = "sell-now";
-    actionLabel = `Sell Today (${bestSellDay.label} Peak)`;
+    actionLabel = `Sell Today (${bestSellDay.label})`;
     actionDetail = `${bestSellDay.fullLabel} is historically this item's highest day (+${weeklySpreadPct.toFixed(0)}% above ${bestBuyDay.label} lows).`;
   } else if (confidence !== "flat" && upliftWaitPct >= 4.5 && todayDow !== bestSellDay.dow) {
     action = "hold";
