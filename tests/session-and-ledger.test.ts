@@ -345,5 +345,38 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(bwMeta.get(14499)?.shortTag).toBe("no buyers");
     expect(bwMeta.get(14344)?.hasRealBuyers).toBe(true);
     expect(bwMeta.get(14344)?.tier).toBe("active");
+
+    // Verify Rare/Epic non-suffixed BoE Gear (cls=2/4, q>=3) is included in Cross-House arbitrage while green gear (q=2) stays excluded
+    const gearDeals = buildCrossHouseDeals({
+      horde: {
+        ts,
+        fields,
+        rows: [
+          [16713, "", "", "Shadowcraft Belt", 4, "", 3, 330_000, 330_000, 26, 26, 29.2, 0.45],
+          [9991, "", "", "Random Green Pants", 4, "", 2, 50_000, 50_000, 5, 5, 10, 0.4]
+        ]
+      },
+      neutral: {
+        ts,
+        fields,
+        rows: [
+          [16713, "", "", "Shadowcraft Belt", 4, "", 3, 83_000, 83_000, 4, 4, 29.2, 0.45],
+          [9991, "", "", "Random Green Pants", 4, "", 2, 10_000, 10_000, 2, 2, 10, 0.4]
+        ]
+      },
+      alliance: {
+        ts,
+        fields,
+        rows: [
+          [16713, "", "", "Shadowcraft Belt", 4, "", 3, 280_000, 280_000, 20, 20, 29.2, 0.45],
+          [9991, "", "", "Random Green Pants", 4, "", 2, 40_000, 40_000, 3, 3, 10, 0.4]
+        ]
+      }
+    });
+    const belt = gearDeals.find(d => d.id === 16713 && d.buyHouse === "neutral" && d.sellHouse === "horde");
+    expect(belt).toBeDefined();
+    expect(belt?.isGear).toBe(true);
+    expect(belt?.sellability).toBe("verified");
+    expect(gearDeals.find(d => d.id === 9991)).toBeUndefined();
   });
 });

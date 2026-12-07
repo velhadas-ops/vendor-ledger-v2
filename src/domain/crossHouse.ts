@@ -45,6 +45,7 @@ interface PlainMarketItem {
   avgSale: number | null;
   icon: string;
   quality: number;
+  isGear: boolean;
 }
 
 function plainItems(scan: AuctionScan | undefined): Map<number, PlainMarketItem> {
@@ -57,7 +58,13 @@ function plainItems(scan: AuctionScan | undefined): Map<number, PlainMarketItem>
   }
   const items = new Map<number, PlainMarketItem>();
   for (const row of scan.rows) {
-    if (row[index.bkey] || row[index.sfx] || [2, 4].includes(Number(row[index.cls]))) continue;
+    if (row[index.bkey] || row[index.sfx]) continue;
+    const cls = Number(row[index.cls]);
+    const isGear = cls === 2 || cls === 4;
+    const quality = index.q === undefined ? 0 : Number(row[index.q]) || 0;
+    // Allow fixed-stat Rare (q=3) & Epic (q=4) non-suffixed Weapons/Armor (e.g. Flurry Axe, Shadowcraft Belt)
+    // while still skipping white/green random gear that lacks consistent cross-house pricing.
+    if (isGear && quality < 3) continue;
     const id = Number(row[index.id]);
     const floor = Number(row[index.minp]);
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
@@ -80,7 +87,8 @@ function plainItems(scan: AuctionScan | undefined): Map<number, PlainMarketItem>
       saleRate: Number.isFinite(rawSaleRate) && rawSaleRate >= 0 ? rawSaleRate : null,
       avgSale: Number.isFinite(rawAvgSale) && rawAvgSale > 0 ? Math.round(rawAvgSale) : null,
       icon: index.icon === undefined ? "" : String(row[index.icon] || ""),
-      quality: index.q === undefined ? 0 : Number(row[index.q]) || 0
+      quality,
+      isGear
     });
   }
   return items;
@@ -246,11 +254,15 @@ export function evaluateCrossHouseSellability(
     };
   }
 
-  const factionVerified =
-    sellItem.demand >= 5 &&
-    (sellItem.saleRate === null || sellItem.saleRate >= 0.30) &&
-    sellItem.auctions >= 3 &&
-    (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6);
+  const factionVerified = sellItem.isGear
+    ? sellItem.demand >= 1 &&
+      (sellItem.saleRate === null || sellItem.saleRate >= 0.2) &&
+      sellItem.auctions >= 3 &&
+      (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6)
+    : sellItem.demand >= 5 &&
+      (sellItem.saleRate === null || sellItem.saleRate >= 0.3) &&
+      sellItem.auctions >= 3 &&
+      (sellItem.market === null || sellItem.floor <= sellItem.market * 1.6);
 
   if (factionVerified) {
     return {
@@ -340,6 +352,7 @@ export function buildCrossHouseDeals(
         id,
         name: sellItem.name || buyItem.name,
         category: categoryOf(sellItem.name || buyItem.name),
+        isGear: buyItem.isGear || sellItem.isGear,
         icon: sellItem.icon || buyItem.icon,
         quality: sellItem.quality || buyItem.quality,
         buyHouse,
@@ -376,6 +389,7 @@ export function buildCrossHouseDeals(
 export interface CrossHouseFilterState {
   query?: string;
   route?: string;
+  itemKind?: "all" | "commodity" | "gear";
   minProfit?: number | string;
   minRoi?: number | string;
   minDaily?: number | string;
@@ -399,6 +413,7 @@ export function filterCrossHouseDeals(
 ): CrossHouseDeal[] {
   const query = String(filters.query || "").trim().toLowerCase();
   const route = filters.route || "all";
+  const itemKind = filters.itemKind || "all";
   const minProfit = Math.max(0, Number(filters.minProfit) || 0) * 10000;
   const minRoi = Math.max(0, Number(filters.minRoi) || 0);
   const minDaily = Math.max(0, Number(filters.minDaily) || 0);
@@ -441,6 +456,7 @@ export function filterCrossHouseDeals(
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
         (!hideGhostListings || item.sellability !== "ghost") &&
         (!verifiedOnly || item.sellability === "verified") &&
+        (itemKind === "all" || (itemKind === "gear" ? Boolean(item.isGear) : !item.isGear)) &&
         (route === "all" ||
           (route === "horde" && (item.buyHouse === "horde" || item.sellHouse === "horde")) ||
           `${item.buyHouse}-${item.sellHouse}` === route) &&

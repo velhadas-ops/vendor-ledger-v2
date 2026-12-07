@@ -147,6 +147,7 @@ export interface CrossHouseDeal {
   id: number;
   name: string;
   category: ItemCategory;
+  isGear?: boolean;
   icon: string;
   quality: number;
   buyHouse: HouseKey;

@@ -122,6 +122,7 @@ export function CrossHouseView({
   onOpenLookup
 }: CrossHouseViewProps) {
   const [deskTab, setDeskTab] = useSessionState<"routes" | "transmutes">("cross:tab", "routes");
+  const [itemKind, setItemKind] = useSessionState<"all" | "commodity" | "gear">("cross:kind", "all");
   const [route, setRoute] = useSessionState("cross:route", "horde");
   const [query, setQuery] = useSessionState("cross:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -136,15 +137,20 @@ export function CrossHouseView({
   const [limit, setLimit] = useState(50);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
+  // High-ticket Rare/Epic BoE gear sells slower than herbs (0.5-4/d vs 50/d), so relax daily/stock caps in BoE Gear view
+  const effectiveMinDaily = itemKind === "gear" ? Math.min(Number(minDaily) || 0, 0.5) : minDaily;
+  const effectiveMaxStock = itemKind === "gear" ? Math.max(Number(maxStockDays) || 15, 15) : maxStockDays;
+
   const filtered = useMemo(
     () =>
       filterCrossHouseDeals(deals, {
         query: deferredQuery,
         route,
+        itemKind,
         minProfit,
         minRoi,
-        minDaily,
-        maxStockDays,
+        minDaily: effectiveMinDaily,
+        maxStockDays: effectiveMaxStock,
         hideGhostListings,
         verifiedOnly,
         sort,
@@ -155,16 +161,33 @@ export function CrossHouseView({
       deals,
       deferredQuery,
       route,
+      itemKind,
       minProfit,
       minRoi,
-      minDaily,
-      maxStockDays,
+      effectiveMinDaily,
+      effectiveMaxStock,
       hideGhostListings,
       verifiedOnly,
       sort,
       direction,
       ignoredSet
     ]
+  );
+
+  const gearArbCount = useMemo(
+    () =>
+      filterCrossHouseDeals(deals, {
+        route,
+        itemKind: "gear",
+        minProfit,
+        minRoi,
+        minDaily: 0.5,
+        maxStockDays: 15,
+        hideGhostListings,
+        verifiedOnly,
+        ignoredIds: ignoredSet
+      }).length,
+    [deals, route, minProfit, minRoi, hideGhostListings, verifiedOnly, ignoredSet]
   );
 
   // Count how many ghost traps exist under the exact same non-sellability filters so the user sees what was caught
@@ -330,6 +353,31 @@ export function CrossHouseView({
             Transmutes &amp; high-velocity staples
           </button>
         </div>
+
+        {deskTab === "routes" && (
+          <div className="fv-inset p-1 rounded-[9px] inline-flex items-center gap-1 text-[11.5px]">
+            {(
+              [
+                ["all", "All items"],
+                ["commodity", "Commodities"],
+                ["gear", `Rare / Epic BoE Gear (${gearArbCount})`]
+              ] as const
+            ).map(([k, label]) => (
+              <button
+                key={k}
+                type="button"
+                onClick={() => setItemKind(k)}
+                className={`h-7 px-2.5 rounded-[6px] font-semibold cursor-pointer ${
+                  itemKind === k
+                    ? "bg-[#c67df7]/20 text-[#e4c2ff] border border-[#c67df7]/40"
+                    : "text-[#909aa8] hover:text-[#f1efe9]"
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        )}
       </div>
 
       {deskTab === "transmutes" ? (
@@ -562,7 +610,14 @@ export function CrossHouseView({
                               <div className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
                                 {deal.name}
                               </div>
-                              <div className="text-[10.5px] text-[#667080]">#{deal.id}</div>
+                              <div className="text-[10.5px] text-[#667080] flex items-center gap-1.5">
+                                <span>#{deal.id}</span>
+                                {deal.isGear && (
+                                  <span className="px-1 py-[0.5px] rounded-[3px] text-[9.5px] font-semibold bg-[#c67df7]/14 text-[#dcb2fb] border border-[#c67df7]/30">
+                                    BoE Gear
+                                  </span>
+                                )}
+                              </div>
                             </div>
                           </div>
                         </td>
