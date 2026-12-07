@@ -1029,14 +1029,14 @@ export function EventsView({
                     <div className="flex items-center gap-3 min-w-0">
                       <ItemIcon icon={deck.icon} quality={4} category="other" />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-ui text-[15px] font-bold text-[#c67df7]">{deck.deckName}</span>
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <span className="font-ui text-[15px] font-bold text-[#c67df7] truncate">{deck.deckName}</span>
                           {deck.isSpikeTrap && (
                             <span
                               title={deck.spikeTrapReason || "Current Horde listing is a thin spike wall"}
-                              className="px-1.5 py-[2px] rounded-[4px] text-[10px] font-bold bg-[#f07a62]/15 text-[#ff9f8c] border border-[#f07a62]/40"
+                              className="px-1.5 py-[2px] rounded-[4px] text-[10px] font-bold bg-[#f07a62]/15 text-[#ff9f8c] border border-[#f07a62]/40 shrink-0 whitespace-nowrap"
                             >
-                              Spike Trap · {deck.spikeTrapReason || "Inflated wall"}
+                              Spike Trap
                             </span>
                           )}
                         </div>

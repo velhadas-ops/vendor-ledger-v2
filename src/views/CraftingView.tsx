@@ -808,13 +808,13 @@ export function CraftingView({
                 setProfession(prof);
                 setLimit(60);
               }}
-              className={`h-[30px] pl-1.5 pr-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-[11.5px] font-ui font-semibold cursor-pointer ${
+              className={`h-[30px] pl-1.5 pr-2 rounded-[7px] inline-flex items-center gap-1 text-[11px] font-ui font-semibold whitespace-nowrap cursor-pointer ${
                 active ? "fv-pill-active" : "fv-pill"
               }`}
             >
-              <WowIcon icon={PROFESSION_ICONS[prof]} size={17} ring={active ? "gold" : "bronze"} />
+              <WowIcon icon={PROFESSION_ICONS[prof]} size={16} ring={active ? "gold" : "bronze"} />
               <span>{label}</span>
-              <span className={`text-[10.5px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
+              <span className={`text-[10px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
                 {count.toLocaleString()}
               </span>
             </button>
