@@ -76,6 +76,32 @@ export function DurotarSupplySection({
     );
   }, [report.cheapestWrits]);
 
+  const bestForgery = report.forgeryLoopRoutes[0] ?? null;
+  const bestForgeryShoppingList = useMemo(() => {
+    if (!bestForgery) return "";
+    const sacrifice = report.cheapestEmptyCrates[0];
+    const items = [
+      {
+        name: bestForgery.fillItemName,
+        maxPriceCopper: Math.max(50, Math.round(bestForgery.fillUnitFloor * 1.15)),
+        quantity: bestForgery.fillQtyPerReceipt * 10
+      },
+      {
+        name: bestForgery.crateName,
+        maxPriceCopper: Math.max(100, Math.round(bestForgery.crateFloor * 1.25)),
+        quantity: Math.ceil(bestForgery.cratesPerReceipt * 10)
+      }
+    ];
+    if (sacrifice && sacrifice.id !== bestForgery.crateId) {
+      items.push({
+        name: sacrifice.name,
+        maxPriceCopper: Math.max(100, Math.round(sacrifice.floor * 1.25)),
+        quantity: 10
+      });
+    }
+    return buildAuctionatorCappedShoppingList("VL Forgery Loop (10x Receipts)", items);
+  }, [bestForgery, report.cheapestEmptyCrates]);
+
   const filteredPatterns = useMemo(() => {
     const q = patternQuery.trim().toLowerCase();
     return report.tailoringPatterns.filter(p => {
@@ -225,6 +251,84 @@ export function DurotarSupplySection({
           </div>
         </div>
       </section>
+
+      {/* 1b. Live Forgery Loop Calculator (Friendly -> Honored: Fill Cheap Crates -> 15 Favor -> Forged Receipt = 50/55 Rep) */}
+      {report.forgeryLoopRoutes.length > 0 && (
+        <section className="fv-panel overflow-hidden border-[rgba(143,212,148,0.28)]">
+          <div className="px-4 py-3.5 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9ee0ad]">
+                AFTER FRIENDLY · ZERO-TRAVEL FORGERY LOOP CALCULATOR
+              </div>
+              <h3 className="font-ui text-sm font-bold text-[#f1efe9] mt-0.5">
+                Cheapest Fill Mats → 15 Favor → Forged Receipt (+{receiptRep} Rep)
+              </h3>
+              <p className="text-xs text-[#909aa8] mt-0.5">
+                Fill cheap Apprentice crates for 15 Merchant's Favor, buy a <strong className="text-[#ffdf8e]">Forged Delivery Receipt</strong> from Kurvelk Shadowhoof, and stamp any cheap empty crate for <strong className="text-[#9ee0ad]">+{receiptRep} rep</strong> (e.g. 60× Copper Ore = 3 crates = 15 Favor = +{receiptRep} rep).
+              </p>
+            </div>
+            {bestForgery && bestForgeryShoppingList && (
+              <CopyButton
+                text={bestForgeryShoppingList}
+                label={`Copy Best Loop (${bestForgery.fillItemName})`}
+                size="sm"
+              />
+            )}
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse min-w-[700px]">
+              <thead>
+                <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
+                  <th className="py-2.5 pl-4 pr-2 text-left">CRATE + FILL BUNDLE (FOR 15 FAVOR)</th>
+                  <th className="py-2.5 px-2 text-right w-[105px]">MAT / EA</th>
+                  <th className="py-2.5 px-2 text-right w-[120px]">15 FAVOR COST</th>
+                  <th className="py-2.5 px-2 text-right w-[125px]">COST / +{receiptRep} REP</th>
+                  <th className="py-2.5 pl-2 pr-4 text-right w-[155px]">
+                    FRIENDLY → HONORED ({receiptsToHonored}×)
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {report.forgeryLoopRoutes.slice(0, 8).map((r, idx) => (
+                  <tr key={`${r.crateId}-${r.fillItemId}`} className={`fv-row text-xs ${idx === 0 ? "bg-[#8fd494]/[0.05]" : ""}`}>
+                    <td className="py-2 pl-4 pr-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {idx === 0 && (
+                          <span className="px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#8fd494]/18 text-[#9ee0ad] border border-[#8fd494]/40">
+                            CHEAPEST
+                          </span>
+                        )}
+                        <span className="font-semibold text-[#f1efe9]">
+                          {r.fillQtyPerReceipt}× {r.fillItemName}
+                        </span>
+                        <span className="text-[11px] text-[#667080]">
+                          ({r.cratesPerReceipt}× {r.crateName.replace(/^Waylaid Crate:\s*/i, "")} · {r.favorPerCrate} Favor/ea)
+                        </span>
+                      </div>
+                    </td>
+                    <td className="py-2 px-2 text-right">
+                      <Money value={r.fillUnitFloor} />
+                    </td>
+                    <td className="py-2 px-2 text-right">
+                      <Money value={r.costPer15Favor} />
+                    </td>
+                    <td className="py-2 px-2 text-right font-semibold">
+                      <Money value={r.costPerReceipt} tone={idx === 0 ? "positive" : "default"} />
+                    </td>
+                    <td className="py-2 pl-2 pr-4 text-right font-bold">
+                      <Money
+                        value={legacyBonus ? r.costToHonoredLegacy : r.costToHonoredBase}
+                        tone={idx === 0 ? "gold" : "default"}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* 2. Live Horde AH Market Trackers: Empty Crates · Writs · Orgrimmar City Cloth */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">

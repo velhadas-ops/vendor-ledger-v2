@@ -441,7 +441,8 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
       fields: ["id", "bkey", "sfx", "name", "cls", "icon", "q", "minp", "mkt", "qty", "n", "sold_per_day", "sale_rate"],
       rows: [
         [248699, "", "", "Waylaid Crate: Artisan Curiosities", 0, "", 1, 50, 50, 2000, 100, 400, 0.5],
-        [248684, "", "", "Waylaid Crate: Apprentice Textiles", 0, "", 1, 150, 150, 500, 40, 100, 0.5],
+        [248683, "", "", "Waylaid Crate: Apprentice Ore", 0, "", 1, 100, 100, 500, 40, 100, 0.5],
+        [2770, "", "", "Copper Ore", 7, "", 1, 80, 80, 1000, 50, 500, 0.8],
         [264011, "", "", "Craftsman's Writ: Elixir of Ogre's Strength", 0, "", 3, 200, 200, 50, 15, 20, 0.4],
         [2592, "", "", "Wool Cloth", 7, "", 1, 100, 100, 500, 20, 200, 0.7],
         [4306, "", "", "Silk Cloth", 7, "", 1, 200, 200, 500, 20, 200, 0.7],
@@ -453,6 +454,9 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(rep.cheapestEmptyCrates[0].id).toBe(248699);
     expect(rep.forgedReceiptCrateCost110).toBe(50 * 110);
     expect(rep.forgedReceiptCrateCost120).toBe(50 * 120);
+    expect(rep.forgeryLoopRoutes[0].fillItemId).toBe(2770);
+    expect(rep.forgeryLoopRoutes[0].fillQtyPerReceipt).toBe(60); // 3 crates x 20 Copper Ore = 15 Favor -> 1 Forged Receipt
+    expect(rep.forgeryLoopRoutes[0].costPerReceipt).toBe(3 * (100 + 20 * 80) + 50);
     expect(rep.cheapestWrits[0].id).toBe(264011);
     expect(rep.orgrimmarInitialClothTotal).toBe(60 * (100 + 200 + 400 + 500));
     expect(rep.tailoringPatterns.length).toBe(68);

@@ -248,9 +248,28 @@ export const DUROTAR_STAGE_ROADMAP: readonly DurotarStageStep[] = Object.freeze(
   }
 ]);
 
+export interface ForgeryLoopRoute {
+  crateId: number;
+  crateName: string;
+  favorPerCrate: number;
+  cratesPerReceipt: number;
+  fillItemId: number;
+  fillItemName: string;
+  fillQtyPerCrate: number;
+  fillQtyPerReceipt: number;
+  crateFloor: number;
+  fillUnitFloor: number;
+  costPer15Favor: number;
+  costPerReceipt: number; // 15 Favor fill cost + 1 cheapest empty sacrifice crate
+  costPer100RepBase: number; // costPerReceipt * 2 (50 rep/receipt)
+  costToHonoredLegacy: number; // 110 receipts (6,050 rep w/ +10% Legacy)
+  costToHonoredBase: number; // 120 receipts (6,000 rep without Legacy)
+}
+
 export interface DurotarSupplyReport {
   cheapestEmptyCrates: LiveSupplyItem[];
   cheapestWrits: LiveSupplyItem[];
+  forgeryLoopRoutes: ForgeryLoopRoute[];
   tailoringPatterns: DurotarTailoringPatternRow[];
   orgrimmarCloth: ClothTurnInLine[];
   orgrimmarInitialClothTotal: number | null;
@@ -260,6 +279,68 @@ export interface DurotarSupplyReport {
   totalCratesListed: number;
   totalWritsListed: number;
 }
+
+interface CrateFillBundleDef {
+  crateId: number;
+  crateName: string;
+  favorPerCrate: number;
+  options: readonly { itemId: number; itemName: string; qty: number }[];
+}
+
+// Verified WoW Forever Apprentice Waylaid Crate fill bundles for live Forgery Loop pricing
+export const VERIFIED_FORGERY_CRATES: readonly CrateFillBundleDef[] = Object.freeze([
+  {
+    crateId: 248683,
+    crateName: "Waylaid Crate: Apprentice Ore",
+    favorPerCrate: 5,
+    options: [
+      { itemId: 2770, itemName: "Copper Ore", qty: 20 },
+      { itemId: 2771, itemName: "Tin Ore", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248684,
+    crateName: "Waylaid Crate: Apprentice Textiles",
+    favorPerCrate: 5,
+    options: [
+      { itemId: 2589, itemName: "Linen Cloth", qty: 40 },
+      { itemId: 2318, itemName: "Light Leather", qty: 20 }
+    ]
+  },
+  {
+    crateId: 248682,
+    crateName: "Waylaid Crate: Apprentice Herbs",
+    favorPerCrate: 5,
+    options: [
+      { itemId: 2447, itemName: "Peacebloom", qty: 20 },
+      { itemId: 765, itemName: "Silverleaf", qty: 20 },
+      { itemId: 2449, itemName: "Earthroot", qty: 10 },
+      { itemId: 785, itemName: "Mageroyal", qty: 10 },
+      { itemId: 2450, itemName: "Briarthorn", qty: 10 }
+    ]
+  },
+  {
+    crateId: 248685,
+    crateName: "Waylaid Crate: Apprentice Curiosities",
+    favorPerCrate: 5,
+    options: [
+      { itemId: 10940, itemName: "Strange Dust", qty: 20 },
+      { itemId: 10939, itemName: "Greater Magic Essence", qty: 4 },
+      { itemId: 10978, itemName: "Small Glimmering Shard", qty: 6 },
+      { itemId: 11084, itemName: "Large Glimmering Shard", qty: 2 }
+    ]
+  },
+  {
+    crateId: 248704,
+    crateName: "Waylaid Crate: Apprentice Parts",
+    favorPerCrate: 10,
+    options: [
+      { itemId: 4359, itemName: "Handful of Copper Bolts", qty: 16 },
+      { itemId: 4361, itemName: "Copper Tube", qty: 16 },
+      { itemId: 4363, itemName: "Copper Modulator", qty: 4 }
+    ]
+  }
+]);
 
 const ORG_CLOTH_IDS = [
   { id: 2592, name: "Wool Cloth", qty: 60, rep: 350 },
@@ -367,9 +448,43 @@ export function buildDurotarSupplyReport(
   const forgedReceiptCrateCost110 = cheapestCrateFloor !== null ? cheapestCrateFloor * 110 : null;
   const forgedReceiptCrateCost120 = cheapestCrateFloor !== null ? cheapestCrateFloor * 120 : null;
 
+  // Compute live Forgery Loop routes: cheap crate fill -> 15 Merchant's Favor -> Forged Receipt + 1 cheap empty crate = 50/55 rep
+  const forgeryLoopRoutes: ForgeryLoopRoute[] = [];
+  const sacrificeCost = cheapestCrateFloor ?? 0;
+  for (const def of VERIFIED_FORGERY_CRATES) {
+    const crateFloor = floorById.get(def.crateId);
+    if (!crateFloor || crateFloor <= 0) continue;
+    const cratesPerReceipt = 15 / def.favorPerCrate;
+    for (const opt of def.options) {
+      const fillUnitFloor = floorById.get(opt.itemId);
+      if (!fillUnitFloor || fillUnitFloor <= 0) continue;
+      const costPer15Favor = Math.round(cratesPerReceipt * (crateFloor + fillUnitFloor * opt.qty));
+      const costPerReceipt = costPer15Favor + sacrificeCost;
+      forgeryLoopRoutes.push({
+        crateId: def.crateId,
+        crateName: def.crateName,
+        favorPerCrate: def.favorPerCrate,
+        cratesPerReceipt,
+        fillItemId: opt.itemId,
+        fillItemName: opt.itemName,
+        fillQtyPerCrate: opt.qty,
+        fillQtyPerReceipt: Math.round(cratesPerReceipt * opt.qty),
+        crateFloor,
+        fillUnitFloor,
+        costPer15Favor,
+        costPerReceipt,
+        costPer100RepBase: costPerReceipt * 2,
+        costToHonoredLegacy: costPerReceipt * 110,
+        costToHonoredBase: costPerReceipt * 120
+      });
+    }
+  }
+  forgeryLoopRoutes.sort((a, b) => a.costPerReceipt - b.costPerReceipt || a.fillItemName.localeCompare(b.fillItemName));
+
   return {
     cheapestEmptyCrates: crates.slice(0, 12),
     cheapestWrits: writs.slice(0, 15),
+    forgeryLoopRoutes,
     tailoringPatterns,
     orgrimmarCloth,
     orgrimmarInitialClothTotal,
