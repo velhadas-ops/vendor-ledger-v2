@@ -213,7 +213,7 @@ export function useMarketData(honoredDiscount: boolean) {
     const tasks: Promise<void>[] = [];
     if (!vendorsRef.current) {
       tasks.push(
-        fetchJson<VendorCatalog>("/vendor-items.json", "default")
+        fetchJson<VendorCatalog>("./vendor-items.json", "default")
           .then(data => {
             vendorsRef.current = data;
             setVendors(data);
@@ -223,7 +223,7 @@ export function useMarketData(honoredDiscount: boolean) {
     }
     if (!sellbacksRef.current) {
       tasks.push(
-        fetchJson<SellbackCatalog>("/vendor-sell-values.json", "default")
+        fetchJson<SellbackCatalog>("./vendor-sell-values.json", "default")
           .then(data => {
             sellbacksRef.current = data;
             setSellbacks(data);
@@ -233,7 +233,7 @@ export function useMarketData(honoredDiscount: boolean) {
     }
     if (!itemCatalogRef.current) {
       tasks.push(
-        fetchJson<ItemCatalog>("/item-catalog.json", "default")
+        fetchJson<ItemCatalog>("./item-catalog.json", "default")
           .then(data => {
             itemCatalogRef.current = data;
             setItemCatalog(data);
