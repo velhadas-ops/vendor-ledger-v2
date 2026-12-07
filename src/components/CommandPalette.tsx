@@ -7,6 +7,7 @@ import { Money } from "./Money.tsx";
 
 export type ViewId =
   | "sniper"
+  | "events"
   | "trade"
   | "opportunities"
   | "crafting"
@@ -25,7 +26,8 @@ interface CommandPaletteProps {
 }
 
 const VIEWS: { id: ViewId; label: string; desc: string }[] = [
-  { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, epics & gear (≥2g)" },
+  { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, DE sniper & rare vendor spawns" },
+  { id: "events", label: "Events · Darkmoon Faire", desc: "Pre-event dips, 1,200-ticket turn-ins, Card Decks & vendor pets" },
   { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips" },
   { id: "crafting", label: "Crafting profits", desc: "9 professions with vendor-mat & BH hints" },
   { id: "opportunities", label: "Vendor opportunities", desc: "All vendor-to-AH flips & First Aid books" },

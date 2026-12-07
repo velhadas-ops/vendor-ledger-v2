@@ -6,6 +6,7 @@ import {
   extractDeMatPrices,
   filterDisenchantDeals
 } from "../src/domain/disenchant.ts";
+import { buildDarkmoonMarketReport, getDarkmoonSchedule } from "../src/domain/events.ts";
 import {
   AH_CUT,
   buildFirstAidBooks,
@@ -806,5 +807,53 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
 
     const skillFiltered = filterDisenchantDeals(snipes, { maxEnchantingSkill: 175 });
     expect(skillFiltered).toHaveLength(0);
+  });
+
+  it("analyzes Darkmoon Faire ticket turn-ins, Card Deck assembly arbitrage, dips, vendor flips, and schedule", () => {
+    const scan = makeScan([
+      // Glowing Scorpid Blood (10x = 20 tickets) dipped -20% at 30s -> 1.5s/ticket, 180g for 1,200 tickets
+      [19933, "", "", "Glowing Scorpid Blood", 1, "", 7, 3000, 3800, 3800, 120, 15, -20, 45, 0.5],
+      // Thorium Widget (6x = 20 tickets) at 60s, crafted from 3 Thorium Bar (15s) + 1 Runecloth (5s) = 50s craft
+      [15994, "", "", "Thorium Widget", 1, "", 7, 6000, 6000, 6000, 80, 12, 0, 60, 0.6],
+      [12359, "", "", "Thorium Bar", 1, "", 7, 1500, 1800, 1800, 500, 40, -15, 250, 0.7],
+      [14047, "", "", "Runecloth", 1, "", 7, 500, 500, 500, 900, 60, 0, 500, 0.8],
+      // Portals Deck (19277) at 120g vs 8 cards summing to 24g -> huge assembly arbitrage!
+      [19277, "", "", "Portals Deck", 4, "", 15, 1_200_000, 1_200_000, 1_200_000, 2, 2, 0, 0.5, 0.3],
+      [19276, "", "", "Ace of Portals", 3, "", 15, 100_000, 120_000, 120_000, 3, 3, -10, 1, 0.4],
+      [19278, "", "", "Two of Portals", 2, "", 15, 20_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      [19279, "", "", "Three of Portals", 2, "", 15, 20_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      [19280, "", "", "Four of Portals", 2, "", 15, 10_000, 40_000, 40_000, 5, 5, -75, 1, 0.4],
+      [19281, "", "", "Five of Portals", 2, "", 15, 20_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      [19282, "", "", "Six of Portals", 2, "", 15, 20_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      [19283, "", "", "Seven of Portals", 2, "", 15, 25_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      [19284, "", "", "Eight of Portals", 2, "", 15, 25_000, 25_000, 25_000, 5, 5, 0, 1, 0.4],
+      // Wood Frog Box (Flik vendor 1g -> AH 30g)
+      [11027, "", "", "Wood Frog Box", 1, "", 15, 300_000, 300_000, 300_000, 4, 4, 0, 0.8, 0.4]
+    ]);
+
+    const report = buildDarkmoonMarketReport(scan);
+    expect(report.cheapest1200?.id).toBe(19933);
+    expect(report.cheapest1200?.costPerTicket).toBe(1500);
+    expect(report.cheapest1200?.costFor1200Tickets).toBe(1_800_000);
+
+    const widget = report.turnIns.find(t => t.id === 15994)!;
+    expect(widget.craftCost).toBe(5000);
+    expect(widget.craftProfit).toBe(Math.floor(6000 * 0.95) - 5000);
+
+    const portals = report.decks.find(d => d.deckId === 19277)!;
+    expect(portals.assembleCost).toBe(240_000);
+    expect(portals.assembleProfit).toBe(Math.floor(1_200_000 * 0.95) - 240_000);
+    expect(portals.cards.find(c => c.id === 19280)?.isDip).toBe(true);
+    expect(report.bestDeckSpread?.deckId).toBe(19277);
+
+    const frog = report.exclusives.find(e => e.id === 11027)!;
+    expect(frog.vendorFlipProfit).toBe(Math.floor(300_000 * 0.95) - 10_000);
+    expect(report.buyNowCount).toBeGreaterThan(0);
+
+    // Verify schedule alternates Mulgore / Elwynn and detects first-Sunday active window
+    const activeSunday = Date.UTC(2026, 4, 3, 12, 0, 0); // May 3, 2026 (1st Sunday of May)
+    const sched = getDarkmoonSchedule(activeSunday);
+    expect(sched.status).toBe("active");
+    expect(sched.waypoint).toContain("/way ");
   });
 });

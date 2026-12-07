@@ -13,6 +13,7 @@ import {
   RefreshCw,
   Repeat2,
   Search,
+  Sparkles,
   Star,
   Store,
   Target,
@@ -26,6 +27,7 @@ import {
   extractDeMatPrices,
   listKeyDeMatPrices
 } from "./domain/disenchant.ts";
+import { buildDarkmoonMarketReport } from "./domain/events.ts";
 import { tradePicks } from "./domain/opportunities.ts";
 import { evaluatePriceAlerts } from "./domain/priceAlerts.ts";
 import { buildRareVendorSpawns } from "./domain/rareVendors.ts";
@@ -41,6 +43,9 @@ import { TradeNowView } from "./views/TradeNowView.tsx";
 
 const SniperView = lazy(() =>
   import("./views/SniperView.tsx").then(m => ({ default: m.SniperView }))
+);
+const EventsView = lazy(() =>
+  import("./views/EventsView.tsx").then(m => ({ default: m.EventsView }))
 );
 const CraftingView = lazy(() =>
   import("./views/CraftingView.tsx").then(m => ({ default: m.CraftingView }))
@@ -66,6 +71,7 @@ const WatchlistView = lazy(() =>
 
 const HASH_TO_VIEW: Record<string, ViewId> = {
   "#sniper": "sniper",
+  "#events": "events",
   "#trade-now": "trade",
   "#opportunities": "opportunities",
   "#crafting": "crafting",
@@ -78,6 +84,7 @@ const HASH_TO_VIEW: Record<string, ViewId> = {
 
 const VIEW_TO_HASH: Record<ViewId, string> = {
   sniper: "#sniper",
+  events: "#events",
   trade: "#trade-now",
   opportunities: "#opportunities",
   crafting: "#crafting",
@@ -286,6 +293,11 @@ export function App() {
     [market.activeScan, market.onlineScan, prefs.honoredDiscount]
   );
 
+  const darkmoonReport = useMemo(
+    () => buildDarkmoonMarketReport(market.activeScan ?? market.onlineScan),
+    [market.activeScan, market.onlineScan]
+  );
+
   const hotSniperCount = useMemo(
     () =>
       filterSniperDeals(sniperDeals, {
@@ -329,9 +341,17 @@ export function App() {
     {
       id: "sniper",
       label: "AH Sniper",
-      sub: "BoE snipes & rare vendor spawns",
+      sub: "BoE snipes, DE & rare spawns",
       count: hotSniperCount,
       icon: Crosshair,
+      highlight: true
+    },
+    {
+      id: "events",
+      label: "Events",
+      sub: "Darkmoon Faire dips & decks",
+      count: darkmoonReport.buyNowCount || undefined,
+      icon: Sparkles,
       highlight: true
     },
     { id: "trade", label: "Trade now", sub: "Fast-selling Horde flips", count: fastFlipsCount, icon: Flame },
@@ -376,6 +396,7 @@ export function App() {
 
   const topNavOrder: ViewId[] = [
     "sniper",
+    "events",
     "trade",
     "opportunities",
     "crafting",
@@ -470,6 +491,11 @@ export function App() {
                   {item.id === "sniper" && hotSniperCount > 0 && (
                     <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#7fd693]/20 text-[#9ee0ad] border border-[#7fd693]/40 tabular leading-none">
                       {hotSniperCount}
+                    </span>
+                  )}
+                  {item.id === "events" && darkmoonReport.buyNowCount > 0 && (
+                    <span className="px-1.5 py-[1px] rounded-full text-[9.5px] font-bold bg-[#c67df7]/20 text-[#e4c2ff] border border-[#c67df7]/45 tabular leading-none">
+                      {darkmoonReport.buyNowCount}
                     </span>
                   )}
                 </button>
@@ -802,6 +828,16 @@ export function App() {
                 onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
                 onSetRareVendorCheck={setRareVendorCheck}
+              />
+            )}
+
+            {view === "events" && (
+              <EventsView
+                report={darkmoonReport}
+                nowMs={nowMs}
+                loading={market.loading}
+                watchlistSet={watchlistSet}
+                onToggleWatchlist={toggleWatchlist}
               />
             )}
 
