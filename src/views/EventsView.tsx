@@ -1,6 +1,5 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import {
-  Calendar,
   ChevronDown,
   ExternalLink,
   Flame,
@@ -109,10 +108,10 @@ function BhPriceCell({
     <div>
       <Money value={bhFloor} size="sm" tone={cheaperOnBh ? "positive" : "gold"} />
       {cheaperOnBh && (
-        <div className="text-[10px] font-semibold text-[#8fd494] tabular">cheaper on BH</div>
+        <div className="text-[10px] font-semibold text-[#8fd494] tabular">cheaper on BW</div>
       )}
       {!cheaperOnBh && higherOnBh && (
-        <div className="text-[10px] font-semibold text-[#ffdf8e] tabular">higher on BH</div>
+        <div className="text-[10px] font-semibold text-[#ffdf8e] tabular">higher on BW</div>
       )}
     </div>
   );
@@ -142,7 +141,7 @@ function HousePriceRow({
       <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,173,74,0.26)] flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">
           <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
-          Blackwater (BH)
+          Blackwater (BW)
         </span>
         {bh !== null ? (
           <Money value={bh} size="sm" tone="gold" />
@@ -192,8 +191,8 @@ export function EventsView({
   const [turnInDir, setTurnInDir] = useSessionState<"asc" | "desc">("events:turnInDir", "asc");
   const [expandedTurnIn, setExpandedTurnIn] = useState<number | null>(null);
 
-  // Card Decks expand state
-  const [expandedDeck, setExpandedDeck] = useState<number | null>(19277);
+  // Card Decks expand state (default collapsed so all 4 decks form a symmetric 2x2 grid with no empty void)
+  const [expandedDeck, setExpandedDeck] = useState<number | null>(null);
 
   // Raw Mats sorting
   const [matSort, setMatSort] = useSessionState<MatSort>("events:matSort", "upside");
@@ -376,8 +375,8 @@ export function EventsView({
           </>
         }
       >
-        {/* Sub-Tab Strip */}
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+        {/* Sub-Tab Strip (removed redundant LIVE pill already shown in Hero eyebrow) */}
+        <div className="mt-3.5 flex flex-wrap items-center justify-between gap-2">
           <div className="fv-inset rounded-[9px] p-1 inline-flex flex-wrap items-center gap-1">
             {(
               [
@@ -403,27 +402,16 @@ export function EventsView({
               </button>
             ))}
           </div>
-
-          <span
-            className={`inline-flex items-center gap-1.5 px-2.5 h-8 rounded-[8px] text-[11px] font-semibold border ${
-              schedule.status === "active"
-                ? "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/40"
-                : schedule.status === "setup"
-                  ? "bg-[#f3c95f]/15 text-[#ffdf8e] border-[#f3c95f]/40"
-                  : "bg-[#c67df7]/14 text-[#e4c2ff] border-[#c67df7]/35"
-            }`}
-          >
-            <Calendar className="w-3.5 h-3.5" />
-            <span>{schedule.headline}</span>
-          </span>
         </div>
 
         {/* 4 Hero KPIs */}
-        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">PRE-EVENT DEALS</div>
-            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{report.buyNowCount}</div>
-            <div className="text-[11px] text-[#667080]">Dips, deck spreads &amp; profitable crafts</div>
+        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-3.5">
+          <div className="fv-stat-cell px-4 py-2.5">
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+              {schedule.status === "active" ? "LIVE FAIRE DEALS" : "PRE-EVENT DEALS"}
+            </div>
+            <div className="text-[20px] font-bold text-[#8fd494] mt-0.5 tabular">{report.buyNowCount}</div>
+            <div className="text-[11px] text-[#667080]">Dips, BW spreads, crafts &amp; pets</div>
           </div>
 
           <div className="fv-stat-cell px-4 py-3">
@@ -504,10 +492,6 @@ export function EventsView({
                 </button>
               ))}
             </div>
-
-            {filteredPlays.length > 0 && (
-              <CopyButton text={topBuyAuctionator} label="Copy AH Buy List (Capped)" size="sm" />
-            )}
           </div>
 
           <section className="fv-panel overflow-hidden">
@@ -569,7 +553,7 @@ export function EventsView({
                         onClick={() => togglePlaySort("bhPrice")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "bhPrice" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
                       >
-                        BH AH{sortArrow(playSort === "bhPrice", playDir)}
+                        BW AH{sortArrow(playSort === "bhPrice", playDir)}
                       </button>
                     </th>
                     <th className="py-3 px-3 text-right w-[124px]">
@@ -829,7 +813,7 @@ export function EventsView({
                         onClick={() => toggleTurnInSort("bhFloor")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "bhFloor" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
                       >
-                        BH AH{sortArrow(turnInSort === "bhFloor", turnInDir)}
+                        BW AH{sortArrow(turnInSort === "bhFloor", turnInDir)}
                       </button>
                     </th>
                     <th className="py-3 px-3 text-right w-[136px]">
@@ -1021,7 +1005,7 @@ export function EventsView({
 
       {/* ==================== SUB-TAB 3: DARKMOON CARD DECKS ==================== */}
       {subTab === "decks" && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
           {sortedDecks.map(deck => {
             const open = expandedDeck === deck.deckId;
             const positive = (deck.assembleProfit ?? 0) > 0;
@@ -1078,7 +1062,7 @@ export function EventsView({
                       <div className="text-[10px] text-[#667080] tabular">{deck.deckQty} listed</div>
                     </div>
                     <div className="fv-stat-cell px-3 py-2">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">BH DECK</div>
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">BW DECK</div>
                       <div className="mt-0.5">
                         {houseFloors.get(deck.deckId)?.neutral !== undefined ? (
                           <Money value={houseFloors.get(deck.deckId)?.neutral ?? null} size="sm" tone="gold" />
@@ -1095,7 +1079,7 @@ export function EventsView({
                           <Money
                             value={deck.assembleProfit}
                             size="sm"
-                            sign={deck.assembleProfit >= 0 ? "+" : ""}
+                            sign={deck.assembleProfit >= 0 ? "+" : "−"}
                             tone={deck.assembleProfit >= 0 ? "positive" : "negative"}
                           />
                         ) : (
@@ -1127,7 +1111,7 @@ export function EventsView({
                         <th className="py-2 pl-4 pr-2 text-left">CARD</th>
                         <th className="py-2 px-2 text-right w-[46px]">QTY</th>
                         <th className="py-2 px-2 text-right w-[94px]">HORDE</th>
-                        <th className="py-2 px-2 text-right w-[94px] text-[#e0ad4a]">BH</th>
+                        <th className="py-2 px-2 text-right w-[94px] text-[#e0ad4a]">BW</th>
                         <th className="py-2 pl-2 pr-4 text-right w-[94px]">MEDIAN</th>
                       </tr>
                     </thead>
@@ -1205,7 +1189,7 @@ export function EventsView({
                     <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
                     <th className="py-3 px-3 text-right w-[112px]">DMF VENDOR</th>
                     <th className="py-3 px-3 text-right w-[116px]">HORDE AH</th>
-                    <th className="py-3 px-3 text-right w-[116px] text-[#e0ad4a]">BH AH</th>
+                    <th className="py-3 px-3 text-right w-[116px] text-[#e0ad4a]">BW AH</th>
                     <th className="py-3 px-3 text-right w-[136px]">NET FLIP PROFIT</th>
                     <th className="py-3 pl-2 pr-4 text-right w-[88px]">PIN</th>
                   </tr>
@@ -1306,7 +1290,7 @@ export function EventsView({
                         onClick={() => toggleMatSort("bhFloor")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "bhFloor" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
                       >
-                        BH AH{sortArrow(matSort === "bhFloor", matDir)}
+                        BW AH{sortArrow(matSort === "bhFloor", matDir)}
                       </button>
                     </th>
                     <th className="py-3 px-3 text-right w-[110px]">MEDIAN</th>

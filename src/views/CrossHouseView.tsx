@@ -688,7 +688,7 @@ export function CrossHouseView({
                                   {deal.deposit24h && (
                                     <div>
                                       <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                        24h deposit{deal.sellHouse === "neutral" ? " (BH 3×)" : ""}
+                                        24h deposit{deal.sellHouse === "neutral" ? " (BW 3×)" : ""}
                                       </div>
                                       <div className="mt-1">
                                         <Money

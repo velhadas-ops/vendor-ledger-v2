@@ -28,16 +28,16 @@ export function DeskHero({
 }: DeskHeroProps) {
   return (
     <section
-      className="fv-panel relative overflow-hidden p-5 sm:p-6"
+      className="fv-panel relative overflow-hidden p-4 sm:p-5"
       style={{
-        backgroundImage: `radial-gradient(500px 210px at 96% 0%, ${accentRgba}, transparent 72%), linear-gradient(180deg, #171c24 0%, #12161d 150px)`
+        backgroundImage: `radial-gradient(520px 200px at 96% 0%, ${accentRgba}, transparent 72%), linear-gradient(180deg, #161c25 0%, #11151c 140px)`
       }}
     >
-      <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-4">
-        <div className="flex items-start gap-3.5 flex-1 min-w-[260px]">
-          <WowIcon icon={icon} size={44} ring="gold" className="mt-0.5 rounded-[9px]! shrink-0" />
+      <div className="flex flex-wrap lg:flex-nowrap items-start justify-between gap-3.5">
+        <div className="flex items-start gap-3 flex-1 min-w-[260px]">
+          <WowIcon icon={icon} size={40} ring="gold" className="mt-0.5 rounded-[9px]! shrink-0" />
           <div className="min-w-0">
-            <div className="text-[10.5px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
+            <div className="text-[10px] font-bold tracking-[0.18em] uppercase text-[#c9a36b]">
               {eyebrow}
               {eyebrowRight && (
                 <>
@@ -46,10 +46,10 @@ export function DeskHero({
                 </>
               )}
             </div>
-            <h1 className="font-display text-[26px] sm:text-[30px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-0.5">
+            <h1 className="font-display text-[23px] sm:text-[26px] font-bold tracking-[-0.03em] text-[#f3f1eb] leading-tight mt-0.5">
               {title}
             </h1>
-            <p className="text-[13.5px] text-[#909aa8] mt-1 max-w-2xl leading-relaxed">
+            <p className="text-[13px] text-[#909aa8] mt-1 max-w-2xl leading-snug">
               {description}
             </p>
           </div>

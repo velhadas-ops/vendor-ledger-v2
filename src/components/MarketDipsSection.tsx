@@ -299,7 +299,7 @@ export function MarketDipsSection({
                               </div>
                               <div className="text-[11px] text-[#667080]">
                                 {deal.qty.toLocaleString()} listed
-                                {deal.bhFloor !== null ? " · Also on BH" : ""}
+                                {deal.bhFloor !== null ? " · Also on BW" : ""}
                                 {deal.history.daysCovered ? ` · ${deal.history.daysCovered}d tracked` : ""}
                               </div>
                             </div>
@@ -359,7 +359,7 @@ export function MarketDipsSection({
                                 <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,173,74,0.26)] flex items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">
                                     <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
-                                    Blackwater (BH)
+                                    Blackwater (BW)
                                   </span>
                                   {deal.bhFloor !== null ? (
                                     <Money value={deal.bhFloor} size="sm" tone="gold" />

@@ -66,6 +66,7 @@ export function DisenchantSniperSection({
   const [direction, setDirection] = useSessionState<"asc" | "desc">("de:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
+  const [matsOpen, setMatsOpen] = useState(false);
   const [basketIds, setBasketIds] = useSessionState<number[]>("de:basket", []);
 
   const activePool = source === "ah" ? ahDeals : craftDeals;
@@ -250,45 +251,57 @@ export function DisenchantSniperSection({
         </div>
       </div>
 
-      {/* Live Enchanting Material Prices Strip (click any mat to filter!) */}
+      {/* Collapsible Live Enchanting Material Prices Strip (saves vertical space above fold) */}
       {keyMatPrices.length > 0 && (
-        <section className="fv-panel p-3.5">
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-            <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-              Live Horde Enchanting Mat Prices · Click any mat to filter
-            </div>
-            {targetMatId !== "all" && (
-              <button
-                type="button"
-                onClick={() => setTargetMatId("all")}
-                className="text-[11px] font-semibold text-[#ffdf8e] hover:underline cursor-pointer"
-              >
-                Show all mats
-              </button>
-            )}
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {keyMatPrices.map(mat => {
-              const active = targetMatId === mat.matId;
-              return (
+        <section className="fv-panel px-3.5 py-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <button
+              type="button"
+              onClick={() => setMatsOpen(o => !o)}
+              className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.12em] text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5 text-[#c67df7]" />
+              <span>Enchanting Mat Prices ({keyMatPrices.length} live)</span>
+              <ChevronDown className={`w-3.5 h-3.5 text-[#909aa8] transition-transform ${matsOpen ? "rotate-180 text-[#c67df7]" : ""}`} />
+            </button>
+            <div className="flex items-center gap-2 text-[11px]">
+              {targetMatId !== "all" ? (
                 <button
-                  key={mat.matId}
                   type="button"
-                  onClick={() => setTargetMatId(active ? "all" : mat.matId)}
-                  title={`Filter gear that disenchants into ${mat.name}`}
-                  className={`px-2 py-1 rounded-[7px] border inline-flex items-center gap-1.5 text-[11.5px] cursor-pointer transition-colors ${
-                    active
-                      ? "bg-[#c67df7]/18 border-[#c67df7]/55 text-[#f1efe9]"
-                      : "bg-[#0c0f14] border-[rgba(168,186,206,0.14)] text-[#c5cbd6] hover:border-[#c67df7]/40"
-                  }`}
+                  onClick={() => setTargetMatId("all")}
+                  className="font-semibold text-[#ffdf8e] hover:underline cursor-pointer"
                 >
-                  <WowIcon icon={mat.icon} size={16} />
-                  <span className="font-semibold">{mat.shortName}</span>
-                  <Money value={mat.price} size="sm" tone="gold" />
+                  Clear mat filter
                 </button>
-              );
-            })}
+              ) : (
+                <span className="text-[#667080] hidden sm:inline">Expand to filter by Dust, Essence, or Shard</span>
+              )}
+            </div>
           </div>
+          {(matsOpen || targetMatId !== "all") && (
+            <div className="flex flex-wrap gap-1.5 mt-2.5 pt-2.5 border-t border-[rgba(168,186,206,0.1)]">
+              {keyMatPrices.map(mat => {
+                const active = targetMatId === mat.matId;
+                return (
+                  <button
+                    key={mat.matId}
+                    type="button"
+                    onClick={() => setTargetMatId(active ? "all" : mat.matId)}
+                    title={`Filter gear that disenchants into ${mat.name}`}
+                    className={`px-2 py-1 rounded-[7px] border inline-flex items-center gap-1.5 text-[11.5px] cursor-pointer transition-colors ${
+                      active
+                        ? "bg-[#c67df7]/18 border-[#c67df7]/55 text-[#f1efe9]"
+                        : "bg-[#0c0f14] border-[rgba(168,186,206,0.14)] text-[#c5cbd6] hover:border-[#c67df7]/40"
+                    }`}
+                  >
+                    <WowIcon icon={mat.icon} size={16} />
+                    <span className="font-semibold">{mat.shortName}</span>
+                    <Money value={mat.price} size="sm" tone="gold" />
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </section>
       )}
 
@@ -583,7 +596,7 @@ export function DisenchantSniperSection({
                                 className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-[#0c0f14] border border-[rgba(168,186,206,0.14)] text-[10.5px] text-[#c5cbd6] tabular"
                               >
                                 <WowIcon icon={y.icon} size={14} />
-                                <span>{Math.round(y.chancePct)}%</span>
+                                <span>{y.chancePct % 1 !== 0 ? y.chancePct.toFixed(1) : Math.round(y.chancePct)}%</span>
                                 <span className="font-semibold text-[#f1efe9]">{y.shortName}</span>
                               </span>
                             ))}
@@ -659,9 +672,9 @@ export function DisenchantSniperSection({
                                     <WowIcon icon={HOUSE_ICONS.neutral} size={20} ring="neutral" />
                                     <div className="min-w-0">
                                       <div className="text-[10px] font-bold uppercase tracking-wider text-[#e0ad4a]">
-                                        Blackwater (BH)
+                                        Blackwater (BW)
                                       </div>
-                                      <div className="text-[10.5px] text-[#667080] tabular">
+                                      <div className="text-[10.5px] text-[#909aa8] tabular">
                                         {deal.bhFloor !== null ? `${deal.bhQty} listed` : "Not listed"}
                                       </div>
                                     </div>
@@ -671,9 +684,9 @@ export function DisenchantSniperSection({
                                       <>
                                         <Money value={deal.bhFloor} size="sm" tone="gold" />
                                         {deal.bhFloor < deal.expectedDeNet ? (
-                                          <div className="text-[10px] font-semibold text-[#8fd494]">DE profit on BH</div>
+                                          <div className="text-[10px] font-semibold text-[#8fd494]">DE profit on BW</div>
                                         ) : Math.floor(deal.bhFloor * 0.85) > deal.expectedDeNet ? (
-                                          <div className="text-[10px] font-semibold text-[#ffdf8e]">Worth more on BH</div>
+                                          <div className="text-[10px] font-semibold text-[#ffdf8e]">Worth more on BW</div>
                                         ) : null}
                                       </>
                                     ) : (
@@ -689,7 +702,7 @@ export function DisenchantSniperSection({
                                       <div className="text-[10px] font-bold uppercase tracking-wider text-[#7ab3f8]">
                                         Alliance AH
                                       </div>
-                                      <div className="text-[10.5px] text-[#667080]">
+                                      <div className="text-[10.5px] text-[#909aa8]">
                                         {deal.allianceFloor !== null ? "Reference floor" : "Not listed"}
                                       </div>
                                     </div>

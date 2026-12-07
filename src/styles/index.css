@@ -1,17 +1,17 @@
 @import "tailwindcss";
 
 :root {
-  --fv-bg: #0b0d11;
-  --fv-panel: #12161d;
-  --fv-panel-2: #171c24;
-  --fv-raise: #1e2530;
-  --fv-solid: #151921;
-  --fv-inset: #0c0f14;
+  --fv-bg: #090b0f;
+  --fv-panel: #11151c;
+  --fv-panel-2: #161c25;
+  --fv-raise: #1d2531;
+  --fv-solid: #141922;
+  --fv-inset: #0b0e13;
 
-  --fv-line: rgba(168, 186, 206, 0.12);
-  --fv-line-2: rgba(168, 186, 206, 0.22);
+  --fv-line: rgba(168, 186, 206, 0.11);
+  --fv-line-2: rgba(168, 186, 206, 0.2);
   --fv-line-3: rgba(243, 201, 95, 0.42);
-  --fv-row-line: rgba(168, 186, 206, 0.08);
+  --fv-row-line: rgba(168, 186, 206, 0.07);
 
   --fv-ink: #f1efe9;
   --fv-ink-2: #c2c8d2;
@@ -288,8 +288,12 @@ body {
 
 /* Table & Inline Accordion Expansion */
 .fv-table-head {
-  background: #0f131a;
+  background: rgba(13, 17, 24, 0.96);
   border-bottom: 1px solid var(--fv-line-2);
+}
+
+.fv-table-head th {
+  white-space: nowrap;
 }
 
 .fv-row {

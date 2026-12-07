@@ -307,43 +307,59 @@ export function SniperView({
               : "rgba(198,125,247,0.13)"
         }
         actions={
-          mode === "de" ? (
-            <>
-              {deStats.ahCount > 0 && (
-                <CopyButton
-                  text={deStats.shoppingStringDe}
-                  label="Copy top 20 DE for Auctionator"
-                  size="sm"
-                />
-              )}
-              <button
-                type="button"
-                disabled={!disenchantSnipes.length}
-                onClick={() =>
-                  downloadCsv(
-                    "vendor-ledger-de-sniper.csv",
-                    ["item_id", "item", "type", "quality", "ilvl", "req_ench", "buy_copper", "de_net_copper", "profit_copper", "roi_pct", "primary_mat"],
-                    disenchantSnipes.map(d => [
-                      d.id,
-                      d.name,
-                      d.category,
-                      d.quality,
-                      d.itemLevel,
-                      d.reqEnchanting,
-                      d.cost,
-                      d.expectedDeNet,
-                      d.profit,
-                      Math.round(d.roi * 100),
-                      d.primaryMatName
-                    ])
-                  )
-                }
-                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-              >
-                <Download className="w-3.5 h-3.5" />
-                Export CSV
-              </button>
-            </>
+          mode === "dips" ? (
+            <button
+              type="button"
+              disabled={!historicalDips.length}
+              onClick={() =>
+                downloadCsv(
+                  "vendor-ledger-14d-dips.csv",
+                  ["item_id", "item", "horde_copper", "med14d_copper", "discount_pct", "profit_copper", "bw_copper", "sales_day"],
+                  historicalDips.map(d => [
+                    d.id,
+                    d.name,
+                    d.floor,
+                    d.med14d,
+                    d.discountVs14dPct,
+                    d.estProfit,
+                    d.bhFloor ?? "",
+                    d.demand
+                  ])
+                )
+              }
+              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
+          ) : mode === "de" ? (
+            <button
+              type="button"
+              disabled={!disenchantSnipes.length}
+              onClick={() =>
+                downloadCsv(
+                  "vendor-ledger-de-sniper.csv",
+                  ["item_id", "item", "type", "quality", "ilvl", "req_ench", "buy_copper", "de_net_copper", "profit_copper", "roi_pct", "primary_mat"],
+                  disenchantSnipes.map(d => [
+                    d.id,
+                    d.name,
+                    d.category,
+                    d.quality,
+                    d.itemLevel,
+                    d.reqEnchanting,
+                    d.cost,
+                    d.expectedDeNet,
+                    d.profit,
+                    Math.round(d.roi * 100),
+                    d.primaryMatName
+                  ])
+                )
+              }
+              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5" />
+              Export CSV
+            </button>
           ) : mode === "gear" ? (
             <>
               {filtered.length > 0 && (
@@ -1247,7 +1263,7 @@ export function SniperView({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[880px]">
+          <table className="w-full border-collapse min-w-[840px]">
             <thead>
               <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-2 text-left">
@@ -1255,23 +1271,23 @@ export function SniperView({
                     ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-2.5 text-right w-[124px]">
+                <th className="py-3 px-2 text-right w-[118px]">
                   <button type="button" onClick={() => toggleSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
                     BUY NOW {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-2.5 text-right w-[124px]">FAIR VALUE</th>
-                <th className="py-3 px-2.5 text-left w-[210px]">
+                <th className="py-3 px-2 text-right w-[112px]">FAIR VALUE</th>
+                <th className="py-3 px-2 text-left w-[190px]">
                   <button type="button" onClick={() => toggleSort("discountPct")} className="hover:text-[#ffdf8e] cursor-pointer">
                     SNIPE SIGNAL {sort === "discountPct" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-2.5 text-right w-[136px]">
+                <th className="py-3 px-2 text-right w-[124px]">
                   <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
                     EST. PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-2.5 text-right w-[124px]">
+                <th className="py-3 px-2 text-right w-[114px]">
                   <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
                     SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>

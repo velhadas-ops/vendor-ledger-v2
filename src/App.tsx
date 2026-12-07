@@ -1,8 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import {
-  AlertTriangle,
   ArrowLeftRight,
-  BadgePercent,
   Bell,
   BellRing,
   Crosshair,
@@ -394,7 +392,7 @@ export function App() {
     {
       id: "cross",
       label: "Cross-house",
-      sub: "Horde ↔ BH · Transmutes tab",
+      sub: "Horde ↔ BW · Transmutes tab",
       count: realisticCrossHouseCount,
       icon: ArrowLeftRight
     },
@@ -603,20 +601,20 @@ export function App() {
         </div>
       </header>
 
-      {/* Umbral-style Sticky Market Utility Bar */}
-      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-4">
-        <div className="fv-bar px-3.5 py-2.5 flex flex-wrap items-center gap-3">
+      {/* Streamlined Sticky Market Utility Bar (removed redundant Honored/Traps toggles already in sidebar) */}
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 pt-3">
+        <div className="fv-bar px-3 py-2 flex flex-wrap items-center gap-2.5">
           {/* Source Switcher */}
-          <div className="fv-inset rounded-[9px] p-0.5 inline-flex items-center gap-0.5">
+          <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
             <button
               type="button"
               onClick={() => market.setSource("api")}
-              className={`px-2.5 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+              className={`px-2.5 h-7 rounded-[6px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                 market.source === "api" ? "fv-horde-pill" : "text-[#909aa8] hover:text-[#f1efe9]"
               }`}
             >
-              <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
-              <span>Online AH (EU PvP Horde)</span>
+              <WowIcon icon={HOUSE_ICONS.horde} size={15} ring="horde" />
+              <span>Online AH (EU PvP)</span>
             </button>
             <button
               type="button"
@@ -624,7 +622,7 @@ export function App() {
                 market.setSource("local");
                 void market.pollLocal();
               }}
-              className={`px-3 h-8 rounded-[7px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
+              className={`px-2.5 h-7 rounded-[6px] text-xs font-semibold cursor-pointer inline-flex items-center gap-1.5 transition-colors ${
                 market.source === "local" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
               }`}
             >
@@ -644,56 +642,36 @@ export function App() {
             <span className="hidden md:inline">Companion</span>
           </button>
 
-          <button
-            type="button"
-            onClick={toggleHonored}
-            title="Apply 10% Honored faction reputation discount to vendor buy prices"
-            className={`hidden sm:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
-              prefs.honoredDiscount ? "fv-pill-active" : "fv-btn-ghost"
-            }`}
-          >
-            <BadgePercent className="w-3.5 h-3.5" />
-            <span>Honored −10%</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={toggleHideSpikes}
-            title="Hide items where AH floor is ≥2.2× market value (reset / bait traps)"
-            className={`hidden 2xl:inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
-              prefs.hideSpikes ? "fv-pill-active" : "fv-btn-ghost"
-            }`}
-          >
-            <AlertTriangle className="w-3.5 h-3.5" />
-            <span>Hide traps</span>
-          </button>
-
-          {/* Command Palette / Quick Search Bar */}
-          <button
-            type="button"
-            onClick={() => setPaletteOpen(true)}
-            className="fv-inset h-9 px-3.5 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[13px] text-[#667080] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
-          >
-            <span className="inline-flex items-center gap-2 truncate">
-              <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
-              <span className="truncate">Search any EU PvP item, ID, or jump to a desk…</span>
-            </span>
-            <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#171c24] border border-[rgba(168,186,206,0.2)] text-[10px] font-bold text-[#c9a36b]">
-              / or Ctrl K
-            </kbd>
-          </button>
+          {/* Command Palette / Quick Search Bar (hidden on Item Lookup so there aren't 2 stacked search bars) */}
+          {view !== "lookup" ? (
+            <button
+              type="button"
+              onClick={() => setPaletteOpen(true)}
+              className="fv-inset h-8 px-3 rounded-[8px] flex-1 min-w-[200px] flex items-center justify-between gap-2 text-left text-[12.5px] text-[#667080] hover:border-[rgba(243,201,95,0.4)] transition-colors cursor-pointer"
+            >
+              <span className="inline-flex items-center gap-2 truncate">
+                <Search className="w-3.5 h-3.5 text-[#909aa8] shrink-0" />
+                <span className="truncate">Search any EU PvP item, ID, or jump to a desk…</span>
+              </span>
+              <kbd className="hidden sm:inline-block px-1.5 py-0.5 rounded bg-[#171c24] border border-[rgba(168,186,206,0.2)] text-[10px] font-bold text-[#c9a36b]">
+                / or Ctrl K
+              </kbd>
+            </button>
+          ) : (
+            <div className="flex-1" />
+          )}
 
           {/* Quick counts summary */}
-          <div className="hidden xl:flex items-center gap-4 text-xs text-[#909aa8] pl-1">
-            <div>
-              <span className="text-[10px] uppercase tracking-wider block text-[#667080]">SCANNED</span>
+          <div className="hidden xl:flex items-center gap-3.5 text-xs text-[#909aa8] pl-1">
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-[#667080]">SCANNED</span>
               <span className="font-bold text-[#f1efe9] tabular">
                 {market.activeScan ? market.activeScan.rows.length.toLocaleString() : "—"}
               </span>
             </div>
-            <div className="h-6 w-px bg-[rgba(168,186,206,0.14)]" />
-            <div>
-              <span className="text-[10px] uppercase tracking-wider block text-[#667080]">HORDE FLIPS</span>
+            <div className="h-4 w-px bg-[rgba(168,186,206,0.14)]" />
+            <div className="flex items-baseline gap-1.5">
+              <span className="text-[10px] uppercase tracking-wider text-[#667080]">HORDE FLIPS</span>
               <span className="font-bold text-[#8fd494] tabular">{visibleOpportunitiesCount.toLocaleString()}</span>
             </div>
           </div>
@@ -701,7 +679,7 @@ export function App() {
       </div>
 
       {/* Main 2-Column Workspace */}
-      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-5 flex-1 grid grid-cols-1 lg:grid-cols-[248px_minmax(0,1fr)] gap-5 items-start">
+      <div className="max-w-[1680px] w-full mx-auto px-4 sm:px-6 py-4 flex-1 grid grid-cols-1 lg:grid-cols-[240px_minmax(0,1fr)] gap-4 items-start">
         {/* Left Sidebar (Umbral Browse panel) */}
         <aside className={`${mobileNavOpen ? "block" : "hidden"} lg:block lg:sticky lg:top-[74px] space-y-3`}>
           <nav className="fv-panel p-3" aria-label="Trading desks">

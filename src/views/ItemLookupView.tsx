@@ -61,6 +61,8 @@ export function ItemLookupView({
   };
 
   const visible = matches.slice(0, limit);
+  const hasLocalScan = useMemo(() => items.some(i => Boolean(i.local)), [items]);
+  const colSpan = hasLocalScan ? 7 : 6;
 
   return (
     <div className="space-y-4">
@@ -134,16 +136,16 @@ export function ItemLookupView({
             <thead>
               <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                 <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
-                <th className="py-3 px-3 text-right w-[130px]">
+                <th className="py-3 px-3 text-right w-[134px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("horde")}
-                    className={`hover:text-[#e0503f] cursor-pointer ${sort === "horde" ? "text-[#e0503f]" : "text-[#e0503f]/90"}`}
+                    className={`hover:text-[#ff8f80] cursor-pointer ${sort === "horde" ? "text-[#ff8f80]" : "text-[#e0503f]"}`}
                   >
                     HORDE AH {sort === "horde" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[136px]">
+                <th className="py-3 px-3 text-right w-[150px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("neutral")}
@@ -156,12 +158,12 @@ export function ItemLookupView({
                   <button
                     type="button"
                     onClick={() => toggleSort("alliance")}
-                    className={`hover:text-[#4f93ea] cursor-pointer ${sort === "alliance" ? "text-[#7ab3f8]" : ""}`}
+                    className={`hover:text-[#9bc5ff] cursor-pointer ${sort === "alliance" ? "text-[#9bc5ff]" : "text-[#5a9cf0]"}`}
                   >
                     ALLIANCE AH {sort === "alliance" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[118px]">AUCTIONATOR</th>
+                {hasLocalScan && <th className="py-3 px-3 text-right w-[118px]">AUCTIONATOR</th>}
                 <th className="py-3 px-3 text-right w-[104px]">
                   <button
                     type="button"
@@ -177,13 +179,13 @@ export function ItemLookupView({
             <tbody>
               {!items.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
+                  <td colSpan={colSpan} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                     Loading live EU PvP catalog from Umbral Market…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
+                  <td colSpan={colSpan} className="py-12 px-4 text-center text-sm text-[#909aa8]">
                     No items match “{query}”. Check spelling, turn off “Listed on AH only”, or search by numeric item ID.
                   </td>
                 </tr>
@@ -247,13 +249,16 @@ export function ItemLookupView({
                           {bwFloor !== null ? (
                             <>
                               <Money value={bwFloor} size="sm" tone={cheaperOnBw ? "positive" : "gold"} />
-                              {cheaperOnBw ? (
-                                <div className="text-[10px] font-semibold text-[#8fd494]">cheaper on BW</div>
-                              ) : higherOnBw ? (
-                                <div className="text-[10px] font-semibold text-[#ffdf8e]">higher on BW</div>
-                              ) : item.prices.neutral?.qty ? (
-                                <div className="text-[10px] text-[#667080] tabular">{item.prices.neutral.qty} listed</div>
-                              ) : null}
+                              <div className="text-[10px] tabular mt-0.5 flex items-center justify-end gap-1.5">
+                                {item.prices.neutral?.qty ? (
+                                  <span className="text-[#667080]">{item.prices.neutral.qty.toLocaleString()} ah</span>
+                                ) : null}
+                                {cheaperOnBw ? (
+                                  <span className="font-semibold text-[#8fd494]">cheaper</span>
+                                ) : higherOnBw ? (
+                                  <span className="font-semibold text-[#ffdf8e]">higher</span>
+                                ) : null}
+                              </div>
                             </>
                           ) : (
                             <span className="text-xs text-[#667080]">—</span>
@@ -262,14 +267,16 @@ export function ItemLookupView({
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={allyFloor} size="sm" tone="muted" />
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <Money value={item.local?.price} size="sm" />
-                          {item.local && (
-                            <div className="text-[10px] text-[#667080]">
-                              {localObservationDate(item.local.day).toLocaleDateString()}
-                            </div>
-                          )}
-                        </td>
+                        {hasLocalScan && (
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                            <Money value={item.local?.price} size="sm" />
+                            {item.local && (
+                              <div className="text-[10px] text-[#667080]">
+                                {localObservationDate(item.local.day).toLocaleDateString()}
+                              </div>
+                            )}
+                          </td>
+                        )}
                         <td className="py-2.5 px-3 text-right align-middle text-xs font-semibold text-[#c5cbd6] tabular whitespace-nowrap">
                           {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}` : "—"}
                         </td>
@@ -283,7 +290,7 @@ export function ItemLookupView({
                       </tr>
                       {open && (
                         <tr>
-                          <td colSpan={7} className="p-0">
+                          <td colSpan={colSpan} className="p-0">
                             <div className="fv-det px-5 py-4 space-y-3 text-xs">
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                                 <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,80,63,0.25)] flex items-center justify-between gap-2">

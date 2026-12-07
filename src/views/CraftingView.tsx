@@ -326,7 +326,7 @@ function RecipeExpandedDetail({
             {deal.deposit24h && !deal.vendorBeatsAh && (
               <div className="flex justify-between py-1.5">
                 <dt className="text-[#909aa8]">
-                  24h AH deposit{deal.house === "neutral" ? " (BH 3×)" : ""}
+                  24h AH deposit{deal.house === "neutral" ? " (BW 3×)" : ""}
                 </dt>
                 <dd>
                   <Money
@@ -727,7 +727,7 @@ export function CraftingView({
         eyebrow="GOLD MAKING"
         eyebrowRight="EU PVP HORDE"
         title="Crafting profits"
-        description="Every WoW Forever recipe across 8 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices."
+        description="Every WoW Forever recipe across 9 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices."
         accentRgba="rgba(243,201,95,0.12)"
         actions={
           <>
@@ -757,7 +757,7 @@ export function CraftingView({
             <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">
               {allDeals.length ? allDeals.length.toLocaleString() : "—"}
             </div>
-            <div className="text-[11px] text-[#667080]">Eight professions + Smelting</div>
+            <div className="text-[11px] text-[#667080]">Nine professions (incl. Smelting)</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WORTH CRAFTING</div>
@@ -794,8 +794,8 @@ export function CraftingView({
         </div>
       </DeskHero>
 
-      {/* Profession Filter Chips with WoW Profession Icons */}
-      <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Professions">
+      {/* Compact Profession Filter Chips (fits cleanly on 1 row at 1440px!) */}
+      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Professions">
         {PROF_ORDER.map(prof => {
           const active = profession === prof;
           const label = prof === "all" ? "All" : CRAFTING_PROFESSIONS[prof];
@@ -808,13 +808,13 @@ export function CraftingView({
                 setProfession(prof);
                 setLimit(60);
               }}
-              className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 text-[12.5px] font-ui font-semibold cursor-pointer ${
+              className={`h-[30px] pl-1.5 pr-2.5 rounded-[7px] inline-flex items-center gap-1.5 text-[11.5px] font-ui font-semibold cursor-pointer ${
                 active ? "fv-pill-active" : "fv-pill"
               }`}
             >
-              <WowIcon icon={PROFESSION_ICONS[prof]} size={20} ring={active ? "gold" : "bronze"} />
+              <WowIcon icon={PROFESSION_ICONS[prof]} size={17} ring={active ? "gold" : "bronze"} />
               <span>{label}</span>
-              <span className={`text-[11px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
+              <span className={`text-[10.5px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
                 {count.toLocaleString()}
               </span>
             </button>
@@ -825,10 +825,10 @@ export function CraftingView({
       {/* Main Table Panel */}
       <section className="fv-panel overflow-hidden">
         {/* Toolbar */}
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] space-y-3">
-          <div className="flex flex-wrap items-center gap-2.5">
-            <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[220px]">
-              <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
+        <div className="p-3 sm:p-3.5 border-b border-[rgba(168,186,206,0.12)] space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-8 flex-1 min-w-[260px]">
+              <Search className="w-3.5 h-3.5 text-[#909aa8] shrink-0" />
               <input
                 type="search"
                 value={query}
@@ -836,8 +836,8 @@ export function CraftingView({
                   setQuery(e.target.value);
                   setLimit(60);
                 }}
-                placeholder="Search recipes, crafted items, or materials (e.g. Mooncloth, Felcloth)…"
-                className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                placeholder="Search recipes, items, or mats…"
+                className="w-full bg-transparent text-[12.5px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
               />
             </div>
 

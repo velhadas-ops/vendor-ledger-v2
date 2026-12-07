@@ -271,9 +271,15 @@ export function TradeNowView({
   );
 
   const topPick = picks[0] ?? null;
-  const avgRoi = picks.length
-    ? picks.reduce((sum, item) => sum + (item.roi ?? 0), 0) / picks.length
-    : null;
+  const medianRoi = useMemo(() => {
+    const rois = picks
+      .map(p => p.roi)
+      .filter((r): r is number => r !== null && Number.isFinite(r))
+      .sort((a, b) => a - b);
+    if (!rois.length) return null;
+    const mid = Math.floor(rois.length / 2);
+    return rois.length % 2 === 1 ? rois[mid] : (rois[mid - 1] + rois[mid]) / 2;
+  }, [picks]);
 
   const toggleSort = (col: SortKey) => {
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
@@ -346,11 +352,11 @@ export function TradeNowView({
             <div className="text-[11px] text-[#667080]">Pass speed &amp; margin gate</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AVG RETURN</div>
+            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">MEDIAN RETURN</div>
             <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">
-              {avgRoi !== null ? roiPercent(avgRoi) : "—"}
+              {medianRoi !== null ? roiPercent(medianRoi) : "—"}
             </div>
-            <div className="text-[11px] text-[#667080]">Net profit ÷ vendor cost</div>
+            <div className="text-[11px] text-[#667080]">Typical net profit ÷ vendor cost</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP RANKED</div>
