@@ -10,6 +10,7 @@ import type {
   GoldGoalPlan,
   GoldGoalRow,
   GoldGoalWave,
+  HouseKey,
   ItemCategory,
   OpportunityItem,
   ReverseCategory,
@@ -47,7 +48,11 @@ export function categoryOf(name: string): ItemCategory {
 export function buildFirstAidBooks(
   scan: AuctionScan | null,
   vendors: VendorCatalog,
-  options: { honoredDiscount?: boolean } = {}
+  options: {
+    honoredDiscount?: boolean;
+    historyMap?: Map<number, ItemHistorySummary> | null;
+    houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
+  } = {}
 ): OpportunityItem[] {
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return [];
   const indexes = Object.fromEntries(scan.fields.map((field, index) => [field, index]));
@@ -105,7 +110,12 @@ export function buildFirstAidBooks(
         vendorCount: Number(vendor.npccount) || null,
         allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, book.id),
         limitedStock: isLimitedStockVendorItem(book.id),
-        anomaly: detectPriceAnomaly(floor, market, median, change24)
+        anomaly: (() => {
+          const hist = options.historyMap?.get(book.id);
+          const hMed = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+          const allyFloor = options.houseFloors?.get(book.id)?.alliance ?? null;
+          return detectPriceAnomaly(floor, market, median, change24, hMed, allyFloor);
+        })()
       }
     ];
   });
@@ -119,6 +129,7 @@ export function buildOpportunities(
     honoredDiscount?: boolean;
     sellbacks?: SellbackCatalog | null;
     historyMap?: Map<number, ItemHistorySummary> | null;
+    houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
   } = {}
 ): OpportunityItem[] {
   const priceBasis = options.priceBasis || "minp";
@@ -197,7 +208,8 @@ export function buildOpportunities(
       anomaly: (() => {
         const hist = options.historyMap?.get(id);
         const hMed = hist && hist.daysCovered >= 4 ? hist.med14d : null;
-        const base = detectPriceAnomaly(floor, market, median, change24, hMed);
+        const allyFloor = options.houseFloors?.get(id)?.alliance ?? null;
+        const base = detectPriceAnomaly(floor, market, median, change24, hMed, allyFloor);
         // Flag vendor flips whose entire profit disappears at the item's true 14-day Horde median
         if (
           base.level !== "spike" &&
@@ -333,8 +345,8 @@ export function tradePicks(items: OpportunityItem[], filters: TradeFilterState =
     .filter(
       item =>
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
-        (!filters.hideSpikes || item.anomaly.level !== "spike") &&
-        (!filters.hideAllianceVendors || !item.allianceOnlyVendor) &&
+        (filters.hideSpikes === false || item.anomaly.level !== "spike") &&
+        (filters.hideAllianceVendors === false || !item.allianceOnlyVendor) &&
         (filters.hideLimitedStock === false || !item.limitedStock) &&
         item.profit !== null &&
         item.profit > 0 &&

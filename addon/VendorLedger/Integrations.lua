@@ -145,8 +145,11 @@ function ns:ScanSellbackDeals(minProfitCopper, forceRefresh)
   if type(db) == "table" then
     local hasAge = Auctionator.Database.GetPriceAge ~= nil
     local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    local bestById = {}
     for dbKey, entry in pairs(db) do
-      local itemId = tonumber(dbKey)
+      -- Support both plain base item IDs ("10040") and random-suffix green keys ("10040:123" / "g:10040:...")
+      local keyStr = tostring(dbKey)
+      local itemId = tonumber(dbKey) or tonumber(keyStr:match("^(%d+):")) or tonumber(keyStr:match("^g:(%d+)"))
       if itemId and itemId > 0 and type(entry) == "table" and type(entry.m) == "number" and entry.m > 0 then
         -- Strictly use WoW client's true Sell Price (11th return of GetItemInfo) — NEVER vendor buy price!
         local name, _, quality, _, _, _, _, _, _, _, sellback
@@ -160,20 +163,26 @@ function ns:ScanSellbackDeals(minProfitCopper, forceRefresh)
             if age == nil or age <= 1 then
               name = name or ns:GetItemNameSafe(itemId)
               if name then
-                table.insert(results, {
-                  id = itemId,
-                  name = name,
-                  quality = quality or 1,
-                  ah = entry.m,
-                  sellback = sellback,
-                  profit = profit,
-                  roi = profit / entry.m
-                })
+                local prev = bestById[itemId]
+                if not prev or entry.m < prev.ah then
+                  bestById[itemId] = {
+                    id = itemId,
+                    name = name,
+                    quality = quality or 1,
+                    ah = entry.m,
+                    sellback = sellback,
+                    profit = profit,
+                    roi = profit / entry.m
+                  }
+                end
               end
             end
           end
         end
       end
+    end
+    for _, rec in pairs(bestById) do
+      table.insert(results, rec)
     end
   end
 
@@ -247,6 +256,7 @@ function ns:InitIntegrations()
     ppNeedCacheAt = 0
     sellbackCache = nil
     sellbackCacheAt = 0
+    if ns.InvalidateCrateCache then ns:InvalidateCrateCache() end
     if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
   end)
 end

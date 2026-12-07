@@ -9,7 +9,7 @@ import type {
 import { copper, speedBand } from "./money.ts";
 import { vendorWaypoint } from "./vendorWaypoints.ts";
 import { CROSS_HOUSES } from "./crossHouse.ts";
-import { CRAFTING_PROFESSIONS, isCraftingDealLiquid } from "./crafting.ts";
+import { CRAFTING_PROFESSIONS, isCraftingDealLiquid, sharedCooldownGroupFor } from "./crafting.ts";
 import type { SniperDeal } from "./sniper.ts";
 
 export type CampaignStrategy = "vendor" | "crafting" | "crossHouse" | "reverse" | "sniper";
@@ -317,8 +317,11 @@ export function buildGoldCampaign(
 
     if (!isInstantVendor && !isCooldownGold && !isFastCraft) continue;
 
+    // Sub-day 1h transmutes (Iron->Gold, Mithril->Truesilver) capped at realistic 2/day, never 24/day nonstop
     const unitsPerDay = deal.cooldownDays
-      ? Number((1 / deal.cooldownDays).toFixed(2))
+      ? deal.cooldownHours !== null && deal.cooldownHours < 20
+        ? Math.min(2, Number((1 / deal.cooldownDays).toFixed(2)))
+        : Number((1 / deal.cooldownDays).toFixed(2))
       : isInstantVendor
         ? 5
         : Math.min(3, Math.max(1, Math.floor((deal.demand ?? 8) / 6)));
@@ -377,6 +380,31 @@ export function buildGoldCampaign(
       vendorLabel: null,
       vendorNpc: null,
       shoppingTerms: ahReagents
+    });
+  }
+
+  // Deduplicate mutually exclusive shared cooldown crafts (e.g. Alchemy transmutes share 1 timer:
+  // keep ONLY the #1 highest-dailyProfit transmute instead of stacking Arcanite + Legionite + Essences!)
+  const bestSharedCdByGroup = new Map<string, CampaignPlay>();
+  for (const play of pools.crafting) {
+    const srcDeal = sources.craftingDeals.find(
+      d => `craft-${d.profession}-${d.spell ?? d.recipeId ?? d.id}` === play.key
+    );
+    const cdGroup = srcDeal ? sharedCooldownGroupFor(srcDeal) : null;
+    if (!cdGroup) continue;
+    const prev = bestSharedCdByGroup.get(cdGroup);
+    if (!prev || play.dailyProfit > prev.dailyProfit) {
+      bestSharedCdByGroup.set(cdGroup, play);
+    }
+  }
+  if (bestSharedCdByGroup.size > 0) {
+    const winningKeys = new Set([...bestSharedCdByGroup.values()].map(p => p.key));
+    pools.crafting = pools.crafting.filter(play => {
+      const srcDeal = sources.craftingDeals.find(
+        d => `craft-${d.profession}-${d.spell ?? d.recipeId ?? d.id}` === play.key
+      );
+      const cdGroup = srcDeal ? sharedCooldownGroupFor(srcDeal) : null;
+      return !cdGroup || winningKeys.has(play.key);
     });
   }
 

@@ -143,7 +143,7 @@ const CLASSIC_CRAFT_DE_FALLBACK: Readonly<
   15088: { cls: 4, quality: 2, ilvl: 61, name: "Wicked Leather Belt", icon: "inv_belt_03" },
   13856: { cls: 4, quality: 2, ilvl: 56, name: "Runecloth Belt", icon: "inv_belt_15" },
   13857: { cls: 4, quality: 2, ilvl: 57, name: "Runecloth Tunic", icon: "inv_chest_cloth_04" },
-  13860: { cls: 4, quality: 2, ilvl: 58, name: "Runecloth Bracers", icon: "inv_bracer_09" },
+  13860: { cls: 4, quality: 2, ilvl: 58, name: "Runecloth Cloak", icon: "inv_misc_cape_06" },
   13863: { cls: 4, quality: 2, ilvl: 59, name: "Runecloth Gloves", icon: "inv_gauntlets_19" },
   13864: { cls: 4, quality: 2, ilvl: 60, name: "Runecloth Boots", icon: "inv_boots_05" },
   13866: { cls: 4, quality: 2, ilvl: 61, name: "Runecloth Headband", icon: "inv_misc_bandana_03" },
@@ -154,15 +154,15 @@ const CLASSIC_CRAFT_DE_FALLBACK: Readonly<
   12425: { cls: 4, quality: 2, ilvl: 57, name: "Imperial Plate Bracers", icon: "inv_bracer_19" },
   12424: { cls: 4, quality: 2, ilvl: 56, name: "Imperial Plate Belt", icon: "inv_belt_34" },
   12427: { cls: 4, quality: 2, ilvl: 59, name: "Imperial Plate Helm", icon: "inv_helmet_22" },
-  12415: { cls: 4, quality: 2, ilvl: 57, name: "Radiant Belt", icon: "inv_belt_33" },
-  12417: { cls: 4, quality: 2, ilvl: 59, name: "Radiant Gloves", icon: "inv_gauntlets_29" },
+  12416: { cls: 4, quality: 2, ilvl: 57, name: "Radiant Belt", icon: "inv_belt_33" },
+  12418: { cls: 4, quality: 2, ilvl: 59, name: "Radiant Gloves", icon: "inv_gauntlets_29" },
   10003: { cls: 4, quality: 2, ilvl: 47, name: "Black Mageweave Gloves", icon: "inv_gauntlets_05" },
-  10001: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Vest", icon: "inv_chest_cloth_07" },
-  10023: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Boots", icon: "inv_boots_05" },
+  9998:  { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Vest", icon: "inv_chest_cloth_07" },
+  10026: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Boots", icon: "inv_boots_05" },
   3835:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Bracers", icon: "inv_bracer_06" },
   3836:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Helm", icon: "inv_helmet_03" },
   3842:  { cls: 4, quality: 2, ilvl: 36, name: "Green Iron Leggings", icon: "inv_pants_05" },
-  3843:  { cls: 4, quality: 2, ilvl: 37, name: "Green Iron Hauberk", icon: "inv_chest_chain_08" },
+  3844:  { cls: 4, quality: 2, ilvl: 37, name: "Green Iron Hauberk", icon: "inv_chest_chain_08" },
   8176:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Headband", icon: "inv_belt_24" },
   8175:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Tunic", icon: "inv_chest_leather_03" },
   11288: { cls: 2, quality: 2, ilvl: 23, name: "Greater Magic Wand", icon: "inv_staff_07" },
@@ -312,12 +312,13 @@ export function extractDeMatPrices(
     if (!prev || price < prev) raw.set(id, price);
   }
 
-  // Cap spiked enchanting mats (e.g. 2.1x Lesser Mystic Essence reset) against 14d Horde median (+15%)
+  // Cap spiked enchanting mats (e.g. Nexus Crystal +15% or Lesser Mystic Essence reset) against 14d Horde median (+5%)
+  // so thin Craft->DE shuffles don't show fake +3% profit that loses gold once mat prices normalize.
   if (historyMap && historyMap.size > 0) {
     for (const [matId, livePrice] of raw.entries()) {
       const hist = historyMap.get(matId);
       if (hist && hist.daysCovered >= 4 && hist.med14d && hist.med14d > 0) {
-        const safeCap = Math.round(hist.med14d * 1.15);
+        const safeCap = Math.round(hist.med14d * 1.05);
         if (livePrice > safeCap) {
           raw.set(matId, safeCap);
         }

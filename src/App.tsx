@@ -20,7 +20,7 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { buildCraftingDeals, CRAFTING_PROFESSIONS } from "./domain/crafting.ts";
+import { buildCraftingDeals } from "./domain/crafting.ts";
 import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
 import {
   buildCraftDisenchantShuffles,
@@ -331,9 +331,11 @@ export function App() {
   const rareVendorSpawns = useMemo(
     () =>
       buildRareVendorSpawns(market.activeScan ?? market.onlineScan, {
-        honoredDiscount: prefs.honoredDiscount
+        honoredDiscount: prefs.honoredDiscount,
+        historyMap: market.historyMap,
+        houseFloors: market.houseFloors
       }),
-    [market.activeScan, market.onlineScan, prefs.honoredDiscount]
+    [market.activeScan, market.onlineScan, prefs.honoredDiscount, market.historyMap, market.houseFloors]
   );
 
   const darkmoonReport = useMemo(
@@ -452,7 +454,9 @@ export function App() {
       id: "crafting",
       label: "Crafting profits",
       sub: "9 professions · vendor mats",
-      count: market.recipeData?.recipes.filter(r => r.profession in CRAFTING_PROFESSIONS).length,
+      count: hordeCraftingDeals.filter(
+        d => !ignoredSet.has(d.id) && d.profit !== null && d.profit > 0 && (!prefs.hideSpikes || d.anomaly.level !== "spike")
+      ).length,
       icon: Hammer
     },
     {
@@ -466,7 +470,7 @@ export function App() {
       id: "reverse",
       label: "AH to vendor",
       sub: "Instant sellbacks (0% cut)",
-      count: market.reverseOpportunities.length,
+      count: market.reverseOpportunities.filter(r => !ignoredSet.has(r.id)).length,
       icon: Repeat2
     },
     { id: "goal", label: "Gold goal", sub: `${prefs.goldGoal.targetGold || "1000"}g mount campaign`, icon: Target },
@@ -1084,6 +1088,7 @@ export function App() {
                 sniperDeals={sniperDeals}
                 vendors={market.vendors}
                 houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
                 hideSpikes={prefs.hideSpikes}
                 hideAllianceVendors={prefs.hideAllianceVendors}
                 watchlistSet={watchlistSet}

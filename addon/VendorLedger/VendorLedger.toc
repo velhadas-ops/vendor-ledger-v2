@@ -2,7 +2,7 @@
 ## Title: |cfff3c95fVendor Ledger|r
 ## Notes: Lightweight Horde gold & rep ledger: Bag/Bank profit badges, AH -> Vendor snipes, Waylaid Crate cheapest fills & Forgery Loop, Rare Vendor /way loops, and Cooldowns.
 ## Author: Vendor Ledger
-## Version: 2.2.0
+## Version: 2.2.1
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## Category: Auctions
 ## OptionalDeps: Auctionator, ProfPlanner, BagBrother, Bagnon, TradeSkillMaster, TomTom

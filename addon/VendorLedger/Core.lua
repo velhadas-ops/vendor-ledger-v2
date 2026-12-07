@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.2.0"
+ns.VERSION = "2.2.1"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"

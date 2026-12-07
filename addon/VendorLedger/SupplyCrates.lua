@@ -294,9 +294,40 @@ for _, crate in ipairs(ns.Data.WaylaidCrates) do
   ns.Data.WaylaidCratesById[crate.id] = crate
 end
 
+local cheapestEmptyCache = nil
+local cheapestEmptyCacheAt = 0
+
+function ns:InvalidateCrateCache()
+  cheapestEmptyCache = nil
+  cheapestEmptyCacheAt = 0
+end
+
+-- O(1)-amortized (60s TTL) lookup of the cheapest throwaway empty Waylaid Crate across all 30
+-- so tooltips and the Waylaid Crates tab show identical Forgery Loop numbers.
+function ns:GetCheapestEmptyCrate()
+  local now = GetTime and GetTime() or 0
+  if cheapestEmptyCache ~= nil and (now - cheapestEmptyCacheAt) < 60 then
+    return cheapestEmptyCache or nil
+  end
+  local best = nil
+  for _, c in ipairs(ns.Data.WaylaidCrates) do
+    local p = ns:GetAHPrice(c.id)
+    if p and p > 0 and (not best or p < best.floor) then
+      best = { crate = c, floor = p }
+    end
+  end
+  cheapestEmptyCache = best or false
+  cheapestEmptyCacheAt = now
+  return best
+end
+
 -- Evaluates a single Waylaid Crate against live Auctionator / TSM scan prices.
 function ns:EvaluateWaylaidCrate(crateDef, sacrificeFloor)
   if not crateDef then return nil end
+  if sacrificeFloor == nil then
+    local cheapest = ns:GetCheapestEmptyCrate()
+    sacrificeFloor = cheapest and cheapest.floor or nil
+  end
   local crateFloor = ns:GetAHPrice(crateDef.id)
   local evalOpts = {}
   for _, opt in ipairs(crateDef.options) do

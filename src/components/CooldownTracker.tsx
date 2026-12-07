@@ -5,6 +5,7 @@ import {
   evaluateCooldowns,
   formatCooldownRemaining
 } from "../domain/cooldowns.ts";
+import type { ItemHistorySummary } from "../domain/history.ts";
 import { copper } from "../domain/money.ts";
 import type { CraftingProfession, HouseKey } from "../domain/types.ts";
 import { ItemIcon } from "./ItemIcon.tsx";
@@ -13,6 +14,7 @@ import { PROFESSION_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface CooldownTrackerProps {
   houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>;
+  historyMap?: ReadonlyMap<number, ItemHistorySummary> | null;
   myProfessions: Partial<Record<CraftingProfession, number>>;
   cooldownUsedAt: Readonly<Record<string, number>>;
   nowMs: number;
@@ -21,6 +23,7 @@ interface CooldownTrackerProps {
 
 export function CooldownTracker({
   houseFloors,
+  historyMap,
   myProfessions,
   cooldownUsedAt,
   nowMs,
@@ -33,8 +36,8 @@ export function CooldownTracker({
   const [onlyMyProfs, setOnlyMyProfs] = useState(false);
 
   const allCooldowns = useMemo(
-    () => evaluateCooldowns(houseFloors, cooldownUsedAt, nowMs),
-    [houseFloors, cooldownUsedAt, nowMs]
+    () => evaluateCooldowns(houseFloors, cooldownUsedAt, nowMs, undefined, historyMap),
+    [houseFloors, cooldownUsedAt, nowMs, historyMap]
   );
 
   const visible = useMemo(() => {
@@ -84,7 +87,7 @@ export function CooldownTracker({
 
       {!visible.length ? (
         <div className="py-5 text-center text-xs text-[#909aa8]">
-          None of your selected professions have Classic cooldown crafts. Toggle off “Showing my professions” to compare all 7 cooldowns.
+          None of your selected professions have Classic cooldown crafts. Toggle off “Showing my professions” to compare all {allCooldowns.length} cooldowns.
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
@@ -148,6 +151,12 @@ export function CooldownTracker({
                     )}
                   </div>
                 </div>
+
+                {cd.isSpiked && cd.med14d !== null && (
+                  <div className="text-[10.5px] px-2 py-1 rounded-[6px] bg-[#f07a62]/12 border border-[#f07a62]/30 text-[#f5a898]">
+                    Spiked on AH — priced conservatively at 14d median (<strong>{copper(cd.med14d)}</strong>)
+                  </div>
+                )}
 
                 {cd.bhMatSavings >= 500 && (
                   <div className="text-[10.5px] px-2 py-1 rounded-[6px] bg-[#e0ad4a]/10 border border-[#e0ad4a]/25 text-[#ffdf8e]">

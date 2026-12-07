@@ -34,6 +34,7 @@ import {
 } from "../domain/sniper.ts";
 import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
+import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
 import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
@@ -984,7 +985,12 @@ export function SniperView({
 
                             <td className="py-2.5 px-2.5 text-right align-middle">
                               {row.profit !== null ? (
-                                <ProfitCell profit={row.profit} roi={row.roi} />
+                                <div className="inline-flex flex-col items-end gap-0.5">
+                                  <ProfitCell profit={row.profit} roi={row.roi} />
+                                  {row.anomaly && row.anomaly.level !== "ok" && (
+                                    <AnomalyBadge anomaly={row.anomaly} />
+                                  )}
+                                </div>
                               ) : (
                                 <span className="text-xs text-[#667080]">Open market</span>
                               )}

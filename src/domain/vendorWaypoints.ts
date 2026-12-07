@@ -82,6 +82,7 @@ export const ALLIANCE_ONLY_ZONES: ReadonlySet<string> = new Set([
 
 // Known Alliance-only NPCs located in contested zones or WotLK/Stormwind-only mappings.
 export const KNOWN_ALLIANCE_ONLY_NPCS: ReadonlySet<number> = new Set([
+  4897,  // Helenia Olden (Theramore Isle, Dustwallow Marsh — Recipe: Dragonbreath Chili)
   7744,  // Innkeeper Thulfram (Aerie Peak, The Hinterlands - Rhapsody Malt)
   2381,  // Micha Yance (Southshore, Hillsbrad Foothills)
   2380,  // Nandar Branson (Southshore, Hillsbrad Foothills)
@@ -91,10 +92,16 @@ export const KNOWN_ALLIANCE_ONLY_NPCS: ReadonlySet<number> = new Set([
 ]);
 
 // Limited-supply / respawn-timer vendor recipes (NOT always in stock when you visit the vendor).
+// Includes all 37 tracked Rare Vendor Spawns so none leak into unlimited-stock Vendor Flips / Gold Goal / Queue.
 export const LIMITED_STOCK_VENDOR_ITEMS: ReadonlySet<number> = new Set([
-  215369, // Pattern: Invoker's Cord (Borya · Orgrimmar — limited stock / respawn timer in Forever)
-  215370, // Pattern: Invoker's Mantle (limited stock / respawn timer in Forever)
-  5643,   // Recipe: Great Rage Potion (limited stock 1-2)
+  // All 37 curated Horde & Neutral Rare Vendor Spawns
+  16224, 16243, // Moonglade
+  18656, 16050, 16046, 16042, 16043, 16041, 14526, 14468, 14481, // Everlook
+  215369, 215370, 10317, 10314, 5772, 13478, 5642, 5643, // Orgrimmar
+  18949, 16217, 13477, 9301, 10326, 10321, 10323, 10311, // Undercity
+  14635, 18239, 12162, 12164, 13310, 10318, 6057, // Booty Bay
+  14639, 14634, 6068, // Ratchet / Alterac / Freewind Post
+  // Additional Classic limited-stock enchanting formulas
   6377,   // Formula: Enchant Boots - Minor Agility (limited stock 1)
   6342    // Formula: Enchant Chest - Minor Intellect (limited stock 1)
 ]);

@@ -40,6 +40,7 @@ interface GoldGoalViewProps {
   sniperDeals: SniperDeal[];
   vendors: VendorCatalog | null;
   houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>;
+  historyMap?: ReadonlyMap<number, import("../domain/history.ts").ItemHistorySummary> | null;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -174,6 +175,7 @@ export function GoldGoalView({
   sniperDeals,
   vendors,
   houseFloors,
+  historyMap,
   hideSpikes,
   hideAllianceVendors,
   watchlistSet,
@@ -820,6 +822,7 @@ export function GoldGoalView({
       {/* Daily Cooldown Tracker */}
       <CooldownTracker
         houseFloors={houseFloors}
+        historyMap={historyMap}
         myProfessions={myProfessions}
         cooldownUsedAt={cooldownUsedAt}
         nowMs={nowMs}

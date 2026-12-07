@@ -1,3 +1,4 @@
+import type { ItemHistorySummary } from "./history.ts";
 import type { CraftingProfession, HouseKey } from "./types.ts";
 
 export interface CooldownDefinition {
@@ -36,6 +37,19 @@ export const CLASSIC_COOLDOWNS: readonly CooldownDefinition[] = Object.freeze([
     ]
   },
   {
+    key: "legionite",
+    name: "Transmute: Legionite",
+    profession: "alchemy",
+    hours: 48,
+    productId: 251290,
+    productName: "Legionite Bar",
+    icon: "inv_ingot_feliron",
+    reagents: [
+      [251291, 1, "Heavy Thorium Bar"],
+      [248819, 1, "Fel Crystal"]
+    ]
+  },
+  {
     key: "salt-shaker",
     name: "Salt Shaker",
     profession: "leatherworking",
@@ -49,37 +63,47 @@ export const CLASSIC_COOLDOWNS: readonly CooldownDefinition[] = Object.freeze([
     key: "undeath-to-water",
     name: "Transmute: Undeath to Water",
     profession: "alchemy",
-    hours: 24,
+    hours: 23,
     productId: 7080,
     productName: "Essence of Water",
     icon: "spell_nature_acid_01",
     reagents: [[12808, 1, "Essence of Undeath"]]
   },
   {
-    key: "water-to-air",
-    name: "Transmute: Water to Air",
-    profession: "alchemy",
-    hours: 24,
-    productId: 7082,
-    productName: "Essence of Air",
-    icon: "spell_nature_earthbind",
-    reagents: [[7080, 1, "Essence of Water"]]
-  },
-  {
     key: "earth-to-water",
     name: "Transmute: Earth to Water",
     profession: "alchemy",
-    hours: 24,
+    hours: 23,
     productId: 7080,
     productName: "Essence of Water",
     icon: "spell_nature_acid_01",
     reagents: [[7076, 1, "Essence of Earth"]]
   },
   {
+    key: "fire-to-earth",
+    name: "Transmute: Fire to Earth",
+    profession: "alchemy",
+    hours: 23,
+    productId: 7076,
+    productName: "Essence of Earth",
+    icon: "spell_nature_strengthofearthtotem02",
+    reagents: [[7078, 1, "Essence of Fire"]]
+  },
+  {
+    key: "water-to-air",
+    name: "Transmute: Water to Air",
+    profession: "alchemy",
+    hours: 23,
+    productId: 7082,
+    productName: "Essence of Air",
+    icon: "spell_nature_earthbind",
+    reagents: [[7080, 1, "Essence of Water"]]
+  },
+  {
     key: "life-to-earth",
     name: "Transmute: Life to Earth",
     profession: "alchemy",
-    hours: 24,
+    hours: 23,
     productId: 7076,
     productName: "Essence of Earth",
     icon: "spell_nature_strengthofearthtotem02",
@@ -102,6 +126,8 @@ export interface EvaluatedCooldown {
   profitHorde: number | null;
   profitBestMats: number | null;
   dailyProfit: number | null;
+  med14d: number | null;
+  isSpiked: boolean;
 }
 
 export function formatCooldownRemaining(remainingMs: number): string {
@@ -119,7 +145,8 @@ export function evaluateCooldowns(
   houseFloors: ReadonlyMap<number, Partial<Record<HouseKey, number>>>,
   cooldownUsedAt: Readonly<Record<string, number>>,
   nowMs: number,
-  defs: readonly CooldownDefinition[] = CLASSIC_COOLDOWNS
+  defs: readonly CooldownDefinition[] = CLASSIC_COOLDOWNS,
+  historyMap?: ReadonlyMap<number, ItemHistorySummary> | null
 ): EvaluatedCooldown[] {
   return defs
     .map(def => {
@@ -133,7 +160,14 @@ export function evaluateCooldowns(
 
       const productPrices = houseFloors.get(def.productId);
       const hordeProductFloor = productPrices?.horde ?? null;
-      const hordeNet = hordeProductFloor !== null ? Math.floor((hordeProductFloor * 95) / 100) : null;
+      const hist = historyMap?.get(def.productId);
+      const med14d = hist && hist.daysCovered >= 4 && hist.med14d ? hist.med14d : null;
+      const isSpiked = Boolean(
+        hordeProductFloor !== null && med14d !== null && hordeProductFloor >= Math.round(med14d * 1.65)
+      );
+      const effectiveFloor =
+        hordeProductFloor !== null && isSpiked && med14d !== null ? med14d : hordeProductFloor;
+      const hordeNet = effectiveFloor !== null ? Math.floor((effectiveFloor * 95) / 100) : null;
 
       let hordeMatCost: number | null = 0;
       let bestMatCost: number | null = 0;
@@ -185,7 +219,9 @@ export function evaluateCooldowns(
         cheaperBhMats,
         profitHorde,
         profitBestMats,
-        dailyProfit
+        dailyProfit,
+        med14d,
+        isSpiked
       };
     })
     .sort((a, b) => (b.dailyProfit ?? -Infinity) - (a.dailyProfit ?? -Infinity));

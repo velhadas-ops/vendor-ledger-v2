@@ -1,3 +1,4 @@
+import { sharedCooldownGroupFor } from "./crafting.ts";
 import { buildAuctionatorCappedShoppingList } from "./csv.ts";
 import type { DarkmoonMarketReport } from "./events.ts";
 import type { HistoricalDipDeal, ItemHistorySummary } from "./history.ts";
@@ -134,6 +135,9 @@ export function buildSessionQueue(
   let skippedLiveOnlyCount = 0;
 
   // 1. CRAFTING (Durable edge — survives 60m delay when demand & turnover are real)
+  // Track mutually exclusive shared cooldown groups so we only queue the #1 best Alchemy transmute per session
+  const bestSharedCdCraft = new Map<string, SessionPlay>();
+  const nonSharedCraftCandidates: SessionPlay[] = [];
   for (const deal of sources.craftingDeals) {
     if (!deal.productId || ignored?.has(deal.productId)) continue;
     if (deal.anomaly?.level === "spike") continue;
@@ -184,7 +188,7 @@ export function buildSessionQueue(
       lMult *
       Math.min(2.2, 0.7 + Math.log10(demand + 1));
 
-    candidates.push({
+    const craftPlay: SessionPlay = {
       key: `craft:${deal.productId}`,
       itemId: deal.productId,
       name: deal.name,
@@ -215,8 +219,19 @@ export function buildSessionQueue(
       score,
       shoppingTerms,
       profession: deal.profession
-    });
+    };
+
+    const cdGroup = sharedCooldownGroupFor(deal);
+    if (cdGroup) {
+      const prev = bestSharedCdCraft.get(cdGroup);
+      if (!prev || craftPlay.unitProfit > prev.unitProfit) {
+        bestSharedCdCraft.set(cdGroup, craftPlay);
+      }
+    } else {
+      nonSharedCraftCandidates.push(craftPlay);
+    }
   }
+  candidates.push(...bestSharedCdCraft.values(), ...nonSharedCraftCandidates);
 
   // 2. BLACKWATER ↔ HORDE ARB (Durable edge — strictly Horde ↔ BW, never Alliance-only routes)
   if (opts.useBlackwater) {
@@ -310,10 +325,10 @@ export function buildSessionQueue(
     }
   }
 
-  // 3. FAST HORDE VENDOR → AH FLIPS (Durable edge — NPC stock)
+  // 3. FAST HORDE VENDOR → AH FLIPS (Durable edge — unlimited NPC stock only)
   for (const opp of sources.opportunities) {
     if (ignored?.has(opp.id)) continue;
-    if (opp.listed === false || opp.anomaly?.level === "spike") continue;
+    if (opp.listed === false || opp.limitedStock || opp.anomaly?.level === "spike") continue;
     if (opp.profit === null || opp.roi === null) continue;
     if (opp.profit < 2500 || opp.demand < 8 || opp.roi < 0.35) continue;
     if (opp.stockDays !== null && opp.stockDays > 10) continue;

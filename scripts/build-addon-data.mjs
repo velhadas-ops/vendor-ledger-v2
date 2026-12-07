@@ -46,8 +46,16 @@ const ALLIANCE_ZONES = new Set([
   "Deeprun Tram"
 ]);
 
-const KNOWN_ALLIANCE_NPCS = new Set([7744, 2381, 2380, 3178, 1465, 29491]);
-const LIMITED_IDS = new Set([215369, 215370, 5643, 6377, 6342]);
+const KNOWN_ALLIANCE_NPCS = new Set([4897, 7744, 2381, 2380, 3178, 1465, 29491]);
+const LIMITED_IDS = new Set([
+  16224, 16243,
+  18656, 16050, 16046, 16042, 16043, 16041, 14526, 14468, 14481,
+  215369, 215370, 10317, 10314, 5772, 13478, 5642, 5643,
+  18949, 16217, 13477, 9301, 10326, 10321, 10323, 10311,
+  14635, 18239, 12162, 12164, 13310, 10318, 6057,
+  14639, 14634, 6068,
+  6377, 6342
+]);
 
 const VERIFIED_LOCATIONS = {
   4558: { name: "Lauren Newcomb", zone: "Undercity", x: 63.8, y: 38.0 },
@@ -158,10 +166,12 @@ const COOLDOWNS = [
   { key: "mooncloth", name: "Mooncloth", prof: "Tailoring", hours: 96, spellId: 18560, productId: 14342, mats: [[14256, 2]] },
   { key: "salt", name: "Refined Deeprock Salt", prof: "Leatherworking", hours: 72, spellId: 19566, productId: 15409, mats: [[8150, 1]] },
   { key: "arcanite", name: "Transmute: Arcanite", prof: "Alchemy", hours: 48, spellId: 17187, productId: 12360, mats: [[12359, 1], [12363, 1]] },
-  { key: "undeath_water", name: "Transmute: Undeath to Water", prof: "Alchemy", hours: 24, spellId: 17562, productId: 7080, mats: [[12808, 1]] },
-  { key: "water_air", name: "Transmute: Water to Air", prof: "Alchemy", hours: 24, spellId: 17561, productId: 7082, mats: [[7080, 1]] },
-  { key: "earth_water", name: "Transmute: Earth to Water", prof: "Alchemy", hours: 24, spellId: 17560, productId: 7080, mats: [[7076, 1]] },
-  { key: "air_fire", name: "Transmute: Air to Fire", prof: "Alchemy", hours: 24, spellId: 17559, productId: 7078, mats: [[7082, 1]] }
+  { key: "legionite", name: "Transmute: Legionite", prof: "Alchemy", hours: 48, spellId: 1317279, productId: 251290, mats: [[251291, 1], [248819, 1]] },
+  { key: "undeath_water", name: "Transmute: Undeath to Water", prof: "Alchemy", hours: 23, spellId: 17563, productId: 7080, mats: [[12808, 1]] },
+  { key: "earth_water", name: "Transmute: Earth to Water", prof: "Alchemy", hours: 23, spellId: 17561, productId: 7080, mats: [[7076, 1]] },
+  { key: "fire_earth", name: "Transmute: Fire to Earth", prof: "Alchemy", hours: 23, spellId: 17560, productId: 7076, mats: [[7078, 1]] },
+  { key: "water_air", name: "Transmute: Water to Air", prof: "Alchemy", hours: 23, spellId: 17562, productId: 7082, mats: [[7080, 1]] },
+  { key: "air_fire", name: "Transmute: Air to Fire", prof: "Alchemy", hours: 23, spellId: 17559, productId: 7078, mats: [[7082, 1]] }
 ];
 
 function luaStr(s) {
@@ -200,16 +210,23 @@ async function main() {
 
     const name = itemNames.get(id) || `Item #${id}`;
     const verified = VERIFIED_LOCATIONS[npcId] || null;
+    // Multi-vendor staples (6+ vendors) whose representative NPC happens to be in an Alliance city
+    // are still sold by Horde vendors — never display "Stormwind City / Ironforge / Darnassus" to Horde!
+    const isAllianceCityStub = !verified && zone && ALLIANCE_ZONES.has(zone);
+    const resolvedZone = isAllianceCityStub ? "" : (verified?.zone || zone);
+    const resolvedVendor = isAllianceCityStub
+      ? "Horde Vendor (Multi-city)"
+      : (verified?.name || npcInfo?.name || `NPC #${npcId}`);
     vendorEntries.push({
       id,
       name,
       price,
-      npcId,
-      vendor: verified?.name || npcInfo?.name || `NPC #${npcId}`,
-      zone: verified?.zone || zone,
+      npcId: isAllianceCityStub ? 0 : npcId,
+      vendor: resolvedVendor,
+      zone: resolvedZone,
       x: verified?.x ?? null,
       y: verified?.y ?? null,
-      mapId: ZONE_MAP_IDS[verified?.zone || zone] ?? null,
+      mapId: ZONE_MAP_IDS[resolvedZone] ?? null,
       limited: LIMITED_IDS.has(id)
     });
   }

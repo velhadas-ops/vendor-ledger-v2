@@ -173,9 +173,13 @@ export function buildSniperDeals(
       reasons.push(`${Math.round((1 - floor / ally.floor) * 100)}% below Alliance`);
     }
 
-    const tier: SniperTier = reasons.length > 0 ? "hot" : "watch";
+    const stockDays = stockCoverage(qty, demand);
+    const turnoverOkForHot = quality >= 4 || stockDays === null || stockDays <= 10;
+    const tier: SniperTier = reasons.length > 0 && turnoverOkForHot ? "hot" : "watch";
     if (!reasons.length) {
       reasons.push(`${discountPct}% below Horde median`);
+    } else if (!turnoverOkForHot && stockDays !== null) {
+      reasons.push(`Slow stock (${stockDays.toFixed(1)}d)`);
     }
 
     const prev = bestById.get(id);
@@ -204,7 +208,7 @@ export function buildSniperDeals(
       saleRate,
       auctions,
       qty,
-      stockDays: stockCoverage(qty, demand),
+      stockDays,
       allianceFloor: ally?.floor ?? null,
       tier,
       reason: reasons.join(" · ")

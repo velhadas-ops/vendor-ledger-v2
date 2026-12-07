@@ -1,5 +1,6 @@
-import { effectiveVendorCost, stockCoverage } from "./money.ts";
-import type { AuctionScan } from "./types.ts";
+import type { ItemHistorySummary } from "./history.ts";
+import { copper, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
+import type { AuctionScan, HouseKey, PriceAnomaly } from "./types.ts";
 
 export type RareVendorHub =
   | "Orgrimmar"
@@ -38,6 +39,8 @@ export interface RareVendorSpawnRow extends RareVendorSpawnDef {
   stockDays: number | null;
   saleRate: number;
   listed: boolean;
+  med14d?: number | null;
+  anomaly?: PriceAnomaly;
 }
 
 export interface RareVendorFilterState {
@@ -589,7 +592,11 @@ export const RARE_VENDOR_SPAWNS: readonly RareVendorSpawnDef[] = Object.freeze([
 
 export function buildRareVendorSpawns(
   hordeScan: AuctionScan | null | undefined,
-  options: { honoredDiscount?: boolean } = {}
+  options: {
+    honoredDiscount?: boolean;
+    historyMap?: Map<number, ItemHistorySummary> | null;
+    houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
+  } = {}
 ): RareVendorSpawnRow[] {
   const honored = Boolean(options.honoredDiscount);
   const scanMap = new Map<
@@ -600,6 +607,8 @@ export function buildRareVendorSpawns(
       quality: number;
       floor: number;
       market: number;
+      median: number;
+      change24: number;
       demand: number;
       qty: number;
       saleRate: number;
@@ -624,6 +633,8 @@ export function buildRareVendorSpawns(
           quality: idx.q !== undefined ? Number(row[idx.q]) || 1 : 1,
           floor,
           market: idx.mkt !== undefined ? Number(row[idx.mkt]) || 0 : 0,
+          median: idx.med !== undefined ? Number(row[idx.med]) || 0 : 0,
+          change24: idx.chg24 !== undefined ? Number(row[idx.chg24]) || 0 : 0,
           demand: idx.sold_per_day !== undefined ? Math.max(0, Number(row[idx.sold_per_day]) || 0) : 0,
           qty: idx.qty !== undefined ? Math.max(0, Number(row[idx.qty]) || 0) : 0,
           saleRate: idx.sale_rate !== undefined ? Math.max(0, Number(row[idx.sale_rate]) || 0) : 0
@@ -643,6 +654,28 @@ export function buildRareVendorSpawns(
     const demand = live?.demand ?? 0;
     const qty = live?.qty ?? 0;
 
+    const hist = options.historyMap?.get(def.id);
+    const med14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const allyFloor = options.houseFloors?.get(def.id)?.alliance ?? null;
+    let anomaly: PriceAnomaly =
+      floor !== null
+        ? detectPriceAnomaly(floor, market, live?.median ?? 0, live?.change24 ?? 0, med14d, allyFloor)
+        : { level: "ok", ratio: null, reason: "" };
+    if (
+      anomaly.level !== "spike" &&
+      floor !== null &&
+      med14d &&
+      med14d > 0 &&
+      floor >= Math.round(med14d * 1.25) &&
+      Math.floor(med14d * 0.95) <= vendorCost
+    ) {
+      anomaly = {
+        level: "spike",
+        ratio: floor / med14d,
+        reason: `AH floor is ${(floor / med14d).toFixed(2)}× its 14d median (${copper(med14d)}) — loses gold at normal price.`
+      };
+    }
+
     return {
       ...def,
       name: live?.name || def.name,
@@ -659,7 +692,9 @@ export function buildRareVendorSpawns(
       qty,
       stockDays: stockCoverage(qty, demand),
       saleRate: live?.saleRate ?? 0,
-      listed: floor !== null
+      listed: floor !== null,
+      med14d,
+      anomaly
     };
   }).sort(
     (a, b) =>

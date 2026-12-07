@@ -420,19 +420,54 @@ export function useMarketData(honoredDiscount: boolean) {
   const historyMap = useMemo(() => buildHistoryMap(historyFeed), [historyFeed]);
   const bwHistoryMap = useMemo(() => buildHistoryMap(bwHistoryFeed), [bwHistoryFeed]);
 
+  const houseFloors = useMemo(() => {
+    const latestHorde = activeScan ?? onlineScan;
+    const scans: Partial<Record<HouseKey, AuctionScan>> = {
+      ...(houseScans || {}),
+      ...(latestHorde ? { horde: latestHorde } : {})
+    };
+    const plain = new Map<number, Partial<Record<HouseKey, number>>>();
+    const variantFallback = new Map<number, Partial<Record<HouseKey, number>>>();
+    for (const [house, scan] of Object.entries(scans) as [HouseKey, AuctionScan | undefined][]) {
+      if (!scan) continue;
+      const idx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
+      for (const row of scan.rows) {
+        const id = Number(row[idx.id]);
+        const floor = Number(row[idx.minp]);
+        if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
+        const isVariant = Boolean(row[idx.bkey] || row[idx.sfx]);
+        const target = isVariant ? variantFallback : plain;
+        const cur = target.get(id) || {};
+        cur[house] = Math.min(cur[house] ?? Infinity, floor);
+        target.set(id, cur);
+      }
+    }
+    // Prefer exact plain item floor, falling back to cheapest suffix variant if no plain entry exists
+    for (const [id, vFloors] of variantFallback) {
+      const cur = plain.get(id) || {};
+      for (const h of ["horde", "alliance", "neutral"] as HouseKey[]) {
+        if (cur[h] === undefined && vFloors[h] !== undefined) {
+          cur[h] = vFloors[h];
+        }
+      }
+      plain.set(id, cur);
+    }
+    return plain;
+  }, [houseScans, activeScan, onlineScan]);
+
   const opportunities = useMemo(() => {
     if (!activeScan || !vendors) return [];
     try {
-      return buildOpportunities(activeScan, vendors, { honoredDiscount, sellbacks, historyMap });
+      return buildOpportunities(activeScan, vendors, { honoredDiscount, sellbacks, historyMap, houseFloors });
     } catch {
       return [];
     }
-  }, [activeScan, vendors, honoredDiscount, sellbacks, historyMap]);
+  }, [activeScan, vendors, honoredDiscount, sellbacks, historyMap, houseFloors]);
 
   const firstAidBooks = useMemo(() => {
     if (!activeScan || !vendors) return [];
-    return buildFirstAidBooks(activeScan, vendors, { honoredDiscount });
-  }, [activeScan, vendors, honoredDiscount]);
+    return buildFirstAidBooks(activeScan, vendors, { honoredDiscount, historyMap, houseFloors });
+  }, [activeScan, vendors, honoredDiscount, historyMap, houseFloors]);
 
   const reverseOpportunities = useMemo(() => {
     if (!activeScan || !sellbacks) return [];
@@ -474,41 +509,6 @@ export function useMarketData(honoredDiscount: boolean) {
     const neutral = houseScans?.neutral ?? null;
     return buildItemLookup({ horde, alliance, neutral }, localParsed, itemCatalog);
   }, [activeScan, onlineScan, houseScans, localParsed, itemCatalog]);
-
-  const houseFloors = useMemo(() => {
-    const latestHorde = activeScan ?? onlineScan;
-    const scans: Partial<Record<HouseKey, AuctionScan>> = {
-      ...(houseScans || {}),
-      ...(latestHorde ? { horde: latestHorde } : {})
-    };
-    const plain = new Map<number, Partial<Record<HouseKey, number>>>();
-    const variantFallback = new Map<number, Partial<Record<HouseKey, number>>>();
-    for (const [house, scan] of Object.entries(scans) as [HouseKey, AuctionScan | undefined][]) {
-      if (!scan) continue;
-      const idx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
-      for (const row of scan.rows) {
-        const id = Number(row[idx.id]);
-        const floor = Number(row[idx.minp]);
-        if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
-        const isVariant = Boolean(row[idx.bkey] || row[idx.sfx]);
-        const target = isVariant ? variantFallback : plain;
-        const cur = target.get(id) || {};
-        cur[house] = Math.min(cur[house] ?? Infinity, floor);
-        target.set(id, cur);
-      }
-    }
-    // Prefer exact plain item floor, falling back to cheapest suffix variant if no plain entry exists
-    for (const [id, vFloors] of variantFallback) {
-      const cur = plain.get(id) || {};
-      for (const h of ["horde", "alliance", "neutral"] as HouseKey[]) {
-        if (cur[h] === undefined && vFloors[h] !== undefined) {
-          cur[h] = vFloors[h];
-        }
-      }
-      plain.set(id, cur);
-    }
-    return plain;
-  }, [houseScans, activeScan, onlineScan]);
 
   const bwMetaMap = useMemo(
     () => buildBwMetaMap(houseScans, bwHistoryMap, houseFloors),

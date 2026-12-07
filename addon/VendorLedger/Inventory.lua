@@ -180,6 +180,37 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   local subClassID = eco.subClassID
   -- Never tag Quest items at all
   if classID == 12 then return nil end
+
+  -- Protect empty Waylaid Crates from ever being labeled "VENDOR IT"
+  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
+  if crateDef then
+    local ev = ns.EvaluateWaylaidCrate and ns:EvaluateWaylaidCrate(crateDef)
+    local fillNote = (ev and ev.bestFill)
+      and string.format("%dF · Fill: %dx %s (%s)", crateDef.favor, ev.bestFill.qty, ev.bestFill.name, ns:FormatMoney(ev.bestFill.fillTotal))
+      or string.format("%d Favor · Lv %d Durotar crate", crateDef.favor, crateDef.reqLevel)
+    return {
+      id = itemId,
+      name = name,
+      quality = quality,
+      count = count,
+      verdict = "KEEP",
+      badge = "|cfff3c95fCRATE (" .. tostring(crateDef.favor) .. "F)|r",
+      reason = fillNote,
+      sellback = eco.sellback,
+      vendorTotal = eco.sellback * count,
+      ahPrice = eco.ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
+      ahNet = (not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0,
+      ahNetTotal = ((not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0) * count,
+      deValue = 0,
+      deTotal = 0,
+      bestTotal = (eco.ahPrice or eco.sellback or 0) * count,
+      gainVsVendor = 0,
+      isBound = isBound
+    }
+  end
   local sellback = eco.sellback
   local ahPrice = eco.ahPrice
   local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
@@ -537,8 +568,9 @@ function ns:GetBagSellbackFlips()
       local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
       if id and count and count > 0 and not hasNoValue and not bound and not isBagSlotQuestItem(bag, slot) then
         local eco = getCachedItemEconomics(id, quality)
-        -- Trade Goods (classID == 7) only, quality 1-2, where NPC sellback strictly beats AH floor
-        if eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
+        local isWaylaidCrate = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[id]
+        -- Trade Goods (classID == 7) only, quality 1-2, never Waylaid Crates, where NPC sellback strictly beats AH floor
+        if not isWaylaidCrate and eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
            and eco.sellback and eco.sellback > 0
            and eco.ahPrice and eco.ahPrice > 0 and eco.sellback > eco.ahPrice then
           local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil
@@ -597,7 +629,7 @@ function ns:InitInventory()
     end
     if ns.mainFrame and ns.mainFrame:IsShown() and not bagRefreshPending then
       local tab = ns.GetActiveTab and ns:GetActiveTab()
-      if tab == "bags" or tab == "prof" then
+      if tab == "bags" or tab == "crates" then
         bagRefreshPending = true
         C_Timer.After(0.4, function()
           bagRefreshPending = false

@@ -57,10 +57,45 @@ const SEASONAL_VENDOR_REAGENTS: ReadonlySet<number> = new Set([
 ]);
 
 const KNOWN_COOLDOWN_HOURS: Readonly<Record<number, number>> = Object.freeze({
-  18560: 96, // Mooncloth
-  17187: 48, // Transmute: Arcanite
-  1317279: 48 // Transmute: Legionite
+  18560: 96,   // Mooncloth
+  19566: 72,   // Salt Shaker (Refined Deeprock Salt)
+  17187: 48,   // Transmute: Arcanite
+  1317279: 48  // Transmute: Legionite
 });
+
+const SYNTHETIC_SALT_SHAKER_RECIPE: CraftingRecipeRaw = Object.freeze({
+  recipe: 15846,
+  spell: 19566,
+  name: "Salt Shaker: Refined Deeprock Salt",
+  profession: "leatherworking",
+  skill: 250,
+  product: 15409,
+  qty: 1,
+  reagents: [[8150, 1] as [number, number]],
+  taught_by: []
+});
+
+/**
+ * Returns a shared-cooldown group key for mutually exclusive cooldown crafts
+ * (e.g. Classic/Forever Alchemy transmutes share one timer so you cannot run
+ * Arcanite + Legionite + Essence of Water + Essence of Earth simultaneously).
+ */
+export function sharedCooldownGroupFor(
+  deal: Pick<CraftingDeal, "profession" | "cooldownHours" | "recipeName" | "spell">
+): string | null {
+  if (!deal.cooldownHours || deal.cooldownHours <= 0) return null;
+  if (deal.profession === "alchemy") {
+    if (deal.cooldownHours >= 20) return "alchemy-transmute";
+    if (/^Transmute:\s*(Iron to Gold|Mithril to Truesilver)$/i.test(deal.recipeName || "")) {
+      return "alchemy-metal-transmute";
+    }
+  }
+  if (deal.spell === 18560 || /^Mooncloth$/i.test(deal.recipeName || "")) return "tailoring-mooncloth";
+  if (deal.spell === 19566 || /Salt Shaker|Refined Deeprock Salt/i.test(deal.recipeName || "")) {
+    return "lw-salt-shaker";
+  }
+  return null;
+}
 
 function cooldownHoursFor(recipe: CraftingRecipeRaw): number | null {
   const spell = Number(recipe.spell);
@@ -157,8 +192,14 @@ export function buildCraftingDeals(
   const honored = Boolean(options.honoredDiscount);
   const cutPercent = house === "neutral" ? 15 : 5;
   const deals: CraftingDeal[] = [];
+  const hasSaltShakerProduct = recipeData.recipes.some(r => Number(r.product) === 15409);
+  const scanHasSaltItems = prices.has(15409) || prices.has(8150);
+  const recipesToProcess =
+    hasSaltShakerProduct || !scanHasSaltItems
+      ? recipeData.recipes
+      : [...recipeData.recipes, SYNTHETIC_SALT_SHAKER_RECIPE];
 
-  for (const recipe of recipeData.recipes) {
+  for (const recipe of recipesToProcess) {
     if (!(recipe.profession in CRAFTING_PROFESSIONS)) continue;
     const profession = recipe.profession as CraftingProfession;
     const productId = Number(recipe.product);
@@ -444,7 +485,8 @@ export function filterCraftingDeals(
           ((minDaily === null || (item.demand !== null && item.demand >= minDaily)) &&
             (minSaleRate === 0 || (item.saleRate !== null && item.saleRate >= minSaleRate)) &&
             (maxStockDays === Infinity || (item.stockDays !== null && item.stockDays <= maxStockDays)))) &&
-        (maxSkill === Infinity || (item.skill !== null && item.skill <= maxSkill))
+        // Max-skill crafters (300+) can craft recipes whose skill metadata is null in the feed (e.g. Cured Rugged Hide, Shadoweave Gloves)
+        (maxSkill === Infinity || maxSkill >= 300 || (item.skill !== null && item.skill <= maxSkill))
     )
     .sort((a, b) => {
       if (query && sort === "name") {
