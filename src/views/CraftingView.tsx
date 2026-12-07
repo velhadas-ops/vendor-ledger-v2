@@ -34,7 +34,7 @@ import type {
 } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
-import { BwPriceTag } from "../components/BwPriceTag.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -1162,21 +1162,19 @@ export function CraftingView({
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                              <Money value={deal.net} emptyText="No listing" />
-                              <div className={`text-[11px] mt-0.5 ${deal.vendorBeatsAh ? "text-[#8fd494]" : "text-[#667080]"}`}>
-                                {deal.vendorBeatsAh
-                                  ? "vendor pays more"
-                                  : deal.floor !== null
-                                    ? `after ${deal.cutPercent}% cut`
-                                    : "unlisted"}
-                              </div>
-                              {deal.productId && (
-                                <BwPriceTag
-                                  bwFloor={houseFloors.get(deal.productId)?.neutral}
-                                  hordeFloor={deal.floor}
-                                />
-                              )}
+                            <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                              <DualHousePrice
+                                hordeFloor={deal.floor}
+                                bwFloor={deal.productId ? houseFloors.get(deal.productId)?.neutral : null}
+                                mode="sell"
+                                subNote={
+                                  deal.vendorBeatsAh
+                                    ? "vendor pays more"
+                                    : deal.floor !== null
+                                      ? `−${deal.cutPercent}% cut`
+                                      : "unlisted"
+                                }
+                              />
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle">

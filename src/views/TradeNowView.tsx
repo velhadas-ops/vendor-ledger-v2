@@ -12,7 +12,7 @@ import { buildMultiWayMacro, vendorWaypoint } from "../domain/vendorWaypoints.ts
 import type { HouseKey, OpportunityItem, VendorCatalog } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
-import { BwPriceTag } from "../components/BwPriceTag.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -582,11 +582,11 @@ export function TradeNowView({
                         <td className="py-2.5 px-3 text-right align-middle">
                           <Money value={item.cost} />
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <Money value={item.floor} />
-                          <BwPriceTag
-                            bwFloor={houseFloors.get(item.id)?.neutral}
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                          <DualHousePrice
                             hordeFloor={item.floor}
+                            bwFloor={houseFloors.get(item.id)?.neutral}
+                            mode="sell"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">

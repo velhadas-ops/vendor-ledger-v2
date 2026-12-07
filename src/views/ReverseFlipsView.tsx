@@ -17,7 +17,7 @@ import { roiPercent } from "../domain/money.ts";
 import { filterReverseOpportunities } from "../domain/opportunities.ts";
 import type { HouseKey, ReverseOpportunityItem } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { BwPriceTag } from "../components/BwPriceTag.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
@@ -609,11 +609,11 @@ export function ReverseFlipsView({
                             </div>
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <Money value={item.ah} />
-                          <BwPriceTag
-                            bwFloor={houseFloors?.get(item.id)?.neutral}
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                          <DualHousePrice
                             hordeFloor={item.ah}
+                            bwFloor={houseFloors?.get(item.id)?.neutral}
+                            mode="buy"
                           />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle"><Money value={item.sell} /></td>

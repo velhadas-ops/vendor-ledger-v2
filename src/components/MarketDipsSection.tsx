@@ -16,7 +16,7 @@ import {
 } from "../domain/history.ts";
 import { roiPercent } from "../domain/money.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { BwPriceTag } from "./BwPriceTag.tsx";
+import { DualHousePrice } from "./DualHousePrice.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
@@ -306,9 +306,12 @@ export function MarketDipsSection({
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <Money value={deal.floor} size="sm" />
-                          <BwPriceTag bwFloor={deal.bhFloor} hordeFloor={deal.floor} />
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                          <DualHousePrice
+                            hordeFloor={deal.floor}
+                            bwFloor={deal.bhFloor}
+                            mode="buy"
+                          />
                         </td>
 
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">

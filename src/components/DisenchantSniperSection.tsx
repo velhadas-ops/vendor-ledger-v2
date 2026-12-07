@@ -22,7 +22,7 @@ import {
 } from "../domain/disenchant.ts";
 import { roiPercent } from "../domain/money.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { BwPriceTag } from "./BwPriceTag.tsx";
+import { DualHousePrice } from "./DualHousePrice.tsx";
 import { CopyButton } from "./CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
@@ -603,9 +603,12 @@ export function DisenchantSniperSection({
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <Money value={deal.cost} size="sm" />
-                          <BwPriceTag bwFloor={deal.bhFloor} hordeFloor={deal.hordeFloor ?? deal.cost} />
+                        <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
+                          <DualHousePrice
+                            hordeFloor={deal.hordeFloor ?? deal.cost}
+                            bwFloor={deal.bhFloor}
+                            mode="buy"
+                          />
                         </td>
 
                         <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">

@@ -12,7 +12,7 @@ import {
   Star,
   TrendingUp
 } from "lucide-react";
-import { BwPriceTag } from "../components/BwPriceTag.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
@@ -826,7 +826,7 @@ export function SellTimingView({
                   onClick={() => toggleSort("floor")}
                   className="py-2.5 px-2 text-right cursor-pointer hover:text-[#f1efe9]"
                 >
-                  Live Floor / BW {renderSortIcon("floor")}
+                  Horde / BW {renderSortIcon("floor")}
                 </th>
                 <th className="py-2.5 px-2 text-right">Buy Day</th>
                 <th className="py-2.5 px-2 text-right">Sell Day</th>
@@ -925,9 +925,12 @@ export function SellTimingView({
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                          <Money value={item.floor} size="sm" tone="gold" />
-                          <BwPriceTag bwFloor={item.bwFloor} hordeFloor={item.floor} />
+                        <td className="py-2 px-2 text-right whitespace-nowrap">
+                          <DualHousePrice
+                            hordeFloor={item.floor}
+                            bwFloor={item.bwFloor}
+                            mode="buy"
+                          />
                         </td>
 
                         <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">

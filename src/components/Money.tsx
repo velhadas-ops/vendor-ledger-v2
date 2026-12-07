@@ -4,7 +4,7 @@ interface MoneyProps {
   value: number | null | undefined;
   sign?: "+" | "−" | "";
   tone?: "default" | "positive" | "negative" | "gold" | "muted";
-  size?: "sm" | "md" | "lg";
+  size?: "xs" | "sm" | "md" | "lg";
   emptyText?: string;
 }
 
@@ -70,8 +70,16 @@ export function Money({
         ? "text-[#d98a7a] font-medium"
         : "text-[#c5cbd6] font-medium";
 
-  const textSize = size === "lg" ? "text-[16px]" : size === "sm" ? "text-[12px]" : "text-[13.5px]";
-  const coinSize = size === "lg" ? 14 : size === "sm" ? 11 : 13;
+  const textSize =
+    size === "lg"
+      ? "text-[16px]"
+      : size === "md"
+        ? "text-[13.5px]"
+        : size === "xs"
+          ? "text-[11px]"
+          : "text-[12px]";
+  const coinSize = size === "lg" ? 14 : size === "md" ? 13 : size === "xs" ? 10 : 11;
+  const gapClass = size === "xs" ? "gap-1" : "gap-1.5";
 
   const ariaLabel = `${sign === "−" ? "minus " : sign === "+" ? "plus " : ""}${parts
     .map(p => `${p.amount} ${p.kind}`)
@@ -81,7 +89,7 @@ export function Money({
     <span
       role="img"
       aria-label={ariaLabel}
-      className={`inline-flex items-baseline gap-1.5 whitespace-nowrap tabular ${textSize}`}
+      className={`inline-flex items-baseline ${gapClass} whitespace-nowrap tabular ${textSize}`}
     >
       {sign && (
         <span aria-hidden="true" className={primaryClass}>

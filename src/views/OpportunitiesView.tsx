@@ -402,27 +402,36 @@ export function OpportunitiesView({
                         </td>
 
                         <td className="py-2 px-3 align-middle">
-                          <div className="flex flex-col gap-0.5 min-w-[172px]">
+                          <div className="flex flex-col gap-[3px] min-w-[148px]">
                             <div
-                              className="flex items-center justify-between gap-2 px-2 py-0.5 rounded-[5px] bg-[#19212c] border border-[#e0503f]/30"
+                              className="flex items-center justify-between gap-2 px-2 py-[2.5px] rounded-[5px] bg-[#e0503f]/[0.09] border border-[#e0503f]/28"
                               title="Horde AH lowest buyout (used for profit unless Local Auctionator is active)"
                             >
-                              <span className="text-[10.5px] font-bold tracking-wide text-[#e56352]">Horde</span>
-                              <Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="sm" />
+                              <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold tracking-wider uppercase text-[#f48a7c]">
+                                <span className="w-[5px] h-[5px] rounded-full bg-[#e0503f]" />
+                                H
+                              </span>
+                              <Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="xs" tone="gold" />
                             </div>
                             <div
-                              className="flex items-center justify-between gap-2 px-2 py-[1px]"
+                              className="flex items-center justify-between gap-2 px-2 py-[2.5px] rounded-[5px] bg-[#e0ad4a]/[0.06] border border-[#e0ad4a]/22"
+                              title="Blackwater (BW) neutral AH floor"
+                            >
+                              <span className="inline-flex items-center gap-1 text-[9.5px] font-extrabold tracking-wider uppercase text-[#e5bc68]">
+                                <span className="w-[5px] h-[5px] rounded-full bg-[#e0ad4a]" />
+                                BW
+                              </span>
+                              <Money value={floors?.neutral} size="xs" tone="muted" />
+                            </div>
+                            <div
+                              className="flex items-center justify-between gap-2 px-2 py-[1.5px]"
                               title="Alliance AH reference floor"
                             >
-                              <span className="text-[10.5px] font-medium text-[#5a9cf0]">Alliance</span>
-                              <Money value={floors?.alliance} size="sm" tone="muted" />
-                            </div>
-                            <div
-                              className="flex items-center justify-between gap-2 px-2 py-[1px]"
-                              title="Blackwater (BW) AH floor"
-                            >
-                              <span className="text-[10.5px] font-bold text-[#e4b354]">Blackwater</span>
-                              <Money value={floors?.neutral} size="sm" tone="gold" />
+                              <span className="inline-flex items-center gap-1 text-[9.5px] font-semibold tracking-wider uppercase text-[#64a2f0]">
+                                <span className="w-[5px] h-[5px] rounded-full bg-[#4f93ea]" />
+                                A
+                              </span>
+                              <Money value={floors?.alliance} size="xs" tone="muted" />
                             </div>
                             {item.source === "local" && (
                               <div

@@ -34,7 +34,7 @@ import {
 } from "../domain/sniper.ts";
 import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { BwPriceTag } from "../components/BwPriceTag.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
 import { DisenchantSniperSection } from "../components/DisenchantSniperSection.tsx";
@@ -932,23 +932,12 @@ export function SniperView({
                               <Money value={row.vendorCost} size="sm" />
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                              {row.listed ? (
-                                <div>
-                                  <Money value={row.floor} size="sm" tone="gold" />
-                                  <div className="text-[10.5px] text-[#667080] tabular">{row.qty} listed</div>
-                                </div>
-                              ) : (
-                                <span
-                                  title="Zero listings currently on EU PvP Horde AH — open market"
-                                  className="inline-block px-2 py-0.5 rounded-[5px] text-[10.5px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35"
-                                >
-                                  0 on AH
-                                </span>
-                              )}
-                              <BwPriceTag
+                            <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
+                              <DualHousePrice
+                                hordeFloor={row.listed ? row.floor : null}
                                 bwFloor={houseFloors?.get(row.id)?.neutral}
-                                hordeFloor={row.floor}
+                                mode="sell"
+                                subNote={row.listed ? `${row.qty} on Horde` : "0 on Horde · open market"}
                               />
                             </td>
 
@@ -1339,17 +1328,12 @@ export function SniperView({
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <Money value={deal.floor} size="sm" />
-                          {deal.change24 <= -10 && (
-                            <div className="text-[10.5px] font-mono-num font-semibold text-[#f07a62] mt-0.5 inline-flex items-center gap-0.5">
-                              <TrendingDown className="w-3 h-3" />
-                              {Math.round(deal.change24)}% 24h
-                            </div>
-                          )}
-                          <BwPriceTag
-                            bwFloor={houseFloors?.get(deal.id)?.neutral}
+                        <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
+                          <DualHousePrice
                             hordeFloor={deal.floor}
+                            bwFloor={houseFloors?.get(deal.id)?.neutral}
+                            mode="buy"
+                            subNote={deal.change24 <= -10 ? `${Math.round(deal.change24)}% 24h` : undefined}
                           />
                         </td>
 
