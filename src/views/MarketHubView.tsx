@@ -186,6 +186,7 @@ export function MarketHubView({
           houseScans={houseScans}
           historyMap={historyMap}
           bwHistoryMap={bwHistoryMap}
+          bwMetaMap={bwMetaMap}
           hordeHouseId={hordeHouseId}
           bwHouseId={bwHouseId}
           loading={crossLoading}

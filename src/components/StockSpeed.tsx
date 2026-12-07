@@ -1,3 +1,4 @@
+import type { BwHouseMeta } from "../domain/history.ts";
 import { speedBand, speedLabel, stockDaysText, stockSpeedFill } from "../domain/money.ts";
 
 interface StockSpeedProps {
@@ -5,10 +6,18 @@ interface StockSpeedProps {
   stockDays: number | null;
   stockQty?: number | null;
   saleRate?: number | null;
+  bwMeta?: BwHouseMeta | null;
   compact?: boolean;
 }
 
-export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = false }: StockSpeedProps) {
+export function StockSpeed({
+  demand,
+  stockDays,
+  stockQty,
+  saleRate,
+  bwMeta,
+  compact = false
+}: StockSpeedProps) {
   const band = speedBand(stockDays);
   const fill = stockSpeedFill(stockDays);
   const barColor =
@@ -37,6 +46,15 @@ export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = fa
     stockDays !== null && demand
       ? `${(stockQty ?? 0).toLocaleString()} listed ÷ ${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })} TSM regional est. sales/day = ${stockDaysText(stockDays)}d stock (${speedLabel(stockDays)})`
       : "Stock speed needs both listed units and TSM regional sales/day.";
+
+  const bwToneClass =
+    bwMeta?.sellTone === "fast" || bwMeta?.sellTone === "steady"
+      ? "text-[#8fd494]"
+      : bwMeta?.sellTone === "slow"
+        ? "text-[#d9b066]"
+        : bwMeta?.sellTone === "dead"
+          ? "text-[#d99789]"
+          : "text-[#5f6978]";
 
   return (
     <div className="flex flex-col items-end gap-0.5 tabular" title={tooltip}>
@@ -67,6 +85,15 @@ export function StockSpeed({ demand, stockDays, stockQty, saleRate, compact = fa
       <span className={`text-[10.5px] font-medium ${labelColor}`}>
         {stockDays !== null ? `${stockDays < 0.1 ? "" : "≈"}${stockDaysText(stockDays)}d · ${speedLabel(stockDays)}` : "Unknown"}
       </span>
+
+      {bwMeta && (
+        <span
+          title={bwMeta.reason}
+          className={`text-[10px] font-semibold leading-tight whitespace-nowrap ${bwToneClass}`}
+        >
+          {bwMeta.sellLabel}
+        </span>
+      )}
     </div>
   );
 }

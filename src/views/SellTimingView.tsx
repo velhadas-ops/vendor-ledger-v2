@@ -981,6 +981,22 @@ export function SellTimingView({
                           <div className="text-[10px] text-[#788290]">
                             {formatStockDaysLabel(item.stockDays)}
                           </div>
+                          {bwMetaMap?.get(item.id) && (
+                            <div
+                              title={bwMetaMap.get(item.id)!.reason}
+                              className={`text-[10px] font-semibold mt-0.5 ${
+                                bwMetaMap.get(item.id)!.sellTone === "fast" || bwMetaMap.get(item.id)!.sellTone === "steady"
+                                  ? "text-[#8fd494]"
+                                  : bwMetaMap.get(item.id)!.sellTone === "slow"
+                                    ? "text-[#d9b066]"
+                                    : bwMetaMap.get(item.id)!.sellTone === "dead"
+                                      ? "text-[#d99789]"
+                                      : "text-[#5f6978]"
+                              }`}
+                            >
+                              {bwMetaMap.get(item.id)!.sellLabel}
+                            </div>
+                          )}
                         </td>
                       </tr>
 

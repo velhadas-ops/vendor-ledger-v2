@@ -38,6 +38,7 @@ interface CrossHouseViewProps {
   houseScans: HouseScans | null;
   historyMap?: Map<number, ItemHistorySummary> | null;
   bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta> | null;
   hordeHouseId?: number;
   bwHouseId?: number;
   loading: boolean;
@@ -109,6 +110,7 @@ export function CrossHouseView({
   houseScans,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   hordeHouseId = 113,
   bwHouseId = 116,
   loading,
@@ -615,35 +617,35 @@ export function CrossHouseView({
                         </td>
 
                         <td className="py-2.5 px-2 text-right align-middle whitespace-nowrap">
-                          {deal.sellHouse === "neutral" && deal.bwActivityTier ? (
-                            <div className="inline-flex flex-col items-end">
-                              <span
-                                title={`Blackwater-only 14d churn (${deal.bwDaysListed14d ?? 0}/14d listed). Region shared demand is ${deal.demand.toFixed(1)}/d.`}
-                                className={`text-[11px] font-bold tabular ${
-                                  deal.bwActivityTier === "active"
-                                    ? "text-[#9ee0ad]"
-                                    : deal.bwActivityTier === "thin"
-                                      ? "text-[#ffdf8e]"
-                                      : "text-[#f6a595]"
-                                }`}
-                              >
-                                BW ~
-                                {(deal.bwDailyChurn ?? 0) >= 10
-                                  ? Math.round(deal.bwDailyChurn ?? 0)
-                                  : (deal.bwDailyChurn ?? 0).toFixed(1)}
-                                /d
-                              </span>
-                              <span className="text-[10px] text-[#788290] tabular">
-                                {deal.bwActivityTier === "active"
-                                  ? "Active BW"
-                                  : deal.bwActivityTier === "thin"
-                                    ? "Thin BW"
-                                    : "Dead BW"}{" "}
-                                · {deal.stockQty.toLocaleString()} qty
-                              </span>
-                            </div>
+                          {deal.sellHouse === "neutral" && bwMetaMap?.get(deal.id) ? (
+                            (() => {
+                              const bm = bwMetaMap.get(deal.id)!;
+                              const toneCls =
+                                bm.sellTone === "fast" || bm.sellTone === "steady"
+                                  ? "text-[#8fd494]"
+                                  : bm.sellTone === "slow"
+                                    ? "text-[#d9b066]"
+                                    : bm.sellTone === "dead"
+                                      ? "text-[#d99789]"
+                                      : "text-[#667080]";
+                              return (
+                                <div className="inline-flex flex-col items-end" title={bm.reason}>
+                                  <span className={`text-[11px] font-bold tabular ${toneCls}`}>
+                                    {bm.sellLabel}
+                                  </span>
+                                  <span className="text-[10px] text-[#788290] tabular">
+                                    {deal.stockQty.toLocaleString()} BW qty · {bm.daysListed14d}/14d
+                                  </span>
+                                </div>
+                              );
+                            })()
                           ) : (
-                            <StockSpeed demand={deal.demand} stockDays={deal.stockDays} stockQty={deal.stockQty} />
+                            <StockSpeed
+                              demand={deal.demand}
+                              stockDays={deal.stockDays}
+                              stockQty={deal.stockQty}
+                              bwMeta={bwMetaMap?.get(deal.id) ?? null}
+                            />
                           )}
                         </td>
 

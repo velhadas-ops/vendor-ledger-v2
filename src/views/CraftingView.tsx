@@ -1196,6 +1196,7 @@ export function CraftingView({
                                   stockDays={deal.stockDays}
                                   stockQty={deal.stockQty}
                                   saleRate={deal.saleRate}
+                                  bwMeta={deal.productId ? bwMetaMap?.get(deal.productId) ?? null : null}
                                 />
                               )}
                             </td>

@@ -342,6 +342,7 @@ export function MarketDipsSection({
                             stockDays={deal.stockDays}
                             stockQty={deal.qty}
                             saleRate={deal.saleRate}
+                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
                           />
                         </td>
 

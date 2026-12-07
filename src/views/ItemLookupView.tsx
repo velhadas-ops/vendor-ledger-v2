@@ -304,7 +304,25 @@ export function ItemLookupView({
                           </td>
                         )}
                         <td className="py-2.5 px-3 text-right align-middle text-xs font-semibold text-[#c5cbd6] tabular whitespace-nowrap">
-                          {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}` : "—"}
+                          <div>
+                            {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}/d` : "—"}
+                          </div>
+                          {bwMeta && (
+                            <div
+                              title={bwMeta.reason}
+                              className={`text-[10px] font-semibold mt-0.5 ${
+                                bwMeta.sellTone === "fast" || bwMeta.sellTone === "steady"
+                                  ? "text-[#8fd494]"
+                                  : bwMeta.sellTone === "slow"
+                                    ? "text-[#d9b066]"
+                                    : bwMeta.sellTone === "dead"
+                                      ? "text-[#d99789]"
+                                      : "text-[#5f6978]"
+                              }`}
+                            >
+                              {bwMeta.sellLabel}
+                            </div>
+                          )}
                         </td>
                         <td className="py-2.5 pl-1 pr-3 text-right align-middle">
                           <ChevronDown

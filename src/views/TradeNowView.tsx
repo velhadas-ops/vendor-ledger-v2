@@ -596,7 +596,12 @@ export function TradeNowView({
                           <ProfitCell profit={item.profit} roi={item.roi} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">
-                          <StockSpeed demand={item.demand} stockDays={item.stockDays} stockQty={item.stockQty} />
+                          <StockSpeed
+                            demand={item.demand}
+                            stockDays={item.stockDays}
+                            stockQty={item.stockQty}
+                            bwMeta={bwMetaMap?.get(item.id) ?? null}
+                          />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle">
                           <Money value={item.potential} tone="gold" />

@@ -312,6 +312,9 @@ export interface BwHouseMeta {
   overpricedVsAlliance: boolean;
   isBwSpikeWall: boolean;
   shortTag: string;
+  /** Human-readable BW sell-steadiness verdict for SELLS columns ("Fast", "Steady", "Slow", "No buyers", "Dead", etc.) */
+  sellLabel: string;
+  sellTone: "fast" | "steady" | "slow" | "dead" | "unlisted";
   reason: string;
 }
 
@@ -373,24 +376,43 @@ export function buildBwMetaMap(
         : `~${act.avgDailyDrop14d.toFixed(1)}/d`;
 
     let shortTag: string;
+    let sellLabel: string;
+    let sellTone: BwHouseMeta["sellTone"];
     let reason: string;
     if (floor === null) {
       shortTag = "unlisted";
+      sellLabel = "BW: Unlisted";
+      sellTone = "unlisted";
       reason = "Not currently listed on Blackwater (BW) AH";
     } else if (overpricedVsAlliance) {
       shortTag = "no buyers";
+      sellLabel = "BW: No buyers";
+      sellTone = "dead";
       reason = `No real BW buyers — Alliance AH already has it for ${copper(allyFloor)} (BW is ${copper(floor)}, ${churnStr} churn)`;
     } else if (isBwSpikeWall) {
       shortTag = "BW spike";
+      sellLabel = "BW: Spike trap";
+      sellTone = "dead";
       reason = `BW spike wall — ${(floor / (med14d || 1)).toFixed(1)}× above BW's own 14d median (${copper(med14d)})`;
     } else if (act.tier === "active") {
       shortTag = `BW ${churnStr}`;
+      if (act.avgDailyDrop14d >= 10) {
+        sellLabel = `BW: Fast (${churnStr})`;
+        sellTone = "fast";
+      } else {
+        sellLabel = `BW: Steady (${churnStr})`;
+        sellTone = "steady";
+      }
       reason = `Active Blackwater market (${churnStr} BW churn · ${act.daysListed14d}/14d listed · ${auctions} auctions)`;
     } else if (act.tier === "thin") {
       shortTag = `thin ${churnStr}`;
+      sellLabel = `BW: Slow (${churnStr})`;
+      sellTone = "slow";
       reason = `Thin Blackwater turnover (${churnStr} BW churn · ${act.daysListed14d}/14d listed) — sells slowly, watch 3× deposit`;
     } else {
       shortTag = "dead BW";
+      sellLabel = "BW: Dead";
+      sellTone = "dead";
       reason = `Dead/ghost on Blackwater (${churnStr} BW churn · ${act.daysListed14d}/14d listed · ${auctions} auctions)`;
     }
 
@@ -406,6 +428,8 @@ export function buildBwMetaMap(
       overpricedVsAlliance,
       isBwSpikeWall,
       shortTag,
+      sellLabel,
+      sellTone,
       reason
     });
   }

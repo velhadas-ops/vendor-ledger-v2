@@ -993,6 +993,7 @@ export function SniperView({
                                 stockDays={row.stockDays}
                                 stockQty={row.qty}
                                 saleRate={row.saleRate}
+                                bwMeta={bwMetaMap?.get(row.id) ?? null}
                               />
                             </td>
 
@@ -1409,6 +1410,7 @@ export function SniperView({
                             stockDays={deal.stockDays}
                             stockQty={deal.qty}
                             saleRate={deal.saleRate}
+                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
                           />
                         </td>
 

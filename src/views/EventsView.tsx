@@ -955,6 +955,7 @@ export function EventsView({
                               stockDays={row.stockDays}
                               stockQty={row.qty}
                               saleRate={row.saleRate}
+                              bwMeta={bwMetaMap?.get(row.id) ?? null}
                             />
                           </td>
 
@@ -1400,6 +1401,7 @@ export function EventsView({
                             stockDays={mat.stockDays}
                             stockQty={mat.qty}
                             saleRate={mat.saleRate}
+                            bwMeta={bwMetaMap?.get(mat.id) ?? null}
                           />
                         </td>
                       </tr>
