@@ -45,12 +45,14 @@ local function makeButton(parent, label, width, height, onClick, accent)
   return btn
 end
 
-local function attachItemTooltip(frame, itemId)
+local function attachItemTooltip(frame, itemId, itemLink)
   frame:EnableMouse(true)
   frame:SetScript("OnEnter", function(self)
     if not itemId or itemId <= 0 then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if GameTooltip.SetItemByID then
+    if itemLink and GameTooltip.SetHyperlink then
+      GameTooltip:SetHyperlink(itemLink)
+    elseif GameTooltip.SetItemByID then
       GameTooltip:SetItemByID(itemId)
     else
       GameTooltip:SetHyperlink("item:" .. tostring(itemId))
@@ -234,7 +236,7 @@ function ns:InitUI()
   makeBagCol("ITEM, LOCATION & REASON", "LEFT", 10, 300, "LEFT")
   makeBagCol("VERDICT", "LEFT", 316, 102, "CENTER")
   makeBagCol("NPC VENDOR", "LEFT", 422, 98, "RIGHT")
-  makeBagCol("BEST VALUE & GAIN", "RIGHT", -12, 144, "RIGHT")
+  makeBagCol("AH / EA · BEST VALUE", "RIGHT", -12, 144, "RIGHT")
 
   local bagScroll = CreateFrame("ScrollFrame", nil, bagsPanel, "UIPanelScrollFrameTemplate")
   bagScroll:SetPoint("TOPLEFT", 0, -94)
@@ -576,8 +578,8 @@ function ns:RefreshBagsTab()
     row.vendorText:SetText(it.vendorTotal > 0 and ns:FormatMoney(it.vendorTotal) or "|cff667080—|r")
 
     if it.verdict == "AH" then
-      row.bestTop:SetText(ns:FormatMoney(it.ahNetTotal))
-      row.bestBot:SetText(it.gainVsVendor > 0 and ("|cff7fd693" .. ns:FormatMoney(it.gainVsVendor, true) .. " vs NPC|r") or "|cff909aa8AH net (-5%)|r")
+      row.bestTop:SetText("AH " .. ns:FormatMoney(it.ahPrice))
+      row.bestBot:SetText("|cff909aa8Net stack " .. ns:FormatMoney(it.ahNetTotal) .. "|r")
     elseif it.verdict == "DE" then
       row.bestTop:SetText("|cffb589f7" .. ns:FormatMoney(it.deTotal) .. "|r")
       row.bestBot:SetText("|cff7fd693" .. ns:FormatMoney(it.gainVsVendor, true) .. " vs NPC|r")
@@ -589,7 +591,7 @@ function ns:RefreshBagsTab()
       row.bestBot:SetText("|cff909aa8ProfPlanner route|r")
     end
 
-    attachItemTooltip(row, it.id)
+    attachItemTooltip(row, it.id, it.itemLink)
     row:Show()
   end
   child:SetHeight(math.max(1, maxShow * rowH))
@@ -895,7 +897,7 @@ end
 function ns:RefreshUI()
   if not ns.mainFrame then return end
   ns.mainFrame.subTitle:SetText(
-    "Live prices via " .. ns:GetPriceSourceName() .. " · Lightweight v" .. ns.VERSION
+    "Recent scanned prices via " .. ns:GetPriceSourceName() .. " · Lightweight v" .. ns.VERSION
   )
   if ns.mainFrame.badgesBtn then
     ns.mainFrame.badgesBtn.label:SetText(

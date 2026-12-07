@@ -5,15 +5,16 @@ local function extractItemIdFromLink(link)
   return tonumber(link:match("item:(%d+)"))
 end
 
-local function appendVendorLedgerLines(tooltip, itemId)
+local function appendVendorLedgerLines(tooltip, itemId, itemLink)
   if not tooltip or not tooltip.AddDoubleLine or not itemId or itemId <= 0 then return end
-  if tooltip._vlLastItemId == itemId and tooltip._vlLastFrame == GetTime() then
+  local itemKey = itemLink or itemId
+  if tooltip._vlLastItemKey == itemKey and tooltip._vlLastFrame == GetTime() then
     return
   end
-  tooltip._vlLastItemId = itemId
+  tooltip._vlLastItemKey = itemKey
   tooltip._vlLastFrame = GetTime()
 
-  local ahPrice, ahSource = ns:GetAHPrice(itemId)
+  local ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
   local rare = ns.Data.RareSpawnsById[itemId]
   local vendor = ns.Data.Vendors[itemId]
   local sellback = ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId) or ns:GetItemSellPrice(itemId)
@@ -26,9 +27,15 @@ local function appendVendorLedgerLines(tooltip, itemId)
   local function ensureHeader()
     if not addedHeader then
       tooltip:AddLine(" ")
-      tooltip:AddDoubleLine("|cfff3c95fVendor Ledger|r", ahSource and ("|cff667080" .. ahSource .. "|r") or "")
+      local ageText = ahSource == "Auctionator" and (ahAgeDays == 0 and " · today" or " · yesterday") or ""
+      tooltip:AddDoubleLine("|cfff3c95fVendor Ledger|r", ahSource and ("|cff667080" .. ahSource .. ageText .. "|r") or "")
       addedHeader = true
     end
+  end
+
+  if ahPrice then
+    ensureHeader()
+    tooltip:AddDoubleLine("AH buyout / item (last scan):", ns:FormatMoney(ahPrice))
   end
 
   if rare then
@@ -89,7 +96,7 @@ local function appendVendorLedgerLines(tooltip, itemId)
 
   -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
   if ns.AnalyzeItemExit then
-    local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false)
+    local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false, nil, itemLink)
     if verdictInfo then
       ensureHeader()
       tooltip:AddDoubleLine("Verdict: " .. verdictInfo.badge, "|cffc5cbd6" .. verdictInfo.reason .. "|r")
@@ -99,13 +106,11 @@ end
 
 local function handleTooltipData(tooltip, data)
   if not tooltip or not data then return end
-  local itemId = data.id
-  if not itemId and tooltip.GetItem then
-    local _, link = tooltip:GetItem()
-    itemId = extractItemIdFromLink(link)
-  end
+  local itemLink
+  if tooltip.GetItem then _, itemLink = tooltip:GetItem() end
+  local itemId = extractItemIdFromLink(itemLink) or data.id
   if itemId then
-    appendVendorLedgerLines(tooltip, tonumber(itemId))
+    appendVendorLedgerLines(tooltip, tonumber(itemId), itemLink)
   end
 end
 
@@ -119,7 +124,7 @@ function ns:InitTooltips()
         tip:HookScript("OnTooltipSetItem", function(self)
           local _, link = self:GetItem()
           local id = extractItemIdFromLink(link)
-          if id then appendVendorLedgerLines(self, id) end
+          if id then appendVendorLedgerLines(self, id, link) end
         end)
       end
     end

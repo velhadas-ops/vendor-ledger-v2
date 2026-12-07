@@ -30,12 +30,12 @@ local function getSlotInfo(bag, slot)
     return nil
   end
   if GetContainerItemInfo then
-    local _, count, _, quality, _, _, link, _, hasNoValue, itemId = GetContainerItemInfo(bag, slot)
+    local _, count, _, quality, _, _, link, _, hasNoValue, itemId, isBound = GetContainerItemInfo(bag, slot)
     if not itemId and type(link) == "string" then
       itemId = tonumber(link:match("item:(%d+)"))
     end
     if itemId then
-      return itemId, count or 1, false, quality, hasNoValue == true, link
+      return itemId, count or 1, isBound == true, quality, hasNoValue == true, link
     end
   end
   return nil
@@ -78,18 +78,19 @@ local function isBankCurrentlyOpen()
   return (BankFrame and BankFrame:IsShown()) or false
 end
 
-local function getItemDetails(itemId)
-  local name = ns.GetItemNameSafe and ns:GetItemNameSafe(itemId) or nil
+local function getItemDetails(itemId, itemLink)
+  local name = nil
   local quality, classID, subClassID = nil, nil, nil
   if C_Item and C_Item.GetItemInfo then
-    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = C_Item.GetItemInfo(itemId)
-    name = name or n
+    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = C_Item.GetItemInfo(itemLink or itemId)
+    name = n
     quality, classID, subClassID = q, cid, scid
   elseif GetItemInfo then
-    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = GetItemInfo(itemId)
-    name = name or n
+    local n, _, q, _, _, _, _, _, _, _, _, cid, scid = GetItemInfo(itemLink or itemId)
+    name = n
     quality, classID, subClassID = q, cid, scid
   end
+  name = name or (ns.GetItemNameSafe and ns:GetItemNameSafe(itemId))
   return name or ("Item #" .. tostring(itemId)), quality or 1, classID, subClassID
 end
 
@@ -131,9 +132,10 @@ function ns:InvalidateInventoryCache()
 end
 ns._vlCacheGen = itemPriceCacheGen
 
-local function getCachedItemEconomics(itemId, knownQuality)
+local function getCachedItemEconomics(itemId, knownQuality, itemLink)
   local now = GetTime()
-  local c = itemPriceCache[itemId]
+  local cacheKey = itemLink or itemId
+  local c = itemPriceCache[cacheKey]
   if c and (now - c.at) < 30 then
     if type(knownQuality) == "number" and c.quality ~= knownQuality then
       c.quality = knownQuality
@@ -141,12 +143,12 @@ local function getCachedItemEconomics(itemId, knownQuality)
     return c
   end
 
-  local name, quality, classID, subClassID = getItemDetails(itemId)
+  local name, quality, classID, subClassID = getItemDetails(itemId, itemLink)
   if type(knownQuality) == "number" then quality = knownQuality end
 
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
     or (ns.GetItemSellPrice and ns:GetItemSellPrice(itemId)) or 0
-  local ahPrice = ns:GetAHPrice(itemId)
+  local ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
   local deValue = (quality and quality >= 2 and ns.GetDisenchantPrice and ns:GetDisenchantPrice(itemId)) or 0
 
   c = {
@@ -156,20 +158,22 @@ local function getCachedItemEconomics(itemId, knownQuality)
     subClassID = subClassID,
     sellback = sellback,
     ahPrice = ahPrice,
+    ahSource = ahSource,
+    ahAgeDays = ahAgeDays,
     deValue = deValue,
     at = now
   }
-  itemPriceCache[itemId] = c
+  itemPriceCache[cacheKey] = c
   return c
 end
 
 -- Core decision engine used by BOTH the Bag & Bank tab AND Tooltips.lua.
 -- Returns a structured verdict table or nil if the item has no economic value.
-function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
+function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   if type(itemId) ~= "number" or itemId <= 0 then return nil end
   count = math.max(1, tonumber(count) or 1)
 
-  local eco = getCachedItemEconomics(itemId, knownQuality)
+  local eco = getCachedItemEconomics(itemId, knownQuality, itemLink)
   local name = eco.name
   local quality = eco.quality
   local classID = eco.classID
@@ -202,6 +206,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
         sellback = sellback,
         vendorTotal = vendorTotal,
         ahPrice = ahPrice,
+        ahSource = eco.ahSource,
+        ahAgeDays = eco.ahAgeDays,
+        itemLink = itemLink,
         ahNet = ahNet,
         ahNetTotal = ahNetTotal,
         deValue = deValue,
@@ -242,7 +249,7 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
   end
 
   -- 2. Disenchant beats both NPC Vendor AND net AH?
-  if deValue > sellback and (isBound or deValue > ahNet) and (deValue - sellback) >= 50 then
+  if deValue > sellback and (isBound or (ahPrice and deValue > ahNet)) and (deValue - sellback) >= 50 then
     local gainTotal = (deValue - sellback) * count
     return {
       id = itemId,
@@ -255,6 +262,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
       sellback = sellback,
       vendorTotal = vendorTotal,
       ahPrice = ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
       ahNet = ahNet,
       ahNetTotal = ahNetTotal,
       deValue = deValue,
@@ -289,6 +299,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
       sellback = sellback,
       vendorTotal = vendorTotal,
       ahPrice = ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
       ahNet = ahNet,
       ahNetTotal = ahNetTotal,
       deValue = deValue,
@@ -301,7 +314,7 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
 
   -- 4. Otherwise: VENDOR IT only if it has vendor sell value AND is NOT protected
   --    (never tell the user to vendor buff food, potions, water, quest items, tools, keys, bags, or recipes!)
-  if sellback > 0 and not isProtectedFromVendor(classID, subClassID, quality) then
+  if sellback > 0 and (isBound or ahPrice) and not isProtectedFromVendor(classID, subClassID, quality) then
     local why = isBound and "Soulbound — sell to NPC"
       or (ahPrice and ahPrice > 0 and ("NPC " .. ns:FormatMoney(sellback) .. " >= AH net " .. ns:FormatMoney(ahNet)))
       or "No AH profit — sell to NPC"
@@ -317,6 +330,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
       sellback = sellback,
       vendorTotal = vendorTotal,
       ahPrice = ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
       ahNet = ahNet,
       ahNetTotal = ahNetTotal,
       deValue = deValue,
@@ -330,19 +346,23 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality)
   return nil
 end
 
+local function inventoryKey(itemId, itemLink, isBound)
+  return tostring(itemLink or itemId) .. (isBound and ":bound" or ":tradeable")
+end
+
 function ns:SnapshotBank()
   if not isBankCurrentlyOpen() or not VendorLedgerCharDB then return end
   local snap = {}
   for _, bag in ipairs(getBankBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
-      local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue then
-        local e = snap[id]
+      local id, count, bound, quality, hasNoValue, link = getSlotInfo(bag, slot)
+      if id and count and count > 0 then
+        local key = inventoryKey(id, link, bound)
+        local e = snap[key]
         if e then
           e.count = e.count + count
-          if bound then e.bound = true end
         else
-          snap[id] = { count = count, bound = bound, quality = quality }
+          snap[key] = { id = id, count = count, bound = bound, quality = quality, link = link }
         end
       end
     end
@@ -377,23 +397,23 @@ end
 
 -- Scan Bags (+ optionally Bank) and return full categorized profit analysis.
 function ns:ScanInventory(includeBank)
-  local byId = {}
+  local byKey = {}
   local bagCountTotal = 0
   local bankCountTotal = 0
 
   -- 1. Live Bags (always fresh)
   for _, bag in ipairs(getBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
-      local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue and not isBagSlotQuestItem(bag, slot) then
+      local id, count, bound, quality, hasNoValue, link = getSlotInfo(bag, slot)
+      if id and count and count > 0 and not isBagSlotQuestItem(bag, slot) then
         bagCountTotal = bagCountTotal + 1
-        local e = byId[id]
+        local key = inventoryKey(id, link, bound)
+        local e = byKey[key]
         if e then
           e.bagCount = e.bagCount + count
-          if bound then e.bound = true end
           if quality and not e.quality then e.quality = quality end
         else
-          byId[id] = { id = id, bagCount = count, bankCount = 0, bound = bound, quality = quality }
+          byKey[key] = { id = id, itemLink = link, bagCount = count, bankCount = 0, bound = bound, quality = quality }
         end
       end
     end
@@ -404,16 +424,17 @@ function ns:ScanInventory(includeBank)
   if includeBank then
     local bankMap
     bankMap, bankSource = getBankItemsMap()
-    for id, b in pairs(bankMap) do
+    for key, b in pairs(bankMap) do
+      local id = b.id or (type(key) == "number" and key)
       if type(id) == "number" and b.count and b.count > 0 then
         bankCountTotal = bankCountTotal + 1
-        local e = byId[id]
+        local itemKey = inventoryKey(id, b.link, b.bound == true)
+        local e = byKey[itemKey]
         if e then
           e.bankCount = e.bankCount + b.count
-          if b.bound then e.bound = true end
           if b.quality and not e.quality then e.quality = b.quality end
         else
-          byId[id] = { id = id, bagCount = 0, bankCount = b.count, bound = b.bound == true, quality = b.quality }
+          byKey[itemKey] = { id = id, itemLink = b.link, bagCount = 0, bankCount = b.count, bound = b.bound == true, quality = b.quality }
         end
       end
     end
@@ -430,9 +451,9 @@ function ns:ScanInventory(includeBank)
     }
   }
 
-  for _, e in pairs(byId) do
+  for _, e in pairs(byKey) do
     local totalQty = e.bagCount + e.bankCount
-    local info = ns:AnalyzeItemExit(e.id, totalQty, e.bound, e.quality)
+    local info = ns:AnalyzeItemExit(e.id, totalQty, e.bound, e.quality, e.itemLink)
     if info then
       info.bagCount = e.bagCount
       info.bankCount = e.bankCount

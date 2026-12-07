@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.1.0"
+ns.VERSION = "2.1.1"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"
@@ -54,24 +54,66 @@ function ns:EffectiveVendorCost(baseCopper)
   return cost
 end
 
--- Live AH price lookup: Auctionator primary, TSM fallback (zero external companion required).
-function ns:GetAHPrice(itemId)
-  if type(itemId) ~= "number" or itemId <= 0 then
-    return nil, nil
+-- Auctionator's price is the last scanned minimum, not a live AH quote. Its age
+-- is measured in calendar days, so accept today and yesterday only.
+local MAX_AUCTIONATOR_AGE_DAYS = 1
+
+local function isVariantLink(itemId, itemLink)
+  if type(itemLink) ~= "string" then return false end
+  if C_Item and C_Item.GetItemNameByID then
+    local variantName = C_Item.GetItemNameByID(itemLink)
+    local baseName = C_Item.GetItemNameByID(itemId)
+    if variantName and baseName then return variantName ~= baseName end
   end
-  if Auctionator and Auctionator.API and Auctionator.API.v1 and Auctionator.API.v1.GetAuctionPriceByItemID then
-    local ok, price = pcall(Auctionator.API.v1.GetAuctionPriceByItemID, ADDON_NAME, itemId)
-    if ok and type(price) == "number" and price > 0 then
-      return price, "Auctionator"
+  local rawLink = itemLink:match("|H(item:[^|]+)|h") or itemLink
+  local suffix = select(8, strsplit(":", rawLink))
+  return type(suffix) == "string" and tonumber(suffix) ~= nil and tonumber(suffix) ~= 0
+end
+
+function ns:GetAHPrice(itemId, itemLink)
+  if type(itemId) ~= "number" or itemId <= 0 then
+    return nil, nil, nil
+  end
+  local variant = isVariantLink(itemId, itemLink)
+  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+  if api then
+    local price, age
+    if variant then
+      -- Auctionator's public link API falls back to the base item when a suffix
+      -- has no scan. That price belongs to a different item. Require its exact
+      -- variant key when one can be resolved.
+      local util = Auctionator.Utilities
+      local db = Auctionator.Database
+      if util and util.DBKeyFromLink and db and db.GetPrice and db.GetPriceAge then
+        local keys
+        local ok = pcall(util.DBKeyFromLink, itemLink, function(resolved) keys = resolved end)
+        if ok and keys and keys[1] and keys[1] ~= tostring(itemId) then
+          local gotPrice, exactPrice = pcall(db.GetPrice, db, keys[1])
+          local gotAge, exactAge = pcall(db.GetPriceAge, db, keys[1])
+          if gotPrice and gotAge then price, age = exactPrice, exactAge end
+        end
+      end
+    elseif type(itemLink) == "string" and api.GetAuctionPriceByItemLink and api.GetAuctionAgeByItemLink then
+      local gotPrice, linkPrice = pcall(api.GetAuctionPriceByItemLink, ADDON_NAME, itemLink)
+      local gotAge, linkAge = pcall(api.GetAuctionAgeByItemLink, ADDON_NAME, itemLink)
+      if gotPrice and gotAge then price, age = linkPrice, linkAge end
+    elseif api.GetAuctionPriceByItemID and api.GetAuctionAgeByItemID then
+      local gotPrice, idPrice = pcall(api.GetAuctionPriceByItemID, ADDON_NAME, itemId)
+      local gotAge, idAge = pcall(api.GetAuctionAgeByItemID, ADDON_NAME, itemId)
+      if gotPrice and gotAge then price, age = idPrice, idAge end
+    end
+    if type(price) == "number" and price > 0 and type(age) == "number" and age <= MAX_AUCTIONATOR_AGE_DAYS then
+      return price, "Auctionator", age
     end
   end
-  if TSM_API and TSM_API.GetCustomPriceValue then
+  -- TSM item-ID prices cannot distinguish suffixes either.
+  if not variant and TSM_API and TSM_API.GetCustomPriceValue then
     local ok, price = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. tostring(itemId))
     if ok and type(price) == "number" and price > 0 then
-      return price, "TSM"
+      return price, "TSM", nil
     end
   end
-  return nil, nil
+  return nil, nil, nil
 end
 
 function ns:GetPriceSourceName()

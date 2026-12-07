@@ -9,7 +9,7 @@ local _, ns = ...
 --   * Blizzard Default Bank Frame
 --
 -- Badges:
---   Green  +Xg / +Xs / AH  -> SELL ON AH (beats NPC vendor & disenchant)
+--   Green  AH Xg / Xs      -> latest scanned per-item buyout, not stack profit
 --   Purple DE              -> DISENCHANT (beats NPC vendor & net AH)
 --   Gold   NPC             -> VENDOR IT (safe to sell to any NPC)
 --   Cyan   KEEP            -> Protected for your ProfPlanner route
@@ -58,37 +58,37 @@ local function hideOverlay(button)
   ov.tag:Hide()
 end
 
-local function formatCompactProfit(copper)
-  if not copper or copper <= 0 then return "AH" end
+local function formatCompactPrice(copper)
+  if not copper or copper <= 0 then return "?" end
   if copper >= 100000 then
-    return string.format("+%dg", math.floor(copper / 10000))
+    return string.format("%dg", math.floor(copper / 10000))
   elseif copper >= 10000 then
-    return string.format("+%.1fg", copper / 10000)
+    return string.format("%.1fg", copper / 10000)
   elseif copper >= 100 then
-    return string.format("+%ds", math.floor(copper / 100))
+    return string.format("%ds", math.floor(copper / 100))
   end
-  return "AH"
+  return tostring(math.floor(copper)) .. "c"
 end
 
-function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoValue)
+function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoValue, itemLink)
   if not button then return end
   if VendorLedgerDB and VendorLedgerDB.bagOverlays == false then
     hideOverlay(button)
     return
   end
-  if not itemId or itemId <= 0 or hasNoValue or not ns.AnalyzeItemExit then
+  if not itemId or itemId <= 0 or not ns.AnalyzeItemExit then
     hideOverlay(button)
     return
   end
 
   -- Fast skip if this exact button already rendered this exact item+stack+cache generation
-  local key = tostring(itemId) .. ":" .. tostring(count or 1) .. ":" .. (isBound and "1" or "0") .. ":" .. tostring(ns._vlCacheGen or 1)
+  local key = tostring(itemLink or itemId) .. ":" .. tostring(count or 1) .. ":" .. (isBound and "1" or "0") .. ":" .. tostring(quality or "") .. ":" .. tostring(ns._vlCacheGen or 1)
   if button._vlKey == key and button._vlOverlay then
     return
   end
   button._vlKey = key
 
-  local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality)
+  local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality, itemLink)
   if not info then
     hideOverlay(button)
     return
@@ -98,17 +98,16 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   if not ov then return end
 
   if info.verdict == "AH" then
-    local goldTier = (info.gainVsVendor and info.gainVsVendor >= 10000) or (info.ahNetTotal and info.ahNetTotal >= 10000)
+    local goldTier = info.ahPrice and info.ahPrice >= 10000
     if goldTier then
       ov.border:SetVertexColor(1.0, 0.82, 0.0, 0.65)
       ov.border:Show()
-      local amt = (info.gainVsVendor and info.gainVsVendor >= 10000) and info.gainVsVendor or info.ahNetTotal
-      ov.tag:SetText("|cffffd100" .. formatCompactProfit(amt) .. "|r")
+      ov.tag:SetText("|cffffd100AH " .. formatCompactPrice(info.ahPrice) .. "|r")
       ov.tag:Show()
     else
       ov.border:SetVertexColor(0.32, 0.90, 0.48, 0.38)
       ov.border:Show()
-      ov.tag:SetText("|cff7fd693" .. formatCompactProfit(info.gainVsVendor) .. "|r")
+      ov.tag:SetText("|cff7fd693AH " .. formatCompactPrice(info.ahPrice) .. "|r")
       ov.tag:Show()
     end
   elseif info.verdict == "DE" then
@@ -148,17 +147,17 @@ local function updateBlizzardButton(button, bag, slot)
   if C and C.GetContainerItemInfo then
     local info = C.GetContainerItemInfo(bag, slot)
     if type(info) == "table" and info.itemID then
-      ns:ApplyBagSlotOverlay(button, info.itemID, info.stackCount, info.isBound, info.quality, info.hasNoValue)
+      ns:ApplyBagSlotOverlay(button, info.itemID, info.stackCount, info.isBound, info.quality, info.hasNoValue, info.hyperlink)
     else
       hideOverlay(button)
     end
   elseif GetContainerItemInfo then
-    local _, count, _, quality, _, _, link, _, hasNoValue, itemId = GetContainerItemInfo(bag, slot)
+    local _, count, _, quality, _, _, link, _, hasNoValue, itemId, isBound = GetContainerItemInfo(bag, slot)
     if not itemId and type(link) == "string" then
       itemId = tonumber(link:match("item:(%d+)"))
     end
     if itemId then
-      ns:ApplyBagSlotOverlay(button, itemId, count, false, quality, hasNoValue)
+      ns:ApplyBagSlotOverlay(button, itemId, count, isBound == true, quality, hasNoValue, link)
     else
       hideOverlay(button)
     end
@@ -182,7 +181,8 @@ local function updateBagBrotherButton(button)
     info.stackCount or 1,
     info.isBound == true,
     info.quality,
-    info.hasNoValue == true
+    info.hasNoValue == true,
+    info.hyperlink
   )
 end
 
@@ -275,6 +275,24 @@ end
 
 function ns:InitBagOverlays()
   hookBagBrother()
+
+  -- Auctionator can finish a scan while bags remain open. Its database and our
+  -- 30-second economics cache must be checked again even if the AH stays open.
+  if C_Timer and C_Timer.NewTicker then
+    C_Timer.NewTicker(30, function()
+      local visible = false
+      for btn in pairs(overlayRegistry) do
+        if btn:IsShown() then visible = true break end
+      end
+      if visible then
+        if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+        ns:RefreshAllBagOverlays(true)
+      end
+      if ns.mainFrame and ns.mainFrame:IsShown() and ns.RefreshBagsTab then
+        ns:RefreshBagsTab()
+      end
+    end)
+  end
 
   -- Blizzard Classic ContainerFrame_Update
   if ContainerFrame_Update then

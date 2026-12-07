@@ -30,6 +30,10 @@ $env:WOW_LEDGER_ORIGIN = "https://vendor-ledger-v2-velhadas-ops.vercel.app"
 npm run companion
 ```
 
+## In-game bag prices
+
+`addon/VendorLedger` reads Auctionator's last scanned minimum buyout. Bag badges now show the **AH buyout per item** (`AH 1.5g`), while the Bag & Bank panel shows that unit price and the net value of the stack after the 5% auction cut separately. Hover an item to see the exact price, source, and Auctionator scan day. Run a fresh Auctionator scan when the AH changes; prices older than yesterday are excluded from bag decisions. Gear variants require their own scanned price, so an unscanned suffix no longer inherits the base item's price. Bagnon and Blizzard bag badges refresh within 30 seconds while open, or immediately after closing the AH.
+
 ## Data Credits
 
 - **Auctions & Recipes**: [Umbral Market](https://umbralmarket.com/forever)

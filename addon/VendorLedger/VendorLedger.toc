@@ -2,7 +2,7 @@
 ## Title: |cfff3c95fVendor Ledger|r
 ## Notes: Lightweight Horde gold ledger: instant Bag & Bank profit badges, Auctionator/TSM verdict tooltips, Rare Vendor alerts & /way loops, and Cooldowns.
 ## Author: Vendor Ledger
-## Version: 2.1.0
+## Version: 2.1.1
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## Category: Auctions
 ## OptionalDeps: Auctionator, ProfPlanner, BagBrother, Bagnon, TradeSkillMaster, TomTom
