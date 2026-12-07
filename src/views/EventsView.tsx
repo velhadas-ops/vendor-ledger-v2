@@ -38,6 +38,7 @@ import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 interface EventsViewProps {
   report: DarkmoonMarketReport;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  crossLoading?: boolean;
   nowMs: number;
   loading: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -46,10 +47,10 @@ interface EventsViewProps {
 
 type EventsSubTab = "plays" | "turnins" | "decks" | "mats";
 type PlayKindFilter = "all" | DmfTopPlay["kind"];
-type PlaySortKey = "profit" | "roi" | "buyPrice" | "refPrice" | "name";
+type PlaySortKey = "profit" | "roi" | "buyPrice" | "bhPrice" | "refPrice" | "name";
 type TierFilter = "all" | DmfTurnInDef["tier"];
-type TurnInSort = "craftProfit" | "costPerTicket" | "floor" | "demand" | "name";
-type MatSort = "upside" | "change24" | "floor" | "demand" | "name";
+type TurnInSort = "craftProfit" | "costPerTicket" | "floor" | "bhFloor" | "demand" | "name";
+type MatSort = "upside" | "change24" | "floor" | "bhFloor" | "demand" | "name";
 
 function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string }) {
   const styles: Record<EventBuySignal, { cls: string; text: string }> = {
@@ -82,12 +83,45 @@ function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string
   );
 }
 
+function BhPriceCell({
+  bhFloor,
+  hordeFloor,
+  crossLoading
+}: {
+  bhFloor: number | null;
+  hordeFloor: number | null;
+  crossLoading?: boolean;
+}) {
+  if (bhFloor === null) {
+    return (
+      <span className="text-xs text-[#667080]">
+        {crossLoading ? "…" : "—"}
+      </span>
+    );
+  }
+  const cheaperOnBh = hordeFloor !== null && bhFloor < hordeFloor;
+  const higherOnBh = hordeFloor !== null && Math.floor(bhFloor * 0.85) > hordeFloor;
+  return (
+    <div>
+      <Money value={bhFloor} size="sm" tone={cheaperOnBh ? "positive" : "gold"} />
+      {cheaperOnBh && (
+        <div className="text-[10px] font-semibold text-[#8fd494] tabular">cheaper on BH</div>
+      )}
+      {!cheaperOnBh && higherOnBh && (
+        <div className="text-[10px] font-semibold text-[#ffdf8e] tabular">higher on BH</div>
+      )}
+    </div>
+  );
+}
+
 function HousePriceRow({
   floors,
-  fallbackHorde
+  fallbackHorde,
+  crossLoading
 }: {
   floors?: Partial<Record<HouseKey, number>>;
   fallbackHorde?: number | null;
+  crossLoading?: boolean;
 }) {
   const horde = floors?.horde ?? fallbackHorde ?? null;
   const bh = floors?.neutral ?? null;
@@ -106,14 +140,22 @@ function HousePriceRow({
           <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
           Blackwater (BH)
         </span>
-        {bh !== null ? <Money value={bh} size="sm" tone="gold" /> : <span className="text-[#667080]">Not listed</span>}
+        {bh !== null ? (
+          <Money value={bh} size="sm" tone="gold" />
+        ) : (
+          <span className="text-[#667080]">{crossLoading ? "Loading…" : "Not listed"}</span>
+        )}
       </div>
       <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(79,147,234,0.22)] flex items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#7ab3f8]">
           <WowIcon icon={HOUSE_ICONS.alliance} size={16} ring="alliance" />
           Alliance AH
         </span>
-        {alliance !== null ? <Money value={alliance} size="sm" tone="muted" /> : <span className="text-[#667080]">Not listed</span>}
+        {alliance !== null ? (
+          <Money value={alliance} size="sm" tone="muted" />
+        ) : (
+          <span className="text-[#667080]">{crossLoading ? "Loading…" : "Not listed"}</span>
+        )}
       </div>
     </div>
   );
@@ -122,6 +164,7 @@ function HousePriceRow({
 export function EventsView({
   report,
   houseFloors,
+  crossLoading,
   nowMs,
   loading,
   watchlistSet,
@@ -164,6 +207,8 @@ export function EventsView({
     const dir = playDir === "asc" ? 1 : -1;
     return [...list].sort((a, b) => {
       if (playSort === "name") return a.name.localeCompare(b.name) * dir;
+      const aBh = houseFloors.get(a.id)?.neutral ?? (playDir === "asc" ? Infinity : -1);
+      const bBh = houseFloors.get(b.id)?.neutral ?? (playDir === "asc" ? Infinity : -1);
       const av =
         playSort === "profit"
           ? a.estProfit
@@ -171,7 +216,9 @@ export function EventsView({
             ? a.buyPrice > 0 ? a.estProfit / a.buyPrice : -1
             : playSort === "buyPrice"
               ? a.buyPrice
-              : a.refPrice;
+              : playSort === "bhPrice"
+                ? aBh
+                : a.refPrice;
       const bv =
         playSort === "profit"
           ? b.estProfit
@@ -179,10 +226,12 @@ export function EventsView({
             ? b.buyPrice > 0 ? b.estProfit / b.buyPrice : -1
             : playSort === "buyPrice"
               ? b.buyPrice
-              : b.refPrice;
+              : playSort === "bhPrice"
+                ? bBh
+                : b.refPrice;
       return (av - bv) * dir || b.estProfit - a.estProfit;
     });
-  }, [report.topPlays, playKind, deferredPlayQuery, playSort, playDir]);
+  }, [report.topPlays, playKind, deferredPlayQuery, playSort, playDir, houseFloors]);
 
   const topBuyAuctionator = useMemo(
     () =>
@@ -208,25 +257,31 @@ export function EventsView({
     const dir = turnInDir === "asc" ? 1 : -1;
     return list.sort((a, b) => {
       if (turnInSort === "name") return a.name.localeCompare(b.name) * dir;
+      const aBh = houseFloors.get(a.id)?.neutral ?? (turnInDir === "asc" ? Infinity : -1);
+      const bBh = houseFloors.get(b.id)?.neutral ?? (turnInDir === "asc" ? Infinity : -1);
       const av =
         turnInSort === "costPerTicket"
           ? a.costPerTicket ?? Infinity
           : turnInSort === "floor"
             ? a.floor ?? Infinity
-            : turnInSort === "craftProfit"
-              ? a.craftProfit ?? -Infinity
-              : a.demand;
+            : turnInSort === "bhFloor"
+              ? aBh
+              : turnInSort === "craftProfit"
+                ? a.craftProfit ?? -Infinity
+                : a.demand;
       const bv =
         turnInSort === "costPerTicket"
           ? b.costPerTicket ?? Infinity
           : turnInSort === "floor"
             ? b.floor ?? Infinity
-            : turnInSort === "craftProfit"
-              ? b.craftProfit ?? -Infinity
-              : b.demand;
+            : turnInSort === "bhFloor"
+              ? bBh
+              : turnInSort === "craftProfit"
+                ? b.craftProfit ?? -Infinity
+                : b.demand;
       return (av - bv) * dir;
     });
-  }, [report.turnIns, tierFilter, turnInSort, turnInDir]);
+  }, [report.turnIns, tierFilter, turnInSort, turnInDir, houseFloors]);
 
   const sortedDecks = useMemo(
     () => [...report.decks].sort((a, b) => (b.assembleProfit ?? -Infinity) - (a.assembleProfit ?? -Infinity)),
@@ -242,6 +297,8 @@ export function EventsView({
     const dir = matDir === "asc" ? 1 : -1;
     return [...report.rawMats].sort((a, b) => {
       if (matSort === "name") return a.name.localeCompare(b.name) * dir;
+      const aBh = houseFloors.get(a.id)?.neutral ?? (matDir === "asc" ? Infinity : -1);
+      const bBh = houseFloors.get(b.id)?.neutral ?? (matDir === "asc" ? Infinity : -1);
       const aUpside = a.floor !== null && a.median > 0 ? Math.floor(a.median * 0.95) - a.floor : -Infinity;
       const bUpside = b.floor !== null && b.median > 0 ? Math.floor(b.median * 0.95) - b.floor : -Infinity;
       const av =
@@ -251,7 +308,9 @@ export function EventsView({
             ? a.change24
             : matSort === "floor"
               ? a.floor ?? Infinity
-              : a.demand;
+              : matSort === "bhFloor"
+                ? aBh
+                : a.demand;
       const bv =
         matSort === "upside"
           ? bUpside
@@ -259,16 +318,18 @@ export function EventsView({
             ? b.change24
             : matSort === "floor"
               ? b.floor ?? Infinity
-              : b.demand;
+              : matSort === "bhFloor"
+                ? bBh
+                : b.demand;
       return (av - bv) * dir;
     });
-  }, [report.rawMats, matSort, matDir]);
+  }, [report.rawMats, matSort, matDir, houseFloors]);
 
   const togglePlaySort = (col: PlaySortKey) => {
     if (playSort === col) setPlayDir(d => (d === "asc" ? "desc" : "asc"));
     else {
       setPlaySort(col);
-      setPlayDir(col === "buyPrice" || col === "name" ? "asc" : "desc");
+      setPlayDir(col === "buyPrice" || col === "bhPrice" || col === "name" ? "asc" : "desc");
     }
   };
 
@@ -276,7 +337,7 @@ export function EventsView({
     if (turnInSort === col) setTurnInDir(d => (d === "asc" ? "desc" : "asc"));
     else {
       setTurnInSort(col);
-      setTurnInDir(col === "costPerTicket" || col === "floor" || col === "name" ? "asc" : "desc");
+      setTurnInDir(col === "costPerTicket" || col === "floor" || col === "bhFloor" || col === "name" ? "asc" : "desc");
     }
   };
 
@@ -284,7 +345,7 @@ export function EventsView({
     if (matSort === col) setMatDir(d => (d === "asc" ? "desc" : "asc"));
     else {
       setMatSort(col);
-      setMatDir(col === "change24" || col === "floor" || col === "name" ? "asc" : "desc");
+      setMatDir(col === "change24" || col === "floor" || col === "bhFloor" || col === "name" ? "asc" : "desc");
     }
   };
 
@@ -475,7 +536,7 @@ export function EventsView({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[780px]">
+              <table className="w-full border-collapse min-w-[880px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-3 text-left">
@@ -487,7 +548,7 @@ export function EventsView({
                         ITEM &amp; STRATEGY{sortArrow(playSort === "name", playDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[132px]">
+                    <th className="py-3 px-3 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => togglePlaySort("buyPrice")}
@@ -496,16 +557,25 @@ export function EventsView({
                         BUY / COST{sortArrow(playSort === "buyPrice", playDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[132px]">
+                    <th className="py-3 px-3 text-right w-[126px]">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("bhPrice")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "bhPrice" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
+                      >
+                        BH AH{sortArrow(playSort === "bhPrice", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => togglePlaySort("refPrice")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "refPrice" ? "text-[#ffdf8e]" : ""}`}
                       >
-                        TARGET PRICE{sortArrow(playSort === "refPrice", playDir)}
+                        TARGET{sortArrow(playSort === "refPrice", playDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[148px]">
+                    <th className="py-3 px-3 text-right w-[136px]">
                       <button
                         type="button"
                         onClick={() => togglePlaySort("profit")}
@@ -514,7 +584,7 @@ export function EventsView({
                         NET PROFIT{sortArrow(playSort === "profit", playDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[92px]">
+                    <th className="py-3 px-3 text-right w-[86px]">
                       <button
                         type="button"
                         onClick={() => togglePlaySort("roi")}
@@ -529,13 +599,13 @@ export function EventsView({
                 <tbody>
                   {loading && !report.topPlays.length ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
+                      <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                         Scanning live EU PvP Horde prices for Darkmoon Faire opportunities…
                       </td>
                     </tr>
                   ) : !filteredPlays.length ? (
                     <tr>
-                      <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
+                      <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
                         No Darkmoon plays match these filters. Try switching category or checking Ticket Turn-Ins &amp; Card Decks.
                       </td>
                     </tr>
@@ -545,6 +615,9 @@ export function EventsView({
                       const open = expandedPlayKey === rowKey;
                       const watched = watchlistSet.has(play.id);
                       const roi = play.buyPrice > 0 ? play.estProfit / play.buyPrice : null;
+                      const floors = houseFloors.get(play.id);
+                      const bhFloor = floors?.neutral ?? null;
+                      const hordeCompare = floors?.horde ?? (play.kind !== "deck" ? play.buyPrice : play.refPrice);
                       return (
                         <Fragment key={rowKey}>
                           <tr
@@ -567,7 +640,7 @@ export function EventsView({
                                     </span>
                                     <SignalBadge signal={play.signal} label={play.badge} />
                                   </div>
-                                  <div className="text-[11px] text-[#909aa8] truncate max-w-[440px] mt-0.5" title={play.reason}>
+                                  <div className="text-[11px] text-[#909aa8] truncate max-w-[380px] mt-0.5" title={play.reason}>
                                     {play.reason}
                                   </div>
                                 </div>
@@ -576,6 +649,14 @@ export function EventsView({
 
                             <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                               <Money value={play.buyPrice} size="sm" />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                              <BhPriceCell
+                                bhFloor={bhFloor}
+                                hordeFloor={hordeCompare}
+                                crossLoading={crossLoading}
+                              />
                             </td>
 
                             <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
@@ -616,11 +697,12 @@ export function EventsView({
 
                           {open && (
                             <tr>
-                              <td colSpan={6} className="p-0">
+                              <td colSpan={7} className="p-0">
                                 <div className="fv-det px-5 py-4 space-y-3 text-xs">
                                   <HousePriceRow
-                                    floors={houseFloors.get(play.id)}
+                                    floors={floors}
                                     fallbackHorde={play.kind !== "deck" ? play.buyPrice : play.refPrice}
+                                    crossLoading={crossLoading}
                                   />
 
                                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -707,7 +789,7 @@ export function EventsView({
 
           <section className="fv-panel overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[820px]">
+              <table className="w-full border-collapse min-w-[920px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-3 text-left">
@@ -719,16 +801,25 @@ export function EventsView({
                         TURN-IN ITEM{sortArrow(turnInSort === "name", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[132px]">
+                    <th className="py-3 px-3 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => toggleTurnInSort("floor")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "floor" ? "text-[#ffdf8e]" : ""}`}
                       >
-                        AH FLOOR{sortArrow(turnInSort === "floor", turnInDir)}
+                        HORDE AH{sortArrow(turnInSort === "floor", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[144px]">
+                    <th className="py-3 px-3 text-right w-[124px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("bhFloor")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "bhFloor" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
+                      >
+                        BH AH{sortArrow(turnInSort === "bhFloor", turnInDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[136px]">
                       <button
                         type="button"
                         onClick={() => toggleTurnInSort("costPerTicket")}
@@ -737,7 +828,7 @@ export function EventsView({
                         COST / TICKET{sortArrow(turnInSort === "costPerTicket", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[148px]">
+                    <th className="py-3 px-3 text-right w-[140px]">
                       <button
                         type="button"
                         onClick={() => toggleTurnInSort("craftProfit")}
@@ -746,7 +837,7 @@ export function EventsView({
                         NET CRAFT PROFIT{sortArrow(turnInSort === "craftProfit", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[130px]">
+                    <th className="py-3 px-3 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => toggleTurnInSort("demand")}
@@ -761,6 +852,8 @@ export function EventsView({
                 <tbody>
                   {filteredTurnIns.map(row => {
                     const open = expandedTurnIn === row.id;
+                    const floors = houseFloors.get(row.id);
+                    const bhFloor = floors?.neutral ?? null;
                     return (
                       <Fragment key={row.id}>
                         <tr
@@ -815,6 +908,10 @@ export function EventsView({
                           </td>
 
                           <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                            <BhPriceCell bhFloor={bhFloor} hordeFloor={row.floor} crossLoading={crossLoading} />
+                          </td>
+
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             <Money value={row.costPerTicket} size="sm" tone="gold" />
                             {row.costFor1200Tickets !== null && (
                               <div className="text-[10.5px] text-[#909aa8] tabular mt-0.5">
@@ -859,9 +956,9 @@ export function EventsView({
 
                         {open && (
                           <tr>
-                            <td colSpan={6} className="p-0">
+                            <td colSpan={7} className="p-0">
                               <div className="fv-det px-5 py-4 space-y-3 text-xs">
-                                <HousePriceRow floors={houseFloors.get(row.id)} fallbackHorde={row.floor} />
+                                <HousePriceRow floors={floors} fallbackHorde={row.floor} crossLoading={crossLoading} />
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div className="text-[#c5cbd6] max-w-xl">
                                     <span className="text-[#ffdf8e] font-semibold">{row.signalNote}. </span>
@@ -938,7 +1035,7 @@ export function EventsView({
                     <CopyButton text={cardsImport} label="Copy 8 cards (AH)" size="sm" />
                   </div>
 
-                  <div className="fv-stat-strip grid-cols-3">
+                  <div className="fv-stat-strip grid-cols-2 sm:grid-cols-4">
                     <div className="fv-stat-cell px-3 py-2">
                       <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#909aa8]">8 CARDS COST</div>
                       <div className="mt-0.5"><Money value={deck.assembleCost} size="sm" /></div>
@@ -947,9 +1044,20 @@ export function EventsView({
                       </div>
                     </div>
                     <div className="fv-stat-cell px-3 py-2">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#909aa8]">DECK AH FLOOR</div>
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#e0503f]">HORDE DECK</div>
                       <div className="mt-0.5"><Money value={deck.deckFloor} size="sm" tone="gold" /></div>
                       <div className="text-[10px] text-[#667080] tabular">{deck.deckQty} listed</div>
+                    </div>
+                    <div className="fv-stat-cell px-3 py-2">
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">BH DECK</div>
+                      <div className="mt-0.5">
+                        {houseFloors.get(deck.deckId)?.neutral !== undefined ? (
+                          <Money value={houseFloors.get(deck.deckId)?.neutral ?? null} size="sm" tone="gold" />
+                        ) : (
+                          <span className="text-xs text-[#667080]">{crossLoading ? "…" : "—"}</span>
+                        )}
+                      </div>
+                      <div className="text-[10px] text-[#667080]">Blackwater AH</div>
                     </div>
                     <div className="fv-stat-cell px-3 py-2">
                       <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#909aa8]">NET PROFIT (−5%)</div>
@@ -988,39 +1096,54 @@ export function EventsView({
                     <thead>
                       <tr className="fv-table-head text-[10px] font-bold uppercase tracking-wider text-[#909aa8]">
                         <th className="py-2 pl-4 pr-2 text-left">CARD</th>
-                        <th className="py-2 px-2 text-right w-[56px]">QTY</th>
-                        <th className="py-2 px-2 text-right w-[104px]">FLOOR</th>
-                        <th className="py-2 pl-2 pr-4 text-right w-[104px]">MEDIAN</th>
+                        <th className="py-2 px-2 text-right w-[46px]">QTY</th>
+                        <th className="py-2 px-2 text-right w-[94px]">HORDE</th>
+                        <th className="py-2 px-2 text-right w-[94px] text-[#e0ad4a]">BH</th>
+                        <th className="py-2 pl-2 pr-4 text-right w-[94px]">MEDIAN</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-[rgba(168,186,206,0.08)]">
-                      {deck.cards.map(c => (
-                        <tr key={c.id} className="hover:bg-white/[0.02]">
-                          <td className="py-2 pl-4 pr-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <span className="w-10 text-[10px] font-bold uppercase text-[#667080] shrink-0">{c.rank}</span>
-                              <a
-                                href={`https://umbralmarket.com/forever/item/${c.id}`}
-                                target="_blank"
-                                rel="noopener noreferrer"
-                                className="font-semibold text-[#7ab3f8] hover:underline truncate"
-                              >
-                                {c.name}
-                              </a>
-                              {c.isDip && (
-                                <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40 shrink-0">
-                                  DIP {c.change24 <= -10 ? `${Math.round(c.change24)}%` : `−${c.discountVsMedianPct}%`}
-                                </span>
+                      {deck.cards.map(c => {
+                        const cardBh = houseFloors.get(c.id)?.neutral ?? null;
+                        return (
+                          <tr key={c.id} className="hover:bg-white/[0.02]">
+                            <td className="py-2 pl-4 pr-2">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <span className="w-10 text-[10px] font-bold uppercase text-[#667080] shrink-0">{c.rank}</span>
+                                <a
+                                  href={`https://umbralmarket.com/forever/item/${c.id}`}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="font-semibold text-[#7ab3f8] hover:underline truncate"
+                                >
+                                  {c.name}
+                                </a>
+                                {c.isDip && (
+                                  <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40 shrink-0">
+                                    DIP {c.change24 <= -10 ? `${Math.round(c.change24)}%` : `−${c.discountVsMedianPct}%`}
+                                  </span>
+                                )}
+                              </div>
+                            </td>
+                            <td className="py-2 px-2 text-right text-[#667080] tabular">{c.qty}</td>
+                            <td className="py-2 px-2 text-right whitespace-nowrap"><Money value={c.floor} size="sm" /></td>
+                            <td className="py-2 px-2 text-right whitespace-nowrap">
+                              {cardBh !== null ? (
+                                <Money
+                                  value={cardBh}
+                                  size="sm"
+                                  tone={c.floor !== null && cardBh < c.floor ? "positive" : "gold"}
+                                />
+                              ) : (
+                                <span className="text-[#667080]">{crossLoading ? "…" : "—"}</span>
                               )}
-                            </div>
-                          </td>
-                          <td className="py-2 px-2 text-right text-[#667080] tabular">{c.qty}</td>
-                          <td className="py-2 px-2 text-right whitespace-nowrap"><Money value={c.floor} size="sm" /></td>
-                          <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
-                            <Money value={c.median || null} size="sm" tone="muted" />
-                          </td>
-                        </tr>
-                      ))}
+                            </td>
+                            <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
+                              <Money value={c.median || null} size="sm" tone="muted" />
+                            </td>
+                          </tr>
+                        );
+                      })}
                     </tbody>
                   </table>
                 )}
@@ -1047,60 +1170,67 @@ export function EventsView({
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[780px]">
+              <table className="w-full border-collapse min-w-[860px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
-                    <th className="py-3 px-3 text-right w-[124px]">DMF VENDOR</th>
-                    <th className="py-3 px-3 text-right w-[124px]">HORDE AH</th>
-                    <th className="py-3 px-3 text-right w-[140px]">NET FLIP PROFIT</th>
-                    <th className="py-3 pl-2 pr-4 text-right w-[96px]">PIN</th>
+                    <th className="py-3 px-3 text-right w-[112px]">DMF VENDOR</th>
+                    <th className="py-3 px-3 text-right w-[116px]">HORDE AH</th>
+                    <th className="py-3 px-3 text-right w-[116px] text-[#e0ad4a]">BH AH</th>
+                    <th className="py-3 px-3 text-right w-[136px]">NET FLIP PROFIT</th>
+                    <th className="py-3 pl-2 pr-4 text-right w-[88px]">PIN</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {sortedExclusives.map(item => (
-                    <tr key={item.id} className="fv-row">
-                      <td className="py-2.5 pl-4 pr-3">
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <ItemIcon icon={item.icon} quality={item.quality} category="other" />
-                          <div className="min-w-0">
-                            <div className="flex items-center gap-2 flex-wrap">
-                              <span className={`font-ui text-[13.5px] font-semibold ${rarityTextClass(item.quality)}`}>
-                                {item.name}
-                              </span>
-                              <SignalBadge signal={item.signal} />
-                            </div>
-                            <div className="text-[11px] text-[#909aa8] mt-0.5 truncate max-w-[440px]" title={item.tip}>
-                              {item.role} — {item.tip}
+                  {sortedExclusives.map(item => {
+                    const bhFloor = houseFloors.get(item.id)?.neutral ?? null;
+                    return (
+                      <tr key={item.id} className="fv-row">
+                        <td className="py-2.5 pl-4 pr-3">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <ItemIcon icon={item.icon} quality={item.quality} category="other" />
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className={`font-ui text-[13.5px] font-semibold ${rarityTextClass(item.quality)}`}>
+                                  {item.name}
+                                </span>
+                                <SignalBadge signal={item.signal} />
+                              </div>
+                              <div className="text-[11px] text-[#909aa8] mt-0.5 truncate max-w-[400px]" title={item.tip}>
+                                {item.role} — {item.tip}
+                              </div>
                             </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                        {item.vendorCost ? <Money value={item.vendorCost} size="sm" /> : <span className="text-xs text-[#667080]">BRD Tavern</span>}
-                      </td>
-                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                        <Money value={item.floor} size="sm" tone="gold" />
-                      </td>
-                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                        {item.vendorFlipProfit !== null ? (
-                          <ProfitCell
-                            profit={item.vendorFlipProfit}
-                            roi={item.vendorCost ? item.vendorFlipProfit / item.vendorCost : null}
-                          />
-                        ) : (
-                          <span className="text-xs text-[#667080]">—</span>
-                        )}
-                      </td>
-                      <td className="py-2.5 pl-2 pr-4 text-right align-middle">
-                        {item.waypoint ? (
-                          <CopyButton text={item.waypoint} label="/way" title={item.waypoint} />
-                        ) : (
-                          <span className="text-xs text-[#667080]">—</span>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          {item.vendorCost ? <Money value={item.vendorCost} size="sm" /> : <span className="text-xs text-[#667080]">BRD Tavern</span>}
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <Money value={item.floor} size="sm" tone="gold" />
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <BhPriceCell bhFloor={bhFloor} hordeFloor={item.floor} crossLoading={crossLoading} />
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          {item.vendorFlipProfit !== null ? (
+                            <ProfitCell
+                              profit={item.vendorFlipProfit}
+                              roi={item.vendorCost ? item.vendorFlipProfit / item.vendorCost : null}
+                            />
+                          ) : (
+                            <span className="text-xs text-[#667080]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 pl-2 pr-4 text-right align-middle">
+                          {item.waypoint ? (
+                            <CopyButton text={item.waypoint} label="/way" title={item.waypoint} />
+                          ) : (
+                            <span className="text-xs text-[#667080]">—</span>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -1120,7 +1250,7 @@ export function EventsView({
               </div>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[780px]">
+              <table className="w-full border-collapse min-w-[880px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
                     <th className="py-3 pl-4 pr-3 text-left">
@@ -1132,17 +1262,26 @@ export function EventsView({
                         RAW MATERIAL{sortArrow(matSort === "name", matDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[124px]">
+                    <th className="py-3 px-3 text-right w-[112px]">
                       <button
                         type="button"
                         onClick={() => toggleMatSort("floor")}
                         className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "floor" ? "text-[#ffdf8e]" : ""}`}
                       >
-                        AH FLOOR{sortArrow(matSort === "floor", matDir)}
+                        HORDE AH{sortArrow(matSort === "floor", matDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[124px]">MEDIAN</th>
-                    <th className="py-3 px-3 text-right w-[136px]">
+                    <th className="py-3 px-3 text-right w-[116px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("bhFloor")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "bhFloor" ? "text-[#ffdf8e]" : "text-[#e0ad4a]"}`}
+                      >
+                        BH AH{sortArrow(matSort === "bhFloor", matDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[110px]">MEDIAN</th>
+                    <th className="py-3 px-3 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => toggleMatSort("upside")}
@@ -1151,7 +1290,7 @@ export function EventsView({
                         NET PROFIT{sortArrow(matSort === "upside", matDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-3 text-right w-[88px]">
+                    <th className="py-3 px-3 text-right w-[76px]">
                       <button
                         type="button"
                         onClick={() => toggleMatSort("change24")}
@@ -1160,7 +1299,7 @@ export function EventsView({
                         24H{sortArrow(matSort === "change24", matDir)}
                       </button>
                     </th>
-                    <th className="py-3 pl-2 pr-4 text-right w-[130px]">
+                    <th className="py-3 pl-2 pr-4 text-right w-[124px]">
                       <button
                         type="button"
                         onClick={() => toggleMatSort("demand")}
@@ -1174,6 +1313,7 @@ export function EventsView({
                 <tbody>
                   {sortedRawMats.map(mat => {
                     const upside = mat.floor !== null && mat.median > 0 ? Math.floor(mat.median * 0.95) - mat.floor : null;
+                    const bhFloor = houseFloors.get(mat.id)?.neutral ?? null;
                     return (
                       <tr key={mat.id} className="fv-row">
                         <td className="py-2.5 pl-4 pr-3">
@@ -1190,6 +1330,9 @@ export function EventsView({
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={mat.floor} size="sm" />
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <BhPriceCell bhFloor={bhFloor} hordeFloor={mat.floor} crossLoading={crossLoading} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={mat.median || null} size="sm" tone="muted" />

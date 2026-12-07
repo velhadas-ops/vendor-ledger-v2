@@ -837,6 +837,7 @@ export function App() {
               <EventsView
                 report={darkmoonReport}
                 houseFloors={market.houseFloors}
+                crossLoading={market.crossLoading}
                 nowMs={nowMs}
                 loading={market.loading}
                 watchlistSet={watchlistSet}
