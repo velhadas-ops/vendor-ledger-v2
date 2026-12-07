@@ -135,7 +135,18 @@ export function createCompanionServer(scanCache = new LocalScanCache(), allowedO
       } catch {
         target = path.join(distDir, "index.html");
       }
-      const body = await readFile(target);
+      let body;
+      try {
+        body = await readFile(target);
+      } catch (error) {
+        // The API is useful before the web bundle has been built. A missing
+        // dist/index.html is an absent page, not a server failure.
+        if (error?.code === "ENOENT") {
+          response.writeHead(404).end("Page not built");
+          return;
+        }
+        throw error;
+      }
       const ext = path.extname(target).toLowerCase();
       response.writeHead(200, { "Content-Type": MIME[ext] || "application/octet-stream" });
       response.end(request.method === "HEAD" ? undefined : body);
