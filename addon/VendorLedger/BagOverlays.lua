@@ -88,6 +88,19 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   end
   button._vlKey = key
 
+  -- Waylaid Crate quick Favor badge (O(1) hash lookup)
+  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
+  if crateDef then
+    local ov = getOrCreateSlotOverlay(button)
+    if ov then
+      ov.border:SetVertexColor(0.95, 0.79, 0.37, 0.55)
+      ov.border:Show()
+      ov.tag:SetText("|cfff3c95f" .. tostring(crateDef.favor) .. "F|r")
+      ov.tag:Show()
+    end
+    return
+  end
+
   local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality, itemLink)
   if not info then
     hideOverlay(button)

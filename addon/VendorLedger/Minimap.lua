@@ -48,7 +48,9 @@ function ns:InitMinimap()
   end)
 
   btn:SetScript("OnClick", function(_, button)
-    if button == "RightButton" then
+    if IsShiftKeyDown and IsShiftKeyDown() then
+      ns:OpenTab("crates")
+    elseif button == "RightButton" then
       ns:OpenTab("rare")
     else
       ns:ToggleUI()
@@ -66,6 +68,7 @@ function ns:InitMinimap()
     GameTooltip:AddDoubleLine("ProfPlanner Bridge:", (ns.HasProfPlanner and ns:HasProfPlanner()) and "|cff7ec8e3Connected|r" or "|cff909aa8Not loaded|r")
     GameTooltip:AddLine(" ")
     GameTooltip:AddLine("|cff909aa8Left-click: Toggle Ledger (/vl)|r")
+    GameTooltip:AddLine("|cff909aa8Shift-click: Waylaid Crates (/vl crates)|r")
     GameTooltip:AddLine("|cff909aa8Right-click: Rare Vendor Spawns|r")
     GameTooltip:AddLine("|cff909aa8Drag: Move minimap button|r")
     GameTooltip:Show()

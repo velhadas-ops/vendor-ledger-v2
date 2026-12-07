@@ -94,6 +94,47 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
     )
   end
 
+  -- Durotar Supply & Logistics: Waylaid Crate cheapest fill & Forgery Loop breakdown
+  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
+  if crateDef and ns.EvaluateWaylaidCrate then
+    ensureHeader()
+    local ev = ns:EvaluateWaylaidCrate(crateDef)
+    tooltip:AddDoubleLine(
+      "|cfff3c95fWaylaid Crate:|r",
+      "|cff7fd693" .. tostring(crateDef.favor) .. " Favor|r |cff909aa8· Lv " .. tostring(crateDef.reqLevel) .. "|r"
+    )
+    if ev and ev.bestFill then
+      tooltip:AddDoubleLine(
+        "|cff7fd693Cheapest Fill:|r " .. tostring(ev.bestFill.qty) .. "x " .. ev.bestFill.name,
+        ns:FormatMoney(ev.bestFill.fillTotal) .. " |cff909aa8(" .. ns:FormatMoney(ev.copperPerFavor) .. "/F)|r"
+      )
+      local maxAlt = math.min(#ev.options, 4)
+      for i = 2, maxAlt do
+        local opt = ev.options[i]
+        tooltip:AddDoubleLine(
+          "  |cff909aa8Alt: " .. tostring(opt.qty) .. "x " .. opt.name .. "|r",
+          opt.fillTotal and ns:FormatMoney(opt.fillTotal) or "|cff667080No AH scan|r"
+        )
+      end
+      if ev.costPerReceipt then
+        local repPerReceipt = (VendorLedgerDB and VendorLedgerDB.legacyRepBonus == false) and 50 or 55
+        tooltip:AddDoubleLine(
+          "  |cffc9a36bForgery Loop (15F):|r",
+          ns:FormatMoney(ev.costPerReceipt) .. " |cff909aa8/ +" .. tostring(repPerReceipt) .. " rep|r"
+        )
+      end
+    else
+      local maxOpt = math.min(#crateDef.options, 4)
+      for i = 1, maxOpt do
+        local opt = crateDef.options[i]
+        tooltip:AddDoubleLine(
+          "  |cff909aa8Fill: " .. tostring(opt.qty) .. "x " .. opt.name .. "|r",
+          "|cff667080Scan AH|r"
+        )
+      end
+    end
+  end
+
   -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
   if ns.AnalyzeItemExit then
     local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false, nil, itemLink)

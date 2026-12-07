@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.1.1"
+ns.VERSION = "2.2.0"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"
@@ -413,6 +413,7 @@ initFrame:SetScript("OnEvent", function(_, event, arg1)
     if VendorLedgerDB.soundAlert == nil then VendorLedgerDB.soundAlert = true end
     if VendorLedgerDB.bagOverlays == nil then VendorLedgerDB.bagOverlays = true end
     if VendorLedgerDB.craftIntermediates == nil then VendorLedgerDB.craftIntermediates = true end
+    if VendorLedgerDB.legacyRepBonus == nil then VendorLedgerDB.legacyRepBonus = true end
     VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
 
     VendorLedgerCharDB = VendorLedgerCharDB or {}
@@ -447,6 +448,8 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     ns:OpenTab("bags")
   elseif cmd == "sellback" or cmd == "ah" or cmd == "snipe" then
     ns:OpenTab("sellback")
+  elseif cmd == "crates" or cmd == "crate" or cmd == "rep" or cmd == "durotar" or cmd == "favor" then
+    ns:OpenTab("crates")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
     VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
     if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
@@ -457,6 +460,14 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
   elseif cmd == "cd" or cmd == "cooldowns" or cmd == "goal" then
     ns:OpenTab("cooldowns")
   elseif cmd == "way" then
+    local target = (rest or ""):lower()
+    if target == "durotar" or target == "camp" or target == "supply" or target == "rep" then
+      ns:SetWaypoint("The Barrens", 42.0, 34.0, "Durotar Supply Camp (Kurvelk & Vendors)", 1413)
+      return
+    elseif target == "cloth" or target == "orgcloth" then
+      ns:SetWaypoint("Orgrimmar", 63.5, 51.1, "Vehena (Orgrimmar Cloth Quartermaster)", 1454)
+      return
+    end
     local map = {
       org = "Orgrimmar", orgrimmar = "Orgrimmar",
       uc = "Undercity", undercity = "Undercity",
@@ -464,14 +475,14 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       everlook = "Everlook", win = "Everlook",
       moonglade = "Moonglade", moon = "Moonglade"
     }
-    local hub = map[(rest or ""):lower()]
+    local hub = map[target]
     if hub then
       ns:PinHubLoop(hub)
     else
-      ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
+      ns:Print("Usage: /vl way durotar | cloth | org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl badges · /vl rare · /vl cd · /vl way <org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl crates · /vl badges · /vl rare · /vl cd · /vl way <durotar|cloth|org|uc|bb|everlook|moonglade>")
   end
 end
 
