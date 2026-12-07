@@ -27,6 +27,7 @@ import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
@@ -38,6 +39,7 @@ type SortKey = "profit" | "totalProfit" | "roi" | "ah" | "sell" | "name";
 export function ReverseFlipsView({
   items,
   houseFloors,
+  bwMetaMap,
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
@@ -613,6 +615,7 @@ export function ReverseFlipsView({
                           <DualHousePrice
                             hordeFloor={item.ah}
                             bwFloor={houseFloors?.get(item.id)?.neutral}
+                            bwMeta={bwMetaMap?.get(item.id) ?? null}
                             mode="buy"
                           />
                         </td>

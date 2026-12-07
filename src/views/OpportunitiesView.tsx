@@ -19,6 +19,7 @@ interface OpportunitiesViewProps {
   firstAidBooks: OpportunityItem[];
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -35,6 +36,7 @@ export function OpportunitiesView({
   firstAidBooks,
   vendors,
   houseFloors,
+  bwMetaMap,
   hideSpikes,
   hideAllianceVendors,
   watchlistSet,
@@ -412,10 +414,29 @@ export function OpportunitiesView({
                                 <Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="xs" tone="gold" />
                               </div>
                               <div
-                                className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#c59a4f]/65"
-                                title="Blackwater (BW) neutral AH floor"
+                                className={`flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 ${
+                                  bwMetaMap?.get(item.id)?.hasRealBuyers
+                                    ? "border-l-[#7cc984]/65"
+                                    : bwMetaMap?.get(item.id)?.overpricedVsAlliance || bwMetaMap?.get(item.id)?.tier === "dead"
+                                      ? "border-l-[rgba(168,186,206,0.18)]"
+                                      : "border-l-[#c59a4f]/65"
+                                }`}
+                                title={bwMetaMap?.get(item.id)?.reason ?? "Blackwater (BW) neutral AH floor"}
                               >
-                                <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#a89572]">BW</span>
+                                <span className="inline-flex items-center gap-1 text-[9.5px] font-bold tracking-wider uppercase text-[#a89572]">
+                                  BW
+                                  {bwMetaMap?.get(item.id) && floors?.neutral ? (
+                                    <span
+                                      className={`w-[5px] h-[5px] rounded-full ${
+                                        bwMetaMap.get(item.id)!.hasRealBuyers
+                                          ? "bg-[#7cc984]"
+                                          : bwMetaMap.get(item.id)!.tier === "thin" && !bwMetaMap.get(item.id)!.overpricedVsAlliance
+                                            ? "bg-[#c59a4f]"
+                                            : "border border-[#6a7484]"
+                                      }`}
+                                    />
+                                  ) : null}
+                                </span>
                                 <Money value={floors?.neutral} size="xs" tone="muted" />
                               </div>
                               <div

@@ -57,6 +57,7 @@ interface MyLedgerViewProps {
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap: Map<number, ItemHistorySummary> | null;
   bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta> | null;
   hordeHouseId: number;
   bwHouseId?: number;
   honoredDiscount: boolean;
@@ -93,6 +94,7 @@ export function MyLedgerView({
   houseFloors,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   hordeHouseId,
   bwHouseId = 116,
   honoredDiscount,
@@ -246,6 +248,7 @@ export function MyLedgerView({
           houseFloors={houseFloors}
           historyMap={historyMap ?? undefined}
           bwHistoryMap={bwHistoryMap ?? undefined}
+          bwMetaMap={bwMetaMap ?? undefined}
           hordeHouseId={hordeHouseId}
           bwHouseId={bwHouseId}
           honoredDiscount={honoredDiscount}
@@ -577,7 +580,12 @@ export function MyLedgerView({
                             </div>
                           </td>
                           <td className="py-2 px-2 text-right whitespace-nowrap">
-                            <DualHousePrice hordeFloor={hordeLive} bwFloor={bwLive} mode="sell" />
+                            <DualHousePrice
+                              hordeFloor={hordeLive}
+                              bwFloor={bwLive}
+                              bwMeta={t.itemId > 0 ? bwMetaMap?.get(t.itemId) ?? null : null}
+                              mode="sell"
+                            />
                           </td>
                           <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
                             {estNowProfit !== null ? (

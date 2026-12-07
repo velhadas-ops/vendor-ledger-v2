@@ -40,7 +40,10 @@ interface EventsViewProps {
   report: DarkmoonMarketReport;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
+  bwHistoryMap?: Map<number, ItemHistorySummary>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   hordeHouseId?: number;
+  bwHouseId?: number;
   crossLoading?: boolean;
   nowMs: number;
   loading: boolean;
@@ -89,10 +92,12 @@ function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string
 function BhPriceCell({
   bhFloor,
   hordeFloor,
+  bwMeta,
   crossLoading
 }: {
   bhFloor: number | null;
   hordeFloor: number | null;
+  bwMeta?: import("../domain/history.ts").BwHouseMeta | null;
   crossLoading?: boolean;
 }) {
   if (bhFloor === null) {
@@ -103,16 +108,20 @@ function BhPriceCell({
     );
   }
   const cheaperOnBh = hordeFloor !== null && bhFloor < hordeFloor;
-  const higherOnBh = hordeFloor !== null && Math.floor(bhFloor * 0.85) > hordeFloor;
+  const noBuyers = Boolean(bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead"));
+  const higherOnBh = hordeFloor !== null && Math.floor(bhFloor * 0.85) > Math.floor(hordeFloor * 0.95) && (!bwMeta || bwMeta.hasRealBuyers);
   return (
-    <div>
-      <Money value={bhFloor} size="sm" tone={cheaperOnBh ? "positive" : "gold"} />
-      {cheaperOnBh && (
+    <div title={bwMeta?.reason}>
+      <Money value={bhFloor} size="sm" tone={cheaperOnBh || higherOnBh ? "positive" : noBuyers ? "muted" : "gold"} />
+      {cheaperOnBh ? (
         <div className="text-[10px] font-semibold text-[#8fd494] tabular">cheaper on BW</div>
-      )}
-      {!cheaperOnBh && higherOnBh && (
-        <div className="text-[10px] font-semibold text-[#ffdf8e] tabular">higher on BW</div>
-      )}
+      ) : noBuyers && bwMeta ? (
+        <div className="text-[10px] font-semibold text-[#d99789] tabular">{bwMeta.shortTag}</div>
+      ) : higherOnBh ? (
+        <div className="text-[10px] font-semibold text-[#8fd494] tabular">{bwMeta?.shortTag ?? "higher on BW"}</div>
+      ) : bwMeta ? (
+        <div className={`text-[10px] tabular ${bwMeta.hasRealBuyers ? "text-[#8fd494]" : "text-[#a89572]"}`}>{bwMeta.shortTag}</div>
+      ) : null}
     </div>
   );
 }
@@ -168,7 +177,10 @@ export function EventsView({
   report,
   houseFloors,
   historyMap,
+  bwHistoryMap,
+  bwMetaMap,
   hordeHouseId = 113,
+  bwHouseId = 116,
   crossLoading,
   nowMs,
   loading,
@@ -645,6 +657,7 @@ export function EventsView({
                               <BhPriceCell
                                 bhFloor={bhFloor}
                                 hordeFloor={hordeCompare}
+                                bwMeta={bwMetaMap?.get(play.id) ?? null}
                                 crossLoading={crossLoading}
                               />
                             </td>
@@ -700,6 +713,9 @@ export function EventsView({
                                     houseId={hordeHouseId}
                                     summary={historyMap?.get(play.id)}
                                     currentFloor={play.kind !== "deck" ? play.buyPrice : play.refPrice}
+                                    bwHouseId={bwHouseId}
+                                    bwSummary={bwHistoryMap?.get(play.id)}
+                                    currentBwFloor={bhFloor}
                                   />
 
                                   <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
@@ -905,7 +921,7 @@ export function EventsView({
                           </td>
 
                           <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                            <BhPriceCell bhFloor={bhFloor} hordeFloor={row.floor} crossLoading={crossLoading} />
+                            <BhPriceCell bhFloor={bhFloor} hordeFloor={row.floor} bwMeta={bwMetaMap?.get(row.id) ?? null} crossLoading={crossLoading} />
                           </td>
 
                           <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
@@ -961,6 +977,9 @@ export function EventsView({
                                   houseId={hordeHouseId}
                                   summary={historyMap?.get(row.id)}
                                   currentFloor={row.floor}
+                                  bwHouseId={bwHouseId}
+                                  bwSummary={bwHistoryMap?.get(row.id)}
+                                  currentBwFloor={bhFloor}
                                 />
                                 <div className="flex flex-wrap items-center justify-between gap-3">
                                   <div className="text-[#c5cbd6] max-w-xl">
@@ -1222,7 +1241,7 @@ export function EventsView({
                           <Money value={item.floor} size="sm" tone="gold" />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <BhPriceCell bhFloor={bhFloor} hordeFloor={item.floor} crossLoading={crossLoading} />
+                          <BhPriceCell bhFloor={bhFloor} hordeFloor={item.floor} bwMeta={bwMetaMap?.get(item.id) ?? null} crossLoading={crossLoading} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           {item.vendorFlipProfit !== null ? (
@@ -1345,7 +1364,7 @@ export function EventsView({
                           <Money value={mat.floor} size="sm" />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
-                          <BhPriceCell bhFloor={bhFloor} hordeFloor={mat.floor} crossLoading={crossLoading} />
+                          <BhPriceCell bhFloor={bhFloor} hordeFloor={mat.floor} bwMeta={bwMetaMap?.get(mat.id) ?? null} crossLoading={crossLoading} />
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={mat.median || null} size="sm" tone="muted" />

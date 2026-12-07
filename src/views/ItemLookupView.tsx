@@ -1,6 +1,6 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import { ChevronDown, ExternalLink, Search, Star } from "lucide-react";
-import type { ItemHistorySummary } from "../domain/history.ts";
+import type { BwHouseMeta, ItemHistorySummary } from "../domain/history.ts";
 import { searchItemLookup } from "../domain/lookup.ts";
 import { effectiveVendorCost, localObservationDate } from "../domain/money.ts";
 import type { HouseKey, LookupItem, VendorCatalog } from "../domain/types.ts";
@@ -18,6 +18,7 @@ interface ItemLookupViewProps {
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
   bwHistoryMap?: Map<number, ItemHistorySummary>;
+  bwMetaMap?: Map<number, BwHouseMeta>;
   hordeHouseId?: number;
   bwHouseId?: number;
   honoredDiscount: boolean;
@@ -35,6 +36,7 @@ export function ItemLookupView({
   houseFloors,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   hordeHouseId = 113,
   bwHouseId = 116,
   honoredDiscount,
@@ -209,9 +211,13 @@ export function ItemLookupView({
                     !item.bkey && !item.sfx && vendors?.[item.id]?.price
                       ? effectiveVendorCost(vendors[item.id].price, honoredDiscount)
                       : null;
+                  const bwMeta = bwMetaMap?.get(item.id) ?? null;
                   const cheaperOnBw = hordeFloor !== null && bwFloor !== null && bwFloor < hordeFloor;
                   const higherOnBw =
-                    hordeFloor !== null && bwFloor !== null && Math.floor(bwFloor * 0.85) > hordeFloor;
+                    hordeFloor !== null &&
+                    bwFloor !== null &&
+                    Math.floor(bwFloor * 0.85) > Math.floor(hordeFloor * 0.95) &&
+                    (!bwMeta || bwMeta.hasRealBuyers);
 
                   return (
                     <Fragment key={item.key}>
@@ -249,18 +255,34 @@ export function ItemLookupView({
                             <div className="text-[10px] text-[#667080] tabular">{item.prices.horde.qty} listed</div>
                           ) : null}
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap" title={bwMeta?.reason}>
                           {bwFloor !== null ? (
                             <>
-                              <Money value={bwFloor} size="sm" tone={cheaperOnBw ? "positive" : "gold"} />
+                              <Money
+                                value={bwFloor}
+                                size="sm"
+                                tone={
+                                  cheaperOnBw || higherOnBw
+                                    ? "positive"
+                                    : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead")
+                                      ? "muted"
+                                      : "gold"
+                                }
+                              />
                               <div className="text-[10px] tabular mt-0.5 flex items-center justify-end gap-1.5">
                                 {item.prices.neutral?.qty ? (
                                   <span className="text-[#667080]">{item.prices.neutral.qty.toLocaleString()} ah</span>
                                 ) : null}
                                 {cheaperOnBw ? (
                                   <span className="font-semibold text-[#8fd494]">cheaper</span>
+                                ) : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead") ? (
+                                  <span className="font-semibold text-[#d99789]">{bwMeta.shortTag}</span>
                                 ) : higherOnBw ? (
-                                  <span className="font-semibold text-[#ffdf8e]">higher</span>
+                                  <span className="font-semibold text-[#8fd494]">{bwMeta?.shortTag ?? "higher"}</span>
+                                ) : bwMeta ? (
+                                  <span className={bwMeta.hasRealBuyers ? "text-[#8fd494]" : "text-[#a89572]"}>
+                                    {bwMeta.shortTag}
+                                  </span>
                                 ) : null}
                               </div>
                             </>

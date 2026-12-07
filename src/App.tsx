@@ -842,6 +842,7 @@ export function App() {
               ledgerSummary={ledgerSummary}
               historyMap={market.historyMap}
               bwHistoryMap={market.bwHistoryMap}
+              bwMetaMap={market.bwMetaMap}
               hordeHouseId={market.hordeHouseId}
               bwHouseId={market.bwHouseId}
               budgetGold={prefs.sessionBudgetGold}
@@ -878,6 +879,7 @@ export function App() {
                 houseScans={market.houseScans}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
+                bwMetaMap={market.bwMetaMap}
                 localScan={market.localScan}
                 itemCatalog={market.itemCatalog}
                 vendors={market.vendors}
@@ -907,6 +909,7 @@ export function App() {
                 darkmoonReport={darkmoonReport}
                 historyMap={market.historyMap}
                 bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
                 historyLoading={market.historyLoading}
                 hordeHouseId={market.hordeHouseId}
                 bwHouseId={market.bwHouseId}
@@ -940,6 +943,7 @@ export function App() {
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
                 bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
                 hordeHouseId={market.hordeHouseId}
                 bwHouseId={market.bwHouseId}
                 historyLoading={market.historyLoading}
@@ -970,6 +974,7 @@ export function App() {
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
                 bwHistoryMap={market.bwHistoryMap}
+                bwMetaMap={market.bwMetaMap}
                 hordeHouseId={market.hordeHouseId}
                 bwHouseId={market.bwHouseId}
                 honoredDiscount={prefs.honoredDiscount}
@@ -1057,6 +1062,8 @@ export function App() {
         recipeData={market.recipeData}
         itemCatalog={market.itemCatalog}
         houseFloors={market.houseFloors}
+        historyMap={market.historyMap}
+        bwMetaMap={market.bwMetaMap}
         hordeHouseId={market.hordeHouseId}
       />
     </div>

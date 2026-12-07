@@ -36,6 +36,7 @@ interface SellTimingViewProps {
   hordeHouseId: number;
   bwHouseId?: number;
   bwHistoryMap?: Map<number, import("../domain/history.ts").ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta> | null;
   historyLoading: boolean;
   watchlistSet: ReadonlySet<number>;
   ignoredSet: ReadonlySet<number>;
@@ -109,6 +110,7 @@ export function SellTimingView({
   hordeHouseId,
   bwHouseId = 116,
   bwHistoryMap,
+  bwMetaMap,
   historyLoading,
   watchlistSet,
   ignoredSet,
@@ -933,6 +935,7 @@ export function SellTimingView({
                           <DualHousePrice
                             hordeFloor={item.floor}
                             bwFloor={item.bwFloor}
+                            bwMeta={bwMetaMap?.get(item.id) ?? null}
                             mode="buy"
                           />
                         </td>

@@ -26,6 +26,7 @@ interface TradeNowViewProps {
   items: OpportunityItem[];
   vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -233,6 +234,7 @@ export function TradeNowView({
   items,
   vendors,
   houseFloors,
+  bwMetaMap,
   hideSpikes,
   hideAllianceVendors,
   watchlistSet,
@@ -586,6 +588,7 @@ export function TradeNowView({
                           <DualHousePrice
                             hordeFloor={item.floor}
                             bwFloor={houseFloors.get(item.id)?.neutral}
+                            bwMeta={bwMetaMap?.get(item.id) ?? null}
                             mode="sell"
                           />
                         </td>

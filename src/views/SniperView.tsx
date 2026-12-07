@@ -57,6 +57,7 @@ interface SniperViewProps {
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
   bwHistoryMap?: Map<number, ItemHistorySummary>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   hordeHouseId?: number;
   bwHouseId?: number;
   historyLoading?: boolean;
@@ -97,6 +98,7 @@ export function SniperView({
   houseFloors,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   hordeHouseId = 113,
   bwHouseId = 116,
   historyLoading = false,
@@ -689,6 +691,7 @@ export function SniperView({
           hordeHouseId={hordeHouseId}
           bwHouseId={bwHouseId}
           bwHistoryMap={bwHistoryMap}
+          bwMetaMap={bwMetaMap}
           loading={loading}
           historyLoading={historyLoading}
           watchlistSet={watchlistSet}
@@ -970,6 +973,7 @@ export function SniperView({
                               <DualHousePrice
                                 hordeFloor={row.listed ? row.floor : null}
                                 bwFloor={houseFloors?.get(row.id)?.neutral}
+                                bwMeta={bwMetaMap?.get(row.id) ?? null}
                                 mode="sell"
                                 subNote={row.listed ? `${row.qty} on Horde` : "0 on Horde · open market"}
                               />
@@ -1366,6 +1370,7 @@ export function SniperView({
                           <DualHousePrice
                             hordeFloor={deal.floor}
                             bwFloor={houseFloors?.get(deal.id)?.neutral}
+                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
                             mode="buy"
                             subNote={deal.change24 <= -10 ? `${Math.round(deal.change24)}% 24h` : undefined}
                           />

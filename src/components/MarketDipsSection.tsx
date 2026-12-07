@@ -30,6 +30,7 @@ interface MarketDipsSectionProps {
   hordeHouseId: number;
   bwHouseId?: number;
   bwHistoryMap?: Map<number, import("../domain/history.ts").ItemHistorySummary>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   loading: boolean;
   historyLoading: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -45,6 +46,7 @@ export function MarketDipsSection({
   hordeHouseId,
   bwHouseId = 116,
   bwHistoryMap,
+  bwMetaMap,
   loading,
   historyLoading,
   watchlistSet,
@@ -314,6 +316,7 @@ export function MarketDipsSection({
                           <DualHousePrice
                             hordeFloor={deal.floor}
                             bwFloor={deal.bhFloor}
+                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
                             mode="buy"
                           />
                         </td>

@@ -1,6 +1,6 @@
-import { stockCoverage } from "./money.ts";
+import { copper, stockCoverage } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
-import type { AuctionScan, HouseKey, VendorCatalog } from "./types.ts";
+import type { AuctionScan, HouseKey, HouseScans, VendorCatalog } from "./types.ts";
 
 const API = "https://umbralmarket.com/api/forever/v1";
 
@@ -296,6 +296,121 @@ export function computeHouseActivity(
     estDailyGoldCopper,
     label
   };
+}
+
+export interface BwHouseMeta {
+  floor: number | null;
+  qty: number;
+  auctions: number;
+  med14d: number | null;
+  dailyChurn: number;
+  daysListed14d: number;
+  tier: HouseActivityTier;
+  /** True only when BW has real active turnover AND is not overpriced vs Alliance AH or a 14d spike wall */
+  hasRealBuyers: boolean;
+  /** True when BW floor is >5% above Alliance AH floor (so Alliance buyers have zero reason to use BW) */
+  overpricedVsAlliance: boolean;
+  isBwSpikeWall: boolean;
+  shortTag: string;
+  reason: string;
+}
+
+/**
+ * Builds a whole-app lookup map of Blackwater (neutral AH) buyer reality for every item,
+ * combining BW's own 28d history (house=116), live BW depth, and the Alliance AH price ceiling.
+ */
+export function buildBwMetaMap(
+  houseScans: HouseScans | null | undefined,
+  bwHistoryMap: Map<number, ItemHistorySummary> | null | undefined,
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null
+): Map<number, BwHouseMeta> {
+  const out = new Map<number, BwHouseMeta>();
+  const neutral = houseScans?.neutral;
+  if (!neutral || !Array.isArray(neutral.fields) || !Array.isArray(neutral.rows)) return out;
+
+  const idx = Object.fromEntries(neutral.fields.map((f, i) => [f, i]));
+  if (idx.id === undefined || idx.minp === undefined) return out;
+
+  const bwLive = new Map<number, { floor: number; qty: number; auctions: number }>();
+  for (const row of neutral.rows) {
+    if ((idx.bkey !== undefined && row[idx.bkey]) || (idx.sfx !== undefined && row[idx.sfx])) continue;
+    const id = Number(row[idx.id]);
+    const floor = Number(row[idx.minp]);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isFinite(floor) || floor <= 0) continue;
+    const qty = idx.qty !== undefined ? Math.max(0, Number(row[idx.qty]) || 0) : 0;
+    const auctions = idx.n !== undefined ? Math.max(0, Number(row[idx.n]) || 0) : 0;
+    const prev = bwLive.get(id);
+    if (!prev || floor < prev.floor) {
+      bwLive.set(id, { floor, qty, auctions });
+    }
+  }
+
+  const allIds = new Set<number>([...bwLive.keys(), ...(bwHistoryMap?.keys() ?? [])]);
+  for (const id of allIds) {
+    const live = bwLive.get(id);
+    const hist = bwHistoryMap?.get(id) ?? null;
+    const floor = live?.floor ?? null;
+    const qty = live?.qty ?? 0;
+    const auctions = live?.auctions ?? 0;
+    const allyFloor = houseFloors?.get(id)?.alliance ?? null;
+    const med14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const act = computeHouseActivity(hist, floor, auctions);
+
+    const overpricedVsAlliance =
+      floor !== null && allyFloor !== null && allyFloor > 0 && floor > Math.round(allyFloor * 1.05);
+    const isBwSpikeWall =
+      floor !== null && med14d !== null && med14d > 0 && floor >= Math.round(med14d * 1.85);
+
+    const hasRealBuyers =
+      floor !== null &&
+      act.tier === "active" &&
+      !overpricedVsAlliance &&
+      !isBwSpikeWall;
+
+    const churnStr =
+      act.avgDailyDrop14d >= 10
+        ? `~${Math.round(act.avgDailyDrop14d)}/d`
+        : `~${act.avgDailyDrop14d.toFixed(1)}/d`;
+
+    let shortTag: string;
+    let reason: string;
+    if (floor === null) {
+      shortTag = "unlisted";
+      reason = "Not currently listed on Blackwater (BW) AH";
+    } else if (overpricedVsAlliance) {
+      shortTag = "no buyers";
+      reason = `No real BW buyers — Alliance AH already has it for ${copper(allyFloor)} (BW is ${copper(floor)}, ${churnStr} churn)`;
+    } else if (isBwSpikeWall) {
+      shortTag = "BW spike";
+      reason = `BW spike wall — ${(floor / (med14d || 1)).toFixed(1)}× above BW's own 14d median (${copper(med14d)})`;
+    } else if (act.tier === "active") {
+      shortTag = `BW ${churnStr}`;
+      reason = `Active Blackwater market (${churnStr} BW churn · ${act.daysListed14d}/14d listed · ${auctions} auctions)`;
+    } else if (act.tier === "thin") {
+      shortTag = `thin ${churnStr}`;
+      reason = `Thin Blackwater turnover (${churnStr} BW churn · ${act.daysListed14d}/14d listed) — sells slowly, watch 3× deposit`;
+    } else {
+      shortTag = "dead BW";
+      reason = `Dead/ghost on Blackwater (${churnStr} BW churn · ${act.daysListed14d}/14d listed · ${auctions} auctions)`;
+    }
+
+    out.set(id, {
+      floor,
+      qty,
+      auctions,
+      med14d,
+      dailyChurn: act.avgDailyDrop14d,
+      daysListed14d: act.daysListed14d,
+      tier: act.tier,
+      hasRealBuyers,
+      overpricedVsAlliance,
+      isBwSpikeWall,
+      shortTag,
+      reason
+    });
+  }
+
+  return out;
 }
 
 /**

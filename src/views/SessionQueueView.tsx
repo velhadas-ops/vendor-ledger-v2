@@ -18,7 +18,7 @@ import { Money } from "../components/Money.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
 import { CRAFTING_PROFESSIONS } from "../domain/crafting.ts";
-import type { ItemHistorySummary } from "../domain/history.ts";
+import type { BwHouseMeta, ItemHistorySummary } from "../domain/history.ts";
 import type { SessionPlay, SessionQueueResult } from "../domain/sessionQueue.ts";
 import type { LedgerSummary, TradeHouse, TradeStrategyTag } from "../domain/tradeLedger.ts";
 import type { CraftingProfession } from "../domain/types.ts";
@@ -28,6 +28,7 @@ interface SessionQueueViewProps {
   ledgerSummary: LedgerSummary;
   historyMap: Map<number, ItemHistorySummary> | null;
   bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, BwHouseMeta> | null;
   hordeHouseId: number;
   bwHouseId?: number;
   budgetGold: string;
@@ -85,6 +86,7 @@ export function SessionQueueView({
   ledgerSummary,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   hordeHouseId,
   bwHouseId = 116,
   budgetGold,
@@ -484,6 +486,7 @@ export function SessionQueueView({
                           <DualHousePrice
                             hordeFloor={play.hordeFloor}
                             bwFloor={play.bwFloor}
+                            bwMeta={bwMetaMap?.get(play.itemId) ?? null}
                             mode={play.priceMode}
                           />
                         </td>

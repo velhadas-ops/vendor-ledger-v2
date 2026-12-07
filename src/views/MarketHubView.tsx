@@ -34,6 +34,7 @@ interface MarketHubViewProps {
   darkmoonReport: DarkmoonMarketReport;
   historyMap: Map<number, ItemHistorySummary> | null;
   bwHistoryMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta> | null;
   historyLoading: boolean;
   hordeHouseId: number;
   bwHouseId?: number;
@@ -68,6 +69,7 @@ export function MarketHubView({
   darkmoonReport,
   historyMap,
   bwHistoryMap,
+  bwMetaMap,
   historyLoading,
   hordeHouseId,
   bwHouseId = 116,
@@ -201,7 +203,10 @@ export function MarketHubView({
           report={darkmoonReport}
           houseFloors={houseFloors}
           historyMap={historyMap ?? undefined}
+          bwHistoryMap={bwHistoryMap ?? undefined}
+          bwMetaMap={bwMetaMap ?? undefined}
           hordeHouseId={hordeHouseId}
+          bwHouseId={bwHouseId}
           crossLoading={crossLoading}
           nowMs={nowMs}
           loading={loading}
@@ -215,6 +220,7 @@ export function MarketHubView({
           items={opportunities}
           vendors={vendors}
           houseFloors={houseFloors}
+          bwMetaMap={bwMetaMap ?? undefined}
           hideSpikes={hideSpikes}
           hideAllianceVendors={hideAllianceVendors}
           watchlistSet={watchlistSet}
@@ -230,6 +236,7 @@ export function MarketHubView({
           firstAidBooks={firstAidBooks}
           vendors={vendors}
           houseFloors={houseFloors}
+          bwMetaMap={bwMetaMap ?? undefined}
           hideSpikes={hideSpikes}
           hideAllianceVendors={hideAllianceVendors}
           watchlistSet={watchlistSet}
@@ -244,6 +251,7 @@ export function MarketHubView({
         <ReverseFlipsView
           items={reverseOpportunities}
           houseFloors={houseFloors}
+          bwMetaMap={bwMetaMap ?? undefined}
           watchlistSet={watchlistSet}
           ignoredSet={ignoredSet}
           onToggleWatchlist={onToggleWatchlist}
@@ -257,6 +265,7 @@ export function MarketHubView({
           hordeHouseId={hordeHouseId}
           bwHouseId={bwHouseId}
           bwHistoryMap={bwHistoryMap}
+          bwMetaMap={bwMetaMap}
           historyLoading={historyLoading}
           watchlistSet={watchlistSet}
           ignoredSet={ignoredSet}

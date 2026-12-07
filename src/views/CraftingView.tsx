@@ -52,6 +52,7 @@ interface CraftingViewProps {
   houseScans: HouseScans | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
+  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
   localScan: AuctionScan | null;
   itemCatalog: ItemCatalog | null;
   vendors: VendorCatalog | null;
@@ -458,6 +459,7 @@ export function CraftingView({
   houseScans,
   houseFloors,
   historyMap,
+  bwMetaMap,
   localScan,
   itemCatalog,
   vendors,
@@ -1166,6 +1168,7 @@ export function CraftingView({
                               <DualHousePrice
                                 hordeFloor={deal.floor}
                                 bwFloor={deal.productId ? houseFloors.get(deal.productId)?.neutral : null}
+                                bwMeta={deal.productId ? bwMetaMap?.get(deal.productId) ?? null : null}
                                 mode="sell"
                                 subNote={
                                   deal.vendorBeatsAh

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildCrossHouseDeals } from "../src/domain/crossHouse.ts";
-import { buildHistoryMap, computeHouseActivity, type BulkHistoryFeed } from "../src/domain/history.ts";
+import { buildBwMetaMap, buildHistoryMap, computeHouseActivity, type BulkHistoryFeed } from "../src/domain/history.ts";
 import { buildSessionQueue } from "../src/domain/sessionQueue.ts";
 import {
   closeLedgerTrade,
@@ -328,5 +328,22 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     const hToBw = deals.find(d => d.id === 14499 && d.buyHouse === "horde" && d.sellHouse === "neutral")!;
     expect(hToBw.sellability).toBe("ghost");
     expect(hToBw.bwActivityTier).toBe("dead");
+
+    // Verify whole-app buildBwMetaMap flags Pattern: Mooncloth Bag as "no buyers" (Alliance cheaper) and LBS as active
+    const scans = {
+      horde: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 9900, 9900, 69, 69, 10.5, 0.37], [14344, "", "", "Large Brilliant Shard", 7, "", 3, 45000, 45000, 200, 60, 500, 0.77]] },
+      neutral: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 54442, 54442, 12, 12, 10.5, 0.37], [14344, "", "", "Large Brilliant Shard", 7, "", 3, 50000, 50000, 130, 35, 500, 0.77]] },
+      alliance: { ts, fields, rows: [[14499, "", "", "Pattern: Mooncloth Bag", 9, "", 2, 13999, 13999, 75, 75, 10.5, 0.37], [14344, "", "", "Large Brilliant Shard", 7, "", 3, 55000, 55000, 250, 70, 500, 0.77]] }
+    };
+    const floors = new Map<number, Partial<Record<HouseKey, number>>>([
+      [14499, { horde: 9900, neutral: 54442, alliance: 13999 }],
+      [14344, { horde: 45000, neutral: 50000, alliance: 55000 }]
+    ]);
+    const bwMeta = buildBwMetaMap(scans, bwMap, floors);
+    expect(bwMeta.get(14499)?.overpricedVsAlliance).toBe(true);
+    expect(bwMeta.get(14499)?.hasRealBuyers).toBe(false);
+    expect(bwMeta.get(14499)?.shortTag).toBe("no buyers");
+    expect(bwMeta.get(14344)?.hasRealBuyers).toBe(true);
+    expect(bwMeta.get(14344)?.tier).toBe("active");
   });
 });

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auctionatorToScan, parseAuctionator } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
-import { buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
+import { buildBwMetaMap, buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
 import { clearTooltipCache } from "../domain/itemTooltip.ts";
 import { buildItemLookup } from "../domain/lookup.ts";
 import { localObservationDate } from "../domain/money.ts";
@@ -500,6 +500,11 @@ export function useMarketData(honoredDiscount: boolean) {
     return plain;
   }, [houseScans, activeScan, onlineScan]);
 
+  const bwMetaMap = useMemo(
+    () => buildBwMetaMap(houseScans, bwHistoryMap, houseFloors),
+    [houseScans, bwHistoryMap, houseFloors]
+  );
+
   const loadAuctionatorFile = useCallback(async (file: File) => {
     try {
       const buf = await file.arrayBuffer();
@@ -555,6 +560,7 @@ export function useMarketData(honoredDiscount: boolean) {
     crossHouseDeals,
     lookupItems,
     houseFloors,
+    bwMetaMap,
     loadMarket,
     loadCrossHouse,
     loadRecipes,

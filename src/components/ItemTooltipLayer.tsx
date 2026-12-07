@@ -6,12 +6,15 @@ import {
   type ParsedItemTooltip,
   type TooltipLine
 } from "../domain/itemTooltip.ts";
+import type { BwHouseMeta, ItemHistorySummary } from "../domain/history.ts";
 import type { HouseKey } from "../domain/types.ts";
 import { Money } from "./Money.tsx";
 import { rarityTextClass } from "./ItemIcon.tsx";
 
 interface ItemTooltipLayerProps extends ForeverTooltipContext {
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>>;
+  historyMap?: Map<number, ItemHistorySummary> | null;
+  bwMetaMap?: Map<number, BwHouseMeta> | null;
 }
 
 interface HoverState {
@@ -227,6 +230,8 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
   const liveFloors = ctx.houseFloors?.get(hover.id);
   const hordeLive = liveFloors?.horde ?? null;
   const bwLive = liveFloors?.neutral ?? null;
+  const hordeHist = ctx.historyMap?.get(hover.id) ?? null;
+  const bwMeta = ctx.bwMetaMap?.get(hover.id) ?? null;
 
   return (
     <div
@@ -257,42 +262,76 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
         </div>
       </div>
 
-      {/* Live EU PvP Horde & Blackwater (BW) Price Footer on EVERY item tooltip */}
-      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.15)] grid grid-cols-2 gap-1.5 text-[11px]">
-        <div className="flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 border-l-[#b85249]/75">
-          <span className="font-bold text-[#b88985] uppercase text-[9.5px] tracking-wider">H</span>
-          {hordeLive !== null ? (
-            <Money value={hordeLive} size="xs" tone="gold" />
-          ) : (
-            <span className="text-[#667080]">—</span>
-          )}
-        </div>
-        <div
-          className={`flex items-center justify-between gap-1.5 px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 ${
-            hordeLive !== null && bwLive !== null && bwLive < hordeLive
-              ? "border-l-[#7cc984]/80"
-              : "border-l-[#c59a4f]/65"
-          }`}
-        >
-          <span
-            className={`font-bold uppercase text-[9.5px] tracking-wider ${
-              hordeLive !== null && bwLive !== null && bwLive < hordeLive
-                ? "text-[#8fd494]"
-                : "text-[#a89572]"
+      {/* Live EU PvP Horde & Blackwater (BW) Price + Separate Volume Reality Footer */}
+      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.15)] space-y-1.5 text-[11px]">
+        <div className="grid grid-cols-2 gap-1.5">
+          <div className="px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 border-l-[#b85249]/75">
+            <div className="flex items-center justify-between gap-1.5">
+              <span className="font-bold text-[#b88985] uppercase text-[9.5px] tracking-wider">H</span>
+              {hordeLive !== null ? (
+                <Money value={hordeLive} size="xs" tone="gold" />
+              ) : (
+                <span className="text-[#667080]">—</span>
+              )}
+            </div>
+            {hordeHist && (
+              <div className="text-[9.5px] text-[#7c8696] mt-0.5 tabular">
+                ~{hordeHist.avgDailyDrop14d >= 10 ? Math.round(hordeHist.avgDailyDrop14d) : hordeHist.avgDailyDrop14d.toFixed(1)}/d churn · {hordeHist.daysListed14d}/14d
+              </div>
+            )}
+          </div>
+          <div
+            className={`px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 ${
+              bwMeta?.hasRealBuyers
+                ? "border-l-[#7cc984]/80"
+                : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead")
+                  ? "border-l-[#f07a62]/65"
+                  : "border-l-[#c59a4f]/65"
             }`}
           >
-            BW
-          </span>
-          {bwLive !== null ? (
-            <Money
-              value={bwLive}
-              size="xs"
-              tone={hordeLive !== null && bwLive < hordeLive ? "positive" : "muted"}
-            />
-          ) : (
-            <span className="text-[#667080]">—</span>
-          )}
+            <div className="flex items-center justify-between gap-1.5">
+              <span
+                className={`font-bold uppercase text-[9.5px] tracking-wider ${
+                  bwMeta?.hasRealBuyers
+                    ? "text-[#8fd494]"
+                    : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead")
+                      ? "text-[#f09b8a]"
+                      : "text-[#a89572]"
+                }`}
+              >
+                BW
+              </span>
+              {bwLive !== null ? (
+                <Money
+                  value={bwLive}
+                  size="xs"
+                  tone={hordeLive !== null && bwLive < hordeLive ? "positive" : "muted"}
+                />
+              ) : (
+                <span className="text-[#667080]">—</span>
+              )}
+            </div>
+            {bwMeta && bwLive !== null && (
+              <div
+                className={`text-[9.5px] mt-0.5 tabular truncate ${
+                  bwMeta.hasRealBuyers
+                    ? "text-[#8fd494]"
+                    : bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead"
+                      ? "text-[#f09b8a]"
+                      : "text-[#c59a4f]"
+                }`}
+              >
+                {bwMeta.shortTag}
+                {bwMeta.qty > 0 ? ` · ${bwMeta.qty} qty` : ""}
+              </div>
+            )}
+          </div>
         </div>
+        {bwMeta && bwLive !== null && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead") && (
+          <div className="text-[10px] text-[#d99789] leading-snug">
+            {bwMeta.reason}
+          </div>
+        )}
       </div>
     </div>
   );
