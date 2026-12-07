@@ -679,6 +679,26 @@ export function CrossHouseView({
                                       <div className="mt-1"><Money value={deal.market} size="sm" /></div>
                                     </div>
                                   )}
+                                  {deal.med14d && (
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#c9a36b]">Horde 14d med</div>
+                                      <div className="mt-1"><Money value={deal.med14d} size="sm" tone="gold" /></div>
+                                    </div>
+                                  )}
+                                  {deal.deposit24h && (
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
+                                        24h deposit{deal.sellHouse === "neutral" ? " (BH 3×)" : ""}
+                                      </div>
+                                      <div className="mt-1">
+                                        <Money
+                                          value={deal.deposit24h}
+                                          size="sm"
+                                          tone={deal.deposit24h >= deal.profit * 0.4 ? "negative" : "muted"}
+                                        />
+                                      </div>
+                                    </div>
+                                  )}
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
                                   <a

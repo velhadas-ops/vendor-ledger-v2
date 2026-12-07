@@ -1,4 +1,5 @@
-import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
+import type { ItemHistorySummary } from "./history.ts";
+import { classicAhDeposit24h, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
@@ -8,6 +9,7 @@ import type {
   CraftingProfession,
   CraftingRecipeFeed,
   CraftingRecipeRaw,
+  HouseKey,
   ItemCatalog,
   SellbackCatalog,
   VendorCatalog
@@ -112,6 +114,8 @@ export interface BuildCraftingOptions {
   itemCatalog?: ItemCatalog | null;
   vendors?: VendorCatalog | null;
   sellbacks?: SellbackCatalog | null;
+  historyMap?: Map<number, ItemHistorySummary> | null;
+  houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
   useVendorReagents?: boolean;
   honoredDiscount?: boolean;
 }
@@ -302,9 +306,23 @@ export function buildCraftingDeals(
       dailyPotential,
       cutPercent,
       house,
+      deposit24h: classicAhDeposit24h(unitSellback, house === "neutral" ? "neutral" : "horde"),
+      med14d:
+        hasProduct && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
+          ? options.historyMap?.get(productId)?.med14d ?? null
+          : null,
       anomaly: vendorBeatsAh
         ? { level: "ok", ratio: null, reason: "" }
-        : detectPriceAnomaly(product?.floor, product?.market, product?.median, product?.change24)
+        : detectPriceAnomaly(
+            product?.floor,
+            product?.market,
+            product?.median,
+            product?.change24,
+            hasProduct && house === "horde" && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
+              ? options.historyMap?.get(productId)?.med14d
+              : null,
+            hasProduct && house === "horde" ? options.houseFloors?.get(productId)?.alliance ?? null : null
+          )
     });
   }
   return deals;

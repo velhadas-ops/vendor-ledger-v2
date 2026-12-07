@@ -138,7 +138,8 @@ export function ReverseFlipsView({
       if (next[item.id] !== undefined) {
         delete next[item.id];
       } else {
-        next[item.id] = item.qty;
+        // Default to realistic cheap-stack estimate so thin snipes don't overstate profit
+        next[item.id] = item.estCheapQty ?? item.qty;
       }
       return next;
     });
@@ -152,7 +153,7 @@ export function ReverseFlipsView({
   const selectTopN = (n: number) => {
     const next: Record<number, number> = {};
     for (const it of filtered.slice(0, n)) {
-      next[it.id] = it.qty;
+      next[it.id] = it.estCheapQty ?? it.qty;
     }
     setBasket(next);
   };
@@ -575,12 +576,32 @@ export function ReverseFlipsView({
                           >
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
                             <div className="min-w-0">
-                              <div className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>
-                                {item.name}
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>
+                                  {item.name}
+                                </span>
+                                {item.depthTier === "deep" ? (
+                                  <span
+                                    title="Market value (cheapest 15% of stock) is at or below vendor sellback — deep profitable stock"
+                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40"
+                                  >
+                                    Deep stock
+                                  </span>
+                                ) : (
+                                  <span
+                                    title="Only a thin slice (<15% of listed units) is priced below vendor sellback — expect fewer units than total listed"
+                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#f3c95f]/12 text-[#ffdf8e] border border-[#f3c95f]/30"
+                                  >
+                                    Thin snipe
+                                  </span>
+                                )}
                               </div>
                               <div className="text-[11px] text-[#909aa8]">
                                 #{item.id} <span className="fv-sep" /> {item.itemClass} <span className="fv-sep" />{" "}
                                 {item.qty.toLocaleString()} listed
+                                {item.estCheapQty && item.estCheapQty < item.qty
+                                  ? ` (~${item.estCheapQty} cheap)`
+                                  : ""}
                               </div>
                             </div>
                           </div>

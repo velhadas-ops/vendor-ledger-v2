@@ -1,11 +1,13 @@
 import { categoryOf } from "./opportunities.ts";
-import { copper, stockCoverage } from "./money.ts";
+import type { ItemHistorySummary } from "./history.ts";
+import { classicAhDeposit24h, copper, stockCoverage } from "./money.ts";
 import type {
   AuctionScan,
   CrossHouseDeal,
   CrossHouseSellability,
   HouseKey,
-  HouseScans
+  HouseScans,
+  SellbackCatalog
 } from "./types.ts";
 
 export const CROSS_HOUSES: Readonly<Record<HouseKey, string>> = Object.freeze({
@@ -96,7 +98,8 @@ export function evaluateCrossHouseSellability(
   buyHouse: HouseKey,
   sellHouse: HouseKey,
   sellItem: PlainMarketItem,
-  prices: Record<HouseKey, number | null>
+  prices: Record<HouseKey, number | null>,
+  hordeMed14d?: number | null
 ): SellabilityResult {
   const salePct = sellItem.saleRate !== null ? `${Math.round(sellItem.saleRate * 100)}% sell rate` : null;
 
@@ -186,6 +189,20 @@ export function evaluateCrossHouseSellability(
 
   // Selling on a main faction AH (Blackwater -> Horde or Blackwater -> Alliance)
   const destName = CROSS_HOUSES[sellHouse];
+  if (
+    sellHouse === "horde" &&
+    hordeMed14d &&
+    hordeMed14d > 0 &&
+    sellItem.floor >= Math.round(hordeMed14d * 1.65)
+  ) {
+    return {
+      otherFactionHouse: null,
+      otherFactionFloor: null,
+      buyerSavings: null,
+      sellability: "ghost",
+      sellabilityReason: `Horde 14d reset wall (${(sellItem.floor / hordeMed14d).toFixed(1)}× above 14d med ${copper(hordeMed14d)})`
+    };
+  }
   if (sellItem.market !== null && sellItem.floor > sellItem.market * 2.0) {
     return {
       otherFactionHouse: null,
@@ -239,7 +256,13 @@ export function evaluateCrossHouseSellability(
   };
 }
 
-export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal[] {
+export function buildCrossHouseDeals(
+  scans: Partial<HouseScans>,
+  options: {
+    historyMap?: Map<number, ItemHistorySummary> | null;
+    sellbacks?: SellbackCatalog | null;
+  } = {}
+): CrossHouseDeal[] {
   assertAlignedHouseSnapshots(scans);
   const markets: Record<HouseKey, Map<number, PlainMarketItem>> = {
     alliance: plainItems(scans.alliance),
@@ -251,6 +274,7 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
     ...markets.horde.keys(),
     ...markets.neutral.keys()
   ]);
+  const sellbackValues = options.sellbacks?.values || null;
 
   const deals: CrossHouseDeal[] = [];
   for (const id of ids) {
@@ -259,6 +283,9 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
       horde: markets.horde.get(id)?.floor ?? null,
       neutral: markets.neutral.get(id)?.floor ?? null
     };
+    const hist = options.historyMap?.get(id);
+    const hordeMed14d = hist && hist.daysCovered >= 4 ? hist.med14d : null;
+    const unitSellback = sellbackValues?.[id]?.[0] ? Number(sellbackValues[id][0]) : null;
     for (const [buyHouse, sellHouse] of CROSS_ROUTES) {
       const buyItem = markets[buyHouse].get(id);
       const sellItem = markets[sellHouse].get(id);
@@ -268,7 +295,13 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
       const profit = resaleAfterCut - buyItem.floor;
       if (profit <= 0) continue;
       const demand = sellItem.demand;
-      const sellabilityInfo = evaluateCrossHouseSellability(buyHouse, sellHouse, sellItem, prices);
+      const sellabilityInfo = evaluateCrossHouseSellability(
+        buyHouse,
+        sellHouse,
+        sellItem,
+        prices,
+        sellHouse === "horde" ? hordeMed14d : null
+      );
       deals.push({
         id,
         name: sellItem.name || buyItem.name,
@@ -292,6 +325,8 @@ export function buildCrossHouseDeals(scans: Partial<HouseScans>): CrossHouseDeal
         saleRate: sellItem.saleRate,
         market: sellItem.market,
         avgSale: sellItem.avgSale,
+        deposit24h: classicAhDeposit24h(unitSellback, sellHouse),
+        med14d: hordeMed14d,
         ...sellabilityInfo,
         prices
       });

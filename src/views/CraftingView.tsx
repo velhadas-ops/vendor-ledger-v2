@@ -18,6 +18,7 @@ import {
   filterCraftingDeals
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import type { ItemHistorySummary } from "../domain/history.ts";
 import { copper, speedLabel, stockDaysText } from "../domain/money.ts";
 import type {
   AuctionScan,
@@ -49,6 +50,7 @@ interface CraftingViewProps {
   onlineScan: AuctionScan | null;
   houseScans: HouseScans | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  historyMap?: Map<number, ItemHistorySummary>;
   localScan: AuctionScan | null;
   itemCatalog: ItemCatalog | null;
   vendors: VendorCatalog | null;
@@ -303,6 +305,26 @@ function RecipeExpandedDetail({
               <dt className="text-[#909aa8]">Market value</dt>
               <dd><Money value={deal.market} size="sm" tone="muted" /></dd>
             </div>
+            {deal.med14d && (
+              <div className="flex justify-between py-1.5">
+                <dt className="text-[#909aa8]">14-day median (Horde)</dt>
+                <dd><Money value={deal.med14d} size="sm" tone="gold" /></dd>
+              </div>
+            )}
+            {deal.deposit24h && !deal.vendorBeatsAh && (
+              <div className="flex justify-between py-1.5">
+                <dt className="text-[#909aa8]">
+                  24h AH deposit{deal.house === "neutral" ? " (BH 3×)" : ""}
+                </dt>
+                <dd>
+                  <Money
+                    value={deal.deposit24h}
+                    size="sm"
+                    tone={deal.demand !== null && deal.demand < 0.5 && deal.deposit24h >= 5000 ? "negative" : "muted"}
+                  />
+                </dd>
+              </div>
+            )}
             <div className="flex justify-between py-1.5">
               <dt className="text-[#909aa8]">On sale now</dt>
               <dd className="text-[#f1efe9] tabular">{deal.stockQty !== null ? `${deal.stockQty.toLocaleString()} units` : "—"}</dd>
@@ -423,6 +445,7 @@ export function CraftingView({
   onlineScan,
   houseScans,
   houseFloors,
+  historyMap,
   localScan,
   itemCatalog,
   vendors,
@@ -467,13 +490,15 @@ export function CraftingView({
         itemCatalog,
         vendors,
         sellbacks,
+        historyMap,
+        houseFloors,
         useVendorReagents,
         honoredDiscount
       });
     } catch {
       return [];
     }
-  }, [recipeData, selectedScan, house, itemCatalog, vendors, sellbacks, useVendorReagents, honoredDiscount]);
+  }, [recipeData, selectedScan, house, itemCatalog, vendors, sellbacks, historyMap, houseFloors, useVendorReagents, honoredDiscount]);
 
   const profCounts = useMemo(() => {
     const counts: Record<string, number> = { all: allDeals.length };

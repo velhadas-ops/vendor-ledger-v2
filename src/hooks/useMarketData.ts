@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { auctionatorToScan } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
 import { buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
+import { clearTooltipCache } from "../domain/itemTooltip.ts";
 import { buildItemLookup } from "../domain/lookup.ts";
 import { localObservationDate } from "../domain/money.ts";
 import { evaluateMarketRefresh } from "../domain/refreshSchedule.ts";
@@ -268,6 +269,7 @@ export function useMarketData(honoredDiscount: boolean) {
         }
         setPvpSet(pvp);
         setOnlineScan(scan);
+        clearTooltipCache();
         setLastUpdatedMs(Date.now());
         marketErrorRef.current = "";
         if (!recipeDataRef.current) void loadRecipes();
@@ -408,14 +410,16 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const activeScan = source === "local" ? localScan : onlineScan;
 
+  const historyMap = useMemo(() => buildHistoryMap(historyFeed), [historyFeed]);
+
   const opportunities = useMemo(() => {
     if (!activeScan || !vendors) return [];
     try {
-      return buildOpportunities(activeScan, vendors, { honoredDiscount, sellbacks });
+      return buildOpportunities(activeScan, vendors, { honoredDiscount, sellbacks, historyMap });
     } catch {
       return [];
     }
-  }, [activeScan, vendors, honoredDiscount, sellbacks]);
+  }, [activeScan, vendors, honoredDiscount, sellbacks, historyMap]);
 
   const firstAidBooks = useMemo(() => {
     if (!activeScan || !vendors) return [];
@@ -434,14 +438,17 @@ export function useMarketData(honoredDiscount: boolean) {
   const { crossHouseDeals, crossHouseAlignError } = useMemo(() => {
     if (!houseScans) return { crossHouseDeals: [], crossHouseAlignError: crossError };
     try {
-      return { crossHouseDeals: buildCrossHouseDeals(houseScans), crossHouseAlignError: crossError };
+      return {
+        crossHouseDeals: buildCrossHouseDeals(houseScans, { historyMap, sellbacks }),
+        crossHouseAlignError: crossError
+      };
     } catch (err) {
       return {
         crossHouseDeals: [],
         crossHouseAlignError: err instanceof Error ? err.message : String(err)
       };
     }
-  }, [houseScans, crossError]);
+  }, [houseScans, crossError, historyMap, sellbacks]);
 
   const lookupItems = useMemo(() => {
     const horde = activeScan ?? onlineScan;
@@ -449,8 +456,6 @@ export function useMarketData(honoredDiscount: boolean) {
     const neutral = houseScans?.neutral ?? null;
     return buildItemLookup({ horde, alliance, neutral }, localParsed, itemCatalog);
   }, [activeScan, onlineScan, houseScans, localParsed, itemCatalog]);
-
-  const historyMap = useMemo(() => buildHistoryMap(historyFeed), [historyFeed]);
 
   const houseFloors = useMemo(() => {
     const latestHorde = activeScan ?? onlineScan;

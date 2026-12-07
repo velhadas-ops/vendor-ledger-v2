@@ -472,11 +472,22 @@ export function buildForeverFallbackTooltip(
   return { id, name, quality, icon, source: "forever", lines };
 }
 
-const tooltipCache = new Map<number, ParsedItemTooltip>();
+const TOOLTIP_TTL_MS = 15 * 60_000;
+const tooltipCache = new Map<number, { at: number; data: ParsedItemTooltip }>();
 const inflight = new Map<number, Promise<ParsedItemTooltip>>();
 
+export function clearTooltipCache(): void {
+  tooltipCache.clear();
+}
+
 export function getCachedTooltip(id: number): ParsedItemTooltip | undefined {
-  return tooltipCache.get(id);
+  const hit = tooltipCache.get(id);
+  if (!hit) return undefined;
+  if (Date.now() - hit.at > TOOLTIP_TTL_MS) {
+    tooltipCache.delete(id);
+    return undefined;
+  }
+  return hit.data;
 }
 
 export async function fetchItemTooltip(
@@ -484,7 +495,7 @@ export async function fetchItemTooltip(
   fallbackMeta: { name?: string; quality?: number; icon?: string },
   ctx: ForeverTooltipContext
 ): Promise<ParsedItemTooltip> {
-  const cached = tooltipCache.get(id);
+  const cached = getCachedTooltip(id);
   if (cached) return cached;
 
   const existing = inflight.get(id);
@@ -501,7 +512,7 @@ export async function fetchItemTooltip(
         const data = (await res.json()) as UmbralTooltipPayload;
         if (data && Array.isArray(data.lines) && data.lines.length > 0) {
           const parsed = parseUmbralTooltipPayload(id, data);
-          tooltipCache.set(id, parsed);
+          tooltipCache.set(id, { at: Date.now(), data: parsed });
           return parsed;
         }
       }
@@ -510,7 +521,7 @@ export async function fetchItemTooltip(
     }
 
     const fallback = buildForeverFallbackTooltip(id, fallbackMeta, ctx);
-    tooltipCache.set(id, fallback);
+    tooltipCache.set(id, { at: Date.now(), data: fallback });
     return fallback;
   })().finally(() => {
     inflight.delete(id);

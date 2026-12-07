@@ -603,6 +603,17 @@ function classifyPreEventSignal(
   }
   const discountPct = median > 0 ? Math.round(((median - floor) / median) * 100) : 0;
 
+  // Crafting into a rising Faire-week price is the #1 live-DMF play — check BEFORE marking "spiked"!
+  if (craftProfit !== null && craftProfit >= 150) {
+    return {
+      signal: "craft-profit",
+      note:
+        change24 >= 20
+          ? `Craft into +${Math.round(change24)}% DMF demand surge`
+          : "Profitable to craft ahead of / during DMF",
+      discountPct
+    };
+  }
   if (change24 >= 40) {
     return {
       signal: "spiked",
@@ -616,9 +627,6 @@ function classifyPreEventSignal(
         ? `${discountPct}% below Horde median`
         : `${Math.round(change24)}% 24h dip`;
     return { signal: "buy-dip", note: `${why} — strong pre-DMF buy`, discountPct };
-  }
-  if (craftProfit !== null && craftProfit >= 200) {
-    return { signal: "craft-profit", note: "Profitable to craft ahead of DMF", discountPct };
   }
   if (demand >= 40) {
     return { signal: "stockpile", note: "High-velocity DMF staple near fair value", discountPct };
@@ -779,7 +787,7 @@ export function buildDarkmoonMarketReport(
         sig.signal === "craft-profit" && craftProfit
           ? craftProfit
           : Math.max(0, Math.floor(median * 0.95) - floor);
-      if (estProfit >= 200) {
+      if (estProfit >= 150) {
         topPlays.push({
           id: def.id,
           name: def.name,
@@ -793,6 +801,29 @@ export function buildDarkmoonMarketReport(
           estProfit,
           reason: sig.note,
           maxBuyCap: Math.max(1, Math.floor((median || floor) * 0.92)),
+          suggestedQty: def.turnInQty * 5
+        });
+      }
+    }
+
+    // Blackwater -> Horde DMF Turn-In arbitrage (e.g., cheaper Thorium Widgets on BH during Faire week)
+    const bhFloor = houseFloors?.get(def.id)?.neutral ?? null;
+    if (floor !== null && !evalHist.isWallTrap && bhFloor !== null && bhFloor > 0) {
+      const bhToHordeProfit = Math.floor(floor * 0.95) - bhFloor;
+      if (bhToHordeProfit >= 200 && bhToHordeProfit / bhFloor >= 0.06) {
+        topPlays.push({
+          id: def.id,
+          name: def.name,
+          icon: row.icon,
+          quality: row.quality,
+          kind: "turn-in",
+          badge: "BH → Horde",
+          signal: "buy-dip",
+          buyPrice: bhFloor,
+          refPrice: floor,
+          estProfit: bhToHordeProfit,
+          reason: `Buy cheaper on Blackwater AH → resell on Horde (${def.tier} turn-in)`,
+          maxBuyCap: Math.max(1, Math.floor(floor * 0.90)),
           suggestedQty: def.turnInQty * 5
         });
       }
@@ -1001,6 +1032,31 @@ export function buildDarkmoonMarketReport(
           reason: `${sig.note} (${def.role})`,
           maxBuyCap: Math.max(1, Math.floor((median || floor) * 0.92)),
           suggestedQty: def.group === "raw-mat" ? 100 : 10
+        });
+      }
+    }
+
+    // Horde -> Blackwater DMF Exclusive / Raw Mat spread (e.g., Dark Iron Ale Mug 2s Horde -> 33s BH)
+    const spBh = houseFloors?.get(def.id)?.neutral ?? null;
+    const spAlly = houseFloors?.get(def.id)?.alliance ?? null;
+    if (floor !== null && spBh !== null && spBh > 0) {
+      const hordeToBh = Math.floor(spBh * 0.85) - floor;
+      const allyAllows = spAlly === null || spBh <= Math.round(spAlly * 1.15);
+      if (hordeToBh >= 1500 && allyAllows && demand >= 5) {
+        topPlays.push({
+          id: def.id,
+          name: def.name,
+          icon: live?.icon || "",
+          quality: live?.quality ?? 1,
+          kind: def.group === "raw-mat" ? "raw-mat" : "exclusive",
+          badge: "Horde → BH",
+          signal: "buy-dip",
+          buyPrice: floor,
+          refPrice: spBh,
+          estProfit: hordeToBh,
+          reason: `Buy cheap on Horde → list on Blackwater (−15% cut · ${def.role})`,
+          maxBuyCap: Math.max(1, Math.floor(spBh * 0.70)),
+          suggestedQty: def.group === "raw-mat" ? 50 : 10
         });
       }
     }

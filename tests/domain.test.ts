@@ -26,6 +26,7 @@ import {
   tradePicks
 } from "../src/domain/opportunities.ts";
 import {
+  classicAhDeposit24h,
   copper,
   detectPriceAnomaly,
   effectiveVendorCost,
@@ -964,5 +965,57 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(tip.lines.some(l => l.tone === "split" && l.rightText === "Sword")).toBe(true);
     expect(tip.lines.some(l => l.tone === "sellprice" && l.copperValue === 87008)).toBe(true);
     expect(tip.lines.some(l => l.tone === "sellprice" && l.copperValue === 120_000_000)).toBe(true);
+  });
+
+  it("catches 1-hour buyout walls via 14d history, computes 3x BH deposits, and distinguishes deep vs thin reverse flips", () => {
+    // Ankh 39s buyout spike vs 18s 14d median -> flagged as spike even though today's mkt jumped to 39s!
+    const ankhAnomaly = detectPriceAnomaly(3900, 3900, 3900, 10, 1800);
+    expect(ankhAnomaly.level).toBe("spike");
+    expect(ankhAnomaly.reason).toContain("14-day median");
+
+    // Azure Gustwoven Hood 88g Horde vs 2.49g Alliance -> flagged as spike!
+    const hoodAnomaly = detectPriceAnomaly(880_700, 880_700, 880_700, 0, null, 24_900);
+    expect(hoodAnomaly.level).toBe("spike");
+
+    // Classic 24h AH deposit: 30% on Horde vs 90% (3x) on Blackwater
+    expect(classicAhDeposit24h(100_000, "horde")).toBe(30_000);
+    expect(classicAhDeposit24h(100_000, "neutral")).toBe(90_000);
+
+    // Reverse Flips: mkt <= sell = deep stock, mkt > sell = thin snipe
+    const revScan = makeScan([
+      [5530, "", "", "Blinding Powder", 1, "", 7, 99, 250, 250, 3000, 50, 0, 100, 0.5], // mkt 250 > sell 125 -> thin!
+      [7972, "", "", "Ichor of Undeath", 1, "", 7, 300, 380, 380, 1000, 40, 0, 100, 0.5] // mkt 380 <= sell 400 -> deep!
+    ]);
+    const rev = buildReverseOpportunities(revScan, {
+      values: {
+        5530: [125, "Blinding Powder", "Trade Goods"],
+        7972: [400, "Ichor of Undeath", "Trade Goods"]
+      }
+    });
+    expect(rev.find(r => r.id === 5530)?.depthTier).toBe("thin");
+    expect(rev.find(r => r.id === 5530)?.estCheapQty).toBeLessThanOrEqual(20);
+    expect(rev.find(r => r.id === 7972)?.depthTier).toBe("deep");
+
+    // Cross-House: Ornate Spyglass 4g Horde vs 23s Horde 14d median -> flagged as ghost reset wall!
+    const h = makeScan([[5507, "", "", "Ornate Spyglass", 1, "", 7, 40_000, 40_000, 40_000, 4, 4, 0, 10, 0.5]], { ts: 5000 });
+    const a = makeScan([[5507, "", "", "Ornate Spyglass", 1, "", 7, 3_000, 3_000, 3_000, 4, 4, 0, 10, 0.5]], { ts: 5000 });
+    const n = makeScan([[5507, "", "", "Ornate Spyglass", 1, "", 7, 2_000, 2_000, 2_000, 4, 4, 0, 10, 0.5]], { ts: 5000 });
+    const spyglassHist = buildHistoryMap({
+      days: [1, 2, 3, 4, 5].map(d => 1_796_000_000 + d * 86_400),
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "5507": [
+          [2300, 2300, 2300, 10],
+          [2300, 2300, 2300, 10],
+          [2400, 2400, 2400, 10],
+          [2200, 2200, 2200, 10],
+          [40000, 40000, 40000, 4]
+        ]
+      }
+    });
+    const chDeals = buildCrossHouseDeals({ horde: h, alliance: a, neutral: n }, { historyMap: spyglassHist });
+    const bhToHorde = chDeals.find(d => d.id === 5507 && d.sellHouse === "horde")!;
+    expect(bhToHorde.sellability).toBe("ghost");
+    expect(bhToHorde.sellabilityReason).toContain("14d reset wall");
   });
 });

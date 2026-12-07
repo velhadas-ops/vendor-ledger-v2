@@ -135,6 +135,9 @@ export interface ReverseOpportunityItem {
   icon: string;
   quality: number;
   qty: number;
+  market?: number;
+  depthTier?: "deep" | "thin";
+  estCheapQty?: number;
   source: PriceSourceKey;
 }
 
@@ -168,6 +171,8 @@ export interface CrossHouseDeal {
   buyerSavings: number | null;
   sellability: CrossHouseSellability;
   sellabilityReason: string;
+  deposit24h?: number | null;
+  med14d?: number | null;
   prices: Record<HouseKey, number | null>;
 }
 
@@ -237,6 +242,8 @@ export interface CraftingDeal {
   dailyPotential: number | null;
   cutPercent: number;
   house: CraftingHouseKey;
+  deposit24h?: number | null;
+  med14d?: number | null;
   anomaly: PriceAnomaly;
 }
 

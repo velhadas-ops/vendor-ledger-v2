@@ -182,6 +182,8 @@ export function App() {
         itemCatalog: market.itemCatalog,
         vendors: market.vendors,
         sellbacks: market.sellbacks,
+        historyMap: market.historyMap,
+        houseFloors: market.houseFloors,
         useVendorReagents: prefs.useVendorReagents,
         honoredDiscount: prefs.honoredDiscount
       });
@@ -195,6 +197,8 @@ export function App() {
     market.itemCatalog,
     market.vendors,
     market.sellbacks,
+    market.historyMap,
+    market.houseFloors,
     prefs.useVendorReagents,
     prefs.honoredDiscount
   ]);
@@ -530,7 +534,7 @@ export function App() {
                 triggeredAlerts.length > 0
                   ? `Triggered alerts: ${triggeredAlerts.map(a => a.itemName).join(", ")}`
                   : armedAlertCount > 0
-                    ? `${armedAlertCount} price ${armedAlertCount === 1 ? "alert" : "alerts"} armed · checked every 5m — click to manage`
+                    ? `${armedAlertCount} price ${armedAlertCount === 1 ? "alert" : "alerts"} armed · checked on each hourly AH publish — click to manage`
                     : "Price alerts (0 set) — click to add target-price alerts in Watchlist"
               }
               aria-label={
@@ -891,6 +895,7 @@ export function App() {
                 onlineScan={market.onlineScan}
                 houseScans={market.houseScans}
                 houseFloors={market.houseFloors}
+                historyMap={market.historyMap}
                 localScan={market.localScan}
                 itemCatalog={market.itemCatalog}
                 vendors={market.vendors}

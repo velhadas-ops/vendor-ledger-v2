@@ -1,3 +1,4 @@
+import type { ItemHistorySummary } from "./history.ts";
 import { detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
 import {
   GOLD_GOAL_VENDOR_ROUTES,
@@ -117,6 +118,7 @@ export function buildOpportunities(
     priceBasis?: string;
     honoredDiscount?: boolean;
     sellbacks?: SellbackCatalog | null;
+    historyMap?: Map<number, ItemHistorySummary> | null;
   } = {}
 ): OpportunityItem[] {
   const priceBasis = options.priceBasis || "minp";
@@ -192,7 +194,15 @@ export function buildOpportunities(
       vendorCount: Number(vendor.npccount) || null,
       allianceOnlyVendor: isLikelyAllianceOnlyVendor(vendor.npc, vendor.npccount, id),
       limitedStock: isLimitedStockVendorItem(id),
-      anomaly: detectPriceAnomaly(floor, market, median, change24)
+      anomaly: detectPriceAnomaly(
+        floor,
+        market,
+        median,
+        change24,
+        options.historyMap?.get(id)?.daysCovered && (options.historyMap.get(id)?.daysCovered ?? 0) >= 4
+          ? options.historyMap.get(id)?.med14d
+          : null
+      )
     });
   }
   return result;
@@ -380,6 +390,17 @@ export function buildReverseOpportunities(
     const scanName = indexes.name === undefined ? "" : String(row[indexes.name] || "");
     const profit = sell - ah;
     const qty = indexes.qty === undefined ? 0 : Number(row[indexes.qty]) || 0;
+    const market = indexes.mkt === undefined ? 0 : Number(row[indexes.mkt]) || 0;
+    // Umbral's mkt is the average of the cheapest 15% of listed units:
+    // If mkt <= sell, >=15% of listed stock is below vendor price ("deep");
+    // if mkt > sell, only a thin slice (<15% of stock) is actually below vendor price!
+    const depthTier: "deep" | "thin" = market > 0 && market <= sell ? "deep" : "thin";
+    const estCheapQty =
+      qty <= 0
+        ? 1
+        : depthTier === "deep"
+          ? Math.max(1, Math.min(qty, Math.ceil(qty * 0.25)))
+          : Math.max(1, Math.min(qty, Math.min(20, Math.ceil(qty * 0.05))));
     result.push({
       id,
       name: scanName && !/^Item #\d+$/.test(scanName) ? scanName : catalogName || `Item #${id}`,
@@ -393,6 +414,9 @@ export function buildReverseOpportunities(
       icon: indexes.icon === undefined ? "" : String(row[indexes.icon] || ""),
       quality: indexes.q === undefined ? 0 : Number(row[indexes.q]) || 0,
       qty,
+      market,
+      depthTier,
+      estCheapQty,
       source: scan.source || "api"
     });
   }

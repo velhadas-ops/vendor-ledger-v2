@@ -73,13 +73,62 @@ export function stockDaysText(days: number): string {
   return days > 0 && days < 0.1 ? "<0.1" : days.toLocaleString("en-US", { maximumFractionDigits: 1 });
 }
 
+/**
+ * Classic WoW 24-hour Auction House deposit:
+ * - Horde / Alliance: 30% of NPC vendor sellback (15% for 12h, 60% for 48h)
+ * - Blackwater (Neutral): 90% of NPC vendor sellback (3x faction AH!)
+ */
+export function classicAhDeposit24h(
+  sellbackCopper: number | null | undefined,
+  house: "horde" | "alliance" | "neutral" = "horde"
+): number | null {
+  const s = Number(sellbackCopper);
+  if (!Number.isFinite(s) || s <= 0) return null;
+  const rate = house === "neutral" ? 0.9 : 0.3;
+  return Math.max(1, Math.floor(s * rate));
+}
+
 export function detectPriceAnomaly(
   floor: number | null | undefined,
   market: number | null | undefined,
   median?: number | null,
-  change24?: number | null
+  change24?: number | null,
+  historyMed14d?: number | null,
+  allianceFloor?: number | null
 ): PriceAnomaly {
   const f = Number(floor) || 0;
+  const h14 = Number(historyMed14d) || 0;
+  const ally = Number(allianceFloor) || 0;
+
+  // Catch 1-hour buyout resets where today's mkt spiked alongside floor, but 14-day history exposes it
+  if (f > 0 && h14 > 0) {
+    const histRatio = f / h14;
+    if (histRatio >= 1.65) {
+      return {
+        level: "spike",
+        ratio: histRatio,
+        reason: `AH floor is ${histRatio.toFixed(1)}× its 14-day median (${copper(h14)}) — likely a temporary buyout reset.`
+      };
+    }
+    if (histRatio >= 1.35) {
+      return {
+        level: "elevated",
+        ratio: histRatio,
+        reason: `AH floor is ${histRatio.toFixed(1)}× its 14-day median (${copper(h14)}) — verify before buying.`
+      };
+    }
+  }
+
+  // Catch extreme single-faction resets vs Alliance (e.g., 88g Horde craft that sells for 2.5g on Alliance)
+  if (f > 0 && ally > 0 && f / ally >= 3.5 && f >= 50_000) {
+    const allyRatio = f / ally;
+    return {
+      level: "spike",
+      ratio: allyRatio,
+      reason: `Horde floor is ${allyRatio.toFixed(1)}× Alliance AH (${copper(ally)}) — likely a reset wall.`
+    };
+  }
+
   const ref = Number(market) > 0 ? Number(market) : Number(median) > 0 ? Number(median) : 0;
   if (f <= 0 || ref <= 0) {
     return { level: "ok", ratio: null, reason: "" };
