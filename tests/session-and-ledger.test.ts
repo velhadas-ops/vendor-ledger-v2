@@ -253,4 +253,40 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(res.skippedLiveOnlyCount).toBe(0);
     expect(res.plays.map(p => p.itemId)).toContain(5555);
   });
+
+  it("never leaks neutral -> alliance routes into a Horde player's Session Queue", () => {
+    const allianceOnlyRoute: CrossHouseDeal = {
+      ...sampleBwArb,
+      id: 255729,
+      name: "Manual: Major Healing Potion",
+      buyHouse: "neutral",
+      sellHouse: "alliance",
+      buy: 70_099,
+      resale: 179_999,
+      resaleAfterCut: 170_999,
+      profit: 100_900,
+      roi: 1.44,
+      prices: { horde: 29_995, neutral: 70_099, alliance: 179_999 }
+    };
+    const res = buildSessionQueue(
+      {
+        craftingDeals: [],
+        crossHouseDeals: [allianceOnlyRoute],
+        opportunities: [],
+        darkmoonReport: null,
+        historicalDips: [],
+        sniperDeals: [],
+        reverseOpportunities: [],
+        historyMap: null,
+        houseFloors: new Map([[255729, { horde: 29_995, neutral: 70_099, alliance: 179_999 }]])
+      },
+      {
+        budgetGold: 500,
+        useBlackwater: true,
+        myProfessions: {},
+        isLocalLiveScan: false
+      }
+    );
+    expect(res.plays.map(p => p.itemId)).not.toContain(255729);
+  });
 });

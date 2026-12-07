@@ -533,7 +533,7 @@ export function SniperView({
               <strong className="text-[#ffdf8e]">Hourly web snapshot active:</strong> fast BoE &amp; DE snipes often sell in minutes. Load your fresh <code className="text-[#ffdf8e]">Auctionator.lua</code> for live prices or copy the Auctionator Shopping List to scan live in-game.
             </span>
             {onLoadAuctionatorFile && (
-              <label className="fv-btn-gold px-2.5 py-1 rounded-[6px] text-[11px] font-semibold cursor-pointer shrink-0">
+              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[#f3c95f]/18 text-[#ffdf8e] border border-[#f3c95f]/45 hover:bg-[#f3c95f]/28 transition-colors cursor-pointer shrink-0">
                 Load Auctionator.lua
                 <input
                   type="file"

@@ -208,13 +208,15 @@ export function buildSessionQueue(
     });
   }
 
-  // 2. BLACKWATER ↔ HORDE ARB (Durable edge — most players never run to Booty Bay)
+  // 2. BLACKWATER ↔ HORDE ARB (Durable edge — strictly Horde ↔ BW, never Alliance-only routes)
   if (opts.useBlackwater) {
     for (const deal of sources.crossHouseDeals) {
       if (ignored?.has(deal.id)) continue;
       if (deal.sellability === "ghost") continue;
-      const isBwRoute = deal.buyHouse === "neutral" || deal.sellHouse === "neutral";
-      if (!isBwRoute) continue;
+      const isHordeBwRoute =
+        (deal.buyHouse === "neutral" && deal.sellHouse === "horde") ||
+        (deal.buyHouse === "horde" && deal.sellHouse === "neutral");
+      if (!isHordeBwRoute) continue;
       if (deal.profit < 20_000 || deal.roi < 0.2) continue;
       if (deal.demand < 3 || deal.buyQty < 1) continue;
 

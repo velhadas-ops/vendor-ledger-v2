@@ -397,12 +397,12 @@ export function SessionQueueView({
           <table className="w-full text-left border-collapse">
             <thead className="fv-table-head">
               <tr>
-                <th className="py-2.5 pl-3 pr-2">Play &amp; Action Step</th>
-                <th className="py-2.5 px-2 text-right">Horde / BW</th>
-                <th className="py-2.5 px-2 text-right">Buy Qty &amp; Cost</th>
-                <th className="py-2.5 px-2 text-right">Est. Net Profit</th>
-                <th className="py-2.5 px-2">Sell Timing</th>
-                <th className="py-2.5 pl-2 pr-3 text-right">Execute</th>
+                <th className="py-2.5 pl-2.5 pr-1.5">Play &amp; Action</th>
+                <th className="py-2.5 px-1.5 text-right">Horde / BW</th>
+                <th className="py-2.5 px-1.5 text-right">Qty &amp; Cost</th>
+                <th className="py-2.5 px-1.5 text-right">Est. Profit</th>
+                <th className="py-2.5 px-1.5">Timing</th>
+                <th className="py-2.5 pl-1.5 pr-2.5 text-right">Action</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[rgba(168,186,206,0.08)] text-[12px]">
@@ -430,8 +430,8 @@ export function SessionQueueView({
                           open ? "bg-[#151b26]" : "hover:bg-[#121721]"
                         }`}
                       >
-                        <td className="py-2.5 pl-3 pr-2">
-                          <div className="flex items-start gap-2 min-w-0">
+                        <td className="py-2 pl-2.5 pr-1.5">
+                          <div className="flex items-start gap-1.5 min-w-0">
                             <span className="text-[#596272] mt-1 shrink-0">
                               {open ? (
                                 <ChevronDown className="w-3.5 h-3.5" />
@@ -439,44 +439,44 @@ export function SessionQueueView({
                                 <ChevronRight className="w-3.5 h-3.5" />
                               )}
                             </span>
-                            <span className="w-5 text-[11px] font-bold text-[#667080] tabular mt-1 shrink-0">
+                            <span className="w-4 text-[10.5px] font-bold text-[#667080] tabular mt-1 shrink-0">
                               {idx + 1}.
                             </span>
                             <ItemIcon icon={play.icon} quality={play.quality} size="sm" />
                             <div className="min-w-0">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                              <div className="flex flex-wrap items-center gap-1">
                                 <span
                                   data-item-id={play.itemId}
                                   data-item-name={play.name}
                                   data-item-quality={play.quality}
                                   data-item-icon={play.icon}
-                                  className={`font-semibold truncate max-w-[230px] ${rarityTextClass(
+                                  className={`font-semibold truncate max-w-[175px] ${rarityTextClass(
                                     play.quality
                                   )}`}
                                 >
                                   {play.name}
                                 </span>
                                 <span
-                                  className={`px-1.5 py-[1px] rounded-[4px] border text-[10px] font-semibold whitespace-nowrap ${
+                                  className={`px-1.5 py-[1px] rounded-[4px] border text-[9.5px] font-semibold whitespace-nowrap ${
                                     STRATEGY_PILL[play.strategy]
                                   }`}
                                 >
                                   {play.strategyLabel}
                                 </span>
                                 {play.ledgerBadge === "proven" && (
-                                  <span className="px-1.5 py-[1px] rounded-[4px] bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/35 text-[9.5px] font-bold">
+                                  <span className="px-1 py-[1px] rounded-[4px] bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/35 text-[9px] font-bold">
                                     PROVEN
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#8c96a4] mt-0.5 truncate max-w-[380px]">
+                              <div className="text-[10.5px] text-[#8c96a4] mt-0.5 truncate max-w-[245px]">
                                 {play.actionStep}
                               </div>
                             </div>
                           </div>
                         </td>
 
-                        <td className="py-2 px-2 text-right whitespace-nowrap">
+                        <td className="py-2 px-1.5 text-right whitespace-nowrap">
                           <DualHousePrice
                             hordeFloor={play.hordeFloor}
                             bwFloor={play.bwFloor}
@@ -484,29 +484,29 @@ export function SessionQueueView({
                           />
                         </td>
 
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                          <div className="font-bold text-[#f1efe9]">
+                        <td className="py-2 px-1.5 text-right whitespace-nowrap tabular">
+                          <div className="font-bold text-[#f1efe9] text-[11.5px]">
                             {play.qty}×{" "}
                             <span className="font-normal text-[#848e9c]">
                               @ <Money value={play.unitCost} size="xs" tone="muted" />
                             </span>
                           </div>
                           <div className="text-[11px] mt-0.5">
-                            <Money value={play.totalCost} size="sm" tone="gold" />
+                            <Money value={play.totalCost} size="xs" tone="gold" />
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                          <Money value={play.totalProfit} size="sm" tone="positive" sign="+" />
-                          <div className="text-[10.5px] text-[#848e9c] mt-0.5">
+                        <td className="py-2 px-1.5 text-right whitespace-nowrap tabular">
+                          <Money value={play.totalProfit} size="xs" tone="positive" sign="+" />
+                          <div className="text-[10px] text-[#848e9c] mt-0.5">
                             +{Math.round(play.roi * 100)}% ·{" "}
                             {play.demand >= 10 ? `${Math.round(play.demand)}/d` : `${play.demand.toFixed(1)}/d`}
                           </div>
                         </td>
 
-                        <td className="py-2.5 px-2 whitespace-nowrap">
+                        <td className="py-2 px-1.5 whitespace-nowrap">
                           <span
-                            className={`inline-block px-2 py-0.5 rounded-[5px] border text-[10.5px] font-semibold ${
+                            className={`inline-block px-1.5 py-0.5 rounded-[5px] border text-[10px] font-semibold ${
                               play.timingAction === "sell-now"
                                 ? "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/35"
                                 : play.timingAction === "hold"
@@ -520,15 +520,15 @@ export function SessionQueueView({
                           </span>
                         </td>
 
-                        <td className="py-2.5 pl-2 pr-3 text-right whitespace-nowrap">
-                          <div className="inline-flex items-center gap-1.5">
+                        <td className="py-2 pl-1.5 pr-2.5 text-right whitespace-nowrap">
+                          <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
                               onClick={e => {
                                 e.stopPropagation();
                                 handleLogBuy(play);
                               }}
-                              className={`px-2.5 py-1 rounded-[6px] text-[11px] font-semibold inline-flex items-center gap-1 border cursor-pointer transition-colors ${
+                              className={`px-2 py-1 rounded-[6px] text-[10.5px] font-semibold inline-flex items-center gap-1 border cursor-pointer transition-colors ${
                                 logged
                                   ? "bg-[#8fd494]/16 text-[#9ee0ad] border-[#8fd494]/40"
                                   : "fv-btn-gold"
@@ -542,7 +542,7 @@ export function SessionQueueView({
                               ) : (
                                 <>
                                   <PlusCircle className="w-3 h-3" />
-                                  Log Buy
+                                  Log
                                 </>
                               )}
                             </button>
@@ -553,7 +553,7 @@ export function SessionQueueView({
                                 e.stopPropagation();
                                 onToggleIgnore(play.itemId);
                               }}
-                              className="p-1.5 rounded-[6px] text-[#667080] hover:text-[#f07a62] hover:bg-[#1a202b] cursor-pointer"
+                              className="p-1 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#1a202b] cursor-pointer"
                             >
                               <EyeOff className="w-3.5 h-3.5" />
                             </button>
