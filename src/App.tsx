@@ -260,8 +260,8 @@ export function App() {
   const deKeyMatPrices = useMemo(() => listKeyDeMatPrices(deMatPrices), [deMatPrices]);
 
   const disenchantSnipes = useMemo(
-    () => buildDisenchantSnipes(market.activeScan ?? market.onlineScan, deMatPrices),
-    [market.activeScan, market.onlineScan, deMatPrices]
+    () => buildDisenchantSnipes(market.activeScan ?? market.onlineScan, deMatPrices, market.houseScans),
+    [market.activeScan, market.onlineScan, deMatPrices, market.houseScans]
   );
 
   const craftDeShuffles = useMemo(
@@ -271,7 +271,8 @@ export function App() {
         vendors: market.vendors,
         honoredDiscount: prefs.honoredDiscount,
         useVendorReagents: prefs.useVendorReagents,
-        matPrices: deMatPrices
+        matPrices: deMatPrices,
+        houseScans: market.houseScans
       }),
     [
       market.recipeData,
@@ -281,7 +282,8 @@ export function App() {
       market.vendors,
       prefs.honoredDiscount,
       prefs.useVendorReagents,
-      deMatPrices
+      deMatPrices,
+      market.houseScans
     ]
   );
 

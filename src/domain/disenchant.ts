@@ -1,6 +1,6 @@
 import { effectiveVendorCost } from "./money.ts";
 import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
-import type { AuctionScan, CraftingRecipeFeed, ItemCatalog, VendorCatalog } from "./types.ts";
+import type { AuctionScan, CraftingRecipeFeed, HouseKey, ItemCatalog, VendorCatalog } from "./types.ts";
 
 export interface DeMatInfo {
   id: number;
@@ -204,6 +204,11 @@ export interface DisenchantDeal {
   yields: DeYieldLine[];
   primaryMatId: number;
   primaryMatName: string;
+  hordeFloor: number | null;
+  hordeQty: number;
+  bhFloor: number | null; // Blackwater (Neutral) AH floor if listed
+  bhQty: number;
+  allianceFloor: number | null;
 }
 
 export interface DisenchantFilterState {
@@ -331,13 +336,40 @@ export function evaluateDisenchantValue(
   return { gross, net, yields };
 }
 
+interface ScanFloorEntry {
+  floor: number;
+  qty: number;
+}
+
+function indexScanFloorsById(scan: AuctionScan | null | undefined): Map<number, ScanFloorEntry> {
+  const map = new Map<number, ScanFloorEntry>();
+  if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return map;
+  const idx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
+  if (idx.id === undefined || idx.minp === undefined) return map;
+
+  for (const row of scan.rows) {
+    const id = Number(row[idx.id]);
+    const floor = Number(row[idx.minp]);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
+    const qty = Math.max(1, idx.qty === undefined ? 1 : Number(row[idx.qty]) || 1);
+    const prev = map.get(id);
+    if (!prev) {
+      map.set(id, { floor, qty });
+    } else {
+      map.set(id, { floor: Math.min(prev.floor, floor), qty: prev.qty + qty });
+    }
+  }
+  return map;
+}
+
 /**
  * Mode A: Scans live Horde AH gear listings for items whose Net Expected DE Value (-5%)
  * exceeds their current AH buyout floor.
  */
 export function buildDisenchantSnipes(
   hordeScan: AuctionScan | null | undefined,
-  matPrices?: Map<number, number>
+  matPrices?: Map<number, number>,
+  houseScans?: Partial<Record<HouseKey, AuctionScan>> | null
 ): DisenchantDeal[] {
   if (!Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) return [];
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -347,6 +379,10 @@ export function buildDisenchantSnipes(
 
   const prices = matPrices ?? extractDeMatPrices(hordeScan);
   if (prices.size === 0) return [];
+
+  const hordeFloors = indexScanFloorsById(hordeScan);
+  const bhFloors = indexScanFloorsById(houseScans?.neutral);
+  const allianceFloors = indexScanFloorsById(houseScans?.alliance);
 
   const bestById = new Map<number, DisenchantDeal>();
 
@@ -374,6 +410,9 @@ export function buildDisenchantSnipes(
     if (prev && prev.cost <= floor) continue;
 
     const primary = evalDe.yields[0];
+    const hInfo = hordeFloors.get(id);
+    const bhInfo = bhFloors.get(id);
+    const aInfo = allianceFloors.get(id);
     bestById.set(id, {
       id,
       name: String(row[idx.name] || `Item #${id}`),
@@ -392,7 +431,12 @@ export function buildDisenchantSnipes(
       totalProfit: profit * qty,
       yields: evalDe.yields,
       primaryMatId: primary?.matId ?? 0,
-      primaryMatName: primary?.shortName ?? ""
+      primaryMatName: primary?.shortName ?? "",
+      hordeFloor: hInfo?.floor ?? floor,
+      hordeQty: hInfo?.qty ?? qty,
+      bhFloor: bhInfo?.floor ?? null,
+      bhQty: bhInfo?.qty ?? 0,
+      allianceFloor: aInfo?.floor ?? null
     });
   }
 
@@ -412,6 +456,7 @@ export function buildCraftDisenchantShuffles(
     honoredDiscount?: boolean;
     useVendorReagents?: boolean;
     matPrices?: Map<number, number>;
+    houseScans?: Partial<Record<HouseKey, AuctionScan>> | null;
   } = {}
 ): DisenchantDeal[] {
   if (!Array.isArray(recipeFeed?.recipes) || !Array.isArray(hordeScan?.fields) || !Array.isArray(hordeScan?.rows)) {
@@ -420,6 +465,10 @@ export function buildCraftDisenchantShuffles(
 
   const matPrices = options.matPrices ?? extractDeMatPrices(hordeScan);
   if (matPrices.size === 0) return [];
+
+  const hordeFloors = indexScanFloorsById(hordeScan);
+  const bhFloors = indexScanFloorsById(options.houseScans?.neutral);
+  const allianceFloors = indexScanFloorsById(options.houseScans?.alliance);
 
   // Index live Horde AH prices + gear metadata (cls, q, ilvl, icon, name)
   const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -502,6 +551,9 @@ export function buildCraftDisenchantShuffles(
 
     seenProduct.add(productId);
     const primary = evalDe.yields[0];
+    const hInfo = hordeFloors.get(productId);
+    const bhInfo = bhFloors.get(productId);
+    const aInfo = allianceFloors.get(productId);
     deals.push({
       id: productId,
       name: recipe.name || meta.name,
@@ -523,7 +575,12 @@ export function buildCraftDisenchantShuffles(
       totalProfit: profit,
       yields: evalDe.yields,
       primaryMatId: primary?.matId ?? 0,
-      primaryMatName: primary?.shortName ?? ""
+      primaryMatName: primary?.shortName ?? "",
+      hordeFloor: hInfo?.floor ?? null,
+      hordeQty: hInfo?.qty ?? 0,
+      bhFloor: bhInfo?.floor ?? null,
+      bhQty: bhInfo?.qty ?? 0,
+      allianceFloor: aInfo?.floor ?? null
     });
   }
 

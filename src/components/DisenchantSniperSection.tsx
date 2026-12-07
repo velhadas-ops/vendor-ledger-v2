@@ -26,7 +26,7 @@ import { CopyButton } from "./CopyButton.tsx";
 import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
 import { ProfitCell } from "./ProfitCell.tsx";
-import { WowIcon } from "./WowIcon.tsx";
+import { HOUSE_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface DisenchantSniperSectionProps {
   ahDeals: DisenchantDeal[];
@@ -616,6 +616,84 @@ export function DisenchantSniperSection({
                                   {deal.reagentsSummary}
                                 </div>
                               )}
+
+                              {/* Auction House Prices: Horde AH & Blackwater (BH) */}
+                              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                                <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,80,63,0.26)] flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <WowIcon icon={HOUSE_ICONS.horde} size={20} ring="horde" />
+                                    <div className="min-w-0">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#e0503f]">
+                                        Horde AH
+                                      </div>
+                                      <div className="text-[10.5px] text-[#667080] tabular">
+                                        {deal.hordeFloor !== null ? `${deal.hordeQty} listed` : "Not listed"}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    {deal.hordeFloor !== null ? (
+                                      <>
+                                        <Money value={deal.hordeFloor} size="sm" />
+                                        {deal.source === "craft" && Math.floor(deal.hordeFloor * 0.95) > deal.expectedDeNet && (
+                                          <div className="text-[10px] font-semibold text-[#ffdf8e]">Sell on AH instead</div>
+                                        )}
+                                      </>
+                                    ) : (
+                                      <span className="text-[#667080]">—</span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,173,74,0.28)] flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <WowIcon icon={HOUSE_ICONS.neutral} size={20} ring="neutral" />
+                                    <div className="min-w-0">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#e0ad4a]">
+                                        Blackwater (BH)
+                                      </div>
+                                      <div className="text-[10.5px] text-[#667080] tabular">
+                                        {deal.bhFloor !== null ? `${deal.bhQty} listed` : "Not listed"}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    {deal.bhFloor !== null ? (
+                                      <>
+                                        <Money value={deal.bhFloor} size="sm" tone="gold" />
+                                        {deal.bhFloor < deal.expectedDeNet ? (
+                                          <div className="text-[10px] font-semibold text-[#8fd494]">DE profit on BH</div>
+                                        ) : Math.floor(deal.bhFloor * 0.85) > deal.expectedDeNet ? (
+                                          <div className="text-[10px] font-semibold text-[#ffdf8e]">Worth more on BH</div>
+                                        ) : null}
+                                      </>
+                                    ) : (
+                                      <span className="text-[#667080]">—</span>
+                                    )}
+                                  </div>
+                                </div>
+
+                                <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(79,147,234,0.22)] flex items-center justify-between gap-2">
+                                  <div className="flex items-center gap-2 min-w-0">
+                                    <WowIcon icon={HOUSE_ICONS.alliance} size={20} ring="alliance" />
+                                    <div className="min-w-0">
+                                      <div className="text-[10px] font-bold uppercase tracking-wider text-[#7ab3f8]">
+                                        Alliance AH
+                                      </div>
+                                      <div className="text-[10.5px] text-[#667080]">
+                                        {deal.allianceFloor !== null ? "Reference floor" : "Not listed"}
+                                      </div>
+                                    </div>
+                                  </div>
+                                  <div className="text-right shrink-0">
+                                    {deal.allianceFloor !== null ? (
+                                      <Money value={deal.allianceFloor} size="sm" tone="muted" />
+                                    ) : (
+                                      <span className="text-[#667080]">—</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                                 {deal.yields.map(y => (

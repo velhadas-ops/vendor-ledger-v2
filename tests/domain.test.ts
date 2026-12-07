@@ -776,7 +776,16 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     const matPrices = extractDeMatPrices(scan);
     expect(matPrices.get(16202)).toBe(15000); // 45,000 / 3 = 15,000 > 10,000
 
-    const snipes = buildDisenchantSnipes(scan, matPrices);
+    const bhScan: AuctionScan = {
+      ts: 1_700_000_000,
+      fields: ["id", "bkey", "sfx", "name", "q", "icon", "cls", "ilvl", "minp", "mkt", "qty"],
+      rows: [
+        [15001, "", "", "Cheap Green Axe of the Owl", 2, "", 2, 58, 18000, 18000, 3],
+        [15002, "", "", "Runecloth Tunic", 2, "", 4, 58, 25000, 25000, 2]
+      ]
+    };
+
+    const snipes = buildDisenchantSnipes(scan, matPrices, { neutral: bhScan });
     const axe = snipes.find(d => d.id === 15001)!;
     expect(axe).toBeDefined();
     expect(axe.category).toBe("weapon");
@@ -785,6 +794,9 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
     expect(axe.expectedDeGross).toBe(53725);
     expect(axe.expectedDeNet).toBe(Math.floor(53725 * 0.95));
     expect(axe.profit).toBe(Math.floor(53725 * 0.95) - 20000);
+    expect(axe.hordeFloor).toBe(20000);
+    expect(axe.bhFloor).toBe(18000);
+    expect(axe.bhQty).toBe(3);
 
     const recipes: CraftingRecipeFeed = {
       recipes: [
@@ -799,11 +811,13 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
         }
       ]
     };
-    const shuffles = buildCraftDisenchantShuffles(recipes, scan, { matPrices });
+    const shuffles = buildCraftDisenchantShuffles(recipes, scan, { matPrices, houseScans: { neutral: bhScan } });
     expect(shuffles).toHaveLength(1);
     expect(shuffles[0].source).toBe("craft");
     expect(shuffles[0].cost).toBe(6000);
     expect(shuffles[0].profit).toBeGreaterThan(10000);
+    expect(shuffles[0].hordeFloor).toBe(10000);
+    expect(shuffles[0].bhFloor).toBe(25000);
 
     const skillFiltered = filterDisenchantDeals(snipes, { maxEnchantingSkill: 175 });
     expect(skillFiltered).toHaveLength(0);
