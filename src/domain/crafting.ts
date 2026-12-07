@@ -35,6 +35,20 @@ export const CRAFTING_PROFESSIONS: Readonly<Record<CraftingProfession, string>> 
   mining: "Smelting"
 });
 
+/**
+ * Single source of truth for whether a crafting deal sells reliably on the AH.
+ * High-volume commodities & cooldown crafts (Mooncloth 100+/d, Arcanite Bar 110+/d,
+ * Essences 240+/d) naturally carry 3–8d of total 48h auction depth while selling within hours.
+ */
+export function isCraftingDealLiquid(deal: CraftingDeal): boolean {
+  if (deal.vendorBeatsAh) return true;
+  if (deal.stockDays === null || !Number.isFinite(deal.stockDays)) return false;
+  const demand = deal.demand ?? 0;
+  if (deal.cooldownHours !== null && demand >= 5 && deal.stockDays <= 8) return true;
+  if (demand >= 50 && deal.stockDays <= 8) return true;
+  return demand >= 10 && deal.stockDays <= 7;
+}
+
 // Seasonal / holiday-only vendor items that are unavailable most of the year.
 const SEASONAL_VENDOR_REAGENTS: ReadonlySet<number> = new Set([
   17194, // Holiday Spices

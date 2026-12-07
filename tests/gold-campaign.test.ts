@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { isCraftingDealLiquid } from "../src/domain/crafting.ts";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
 import { tradePicks } from "../src/domain/opportunities.ts";
 import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "../src/domain/vendorWaypoints.ts";
@@ -505,5 +506,41 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
       }
     );
     expect(plan.plays.map(p => p.itemId)).toEqual([opp.id]);
+  });
+
+  it("keeps high-volume cooldown crafts like Mooncloth (104/d, 3.2d stock) and Arcanite Bar (112/d, 4.3d stock) in Crafting 'Sells well' & Gold Goal while excluding slow gear", () => {
+    const liveMooncloth: CraftingDeal = { ...craft, demand: 104.2, stockQty: 338, stockDays: 3.24 };
+    const slowArchmage: CraftingDeal = {
+      ...craft,
+      id: 14143,
+      productId: 14143,
+      name: "Belt of the Archmage",
+      cooldownHours: null,
+      cooldownDays: null,
+      demand: 0.1,
+      stockQty: 8,
+      stockDays: 77.8
+    };
+
+    expect(isCraftingDealLiquid(liveMooncloth)).toBe(true);
+    expect(isCraftingDealLiquid(slowArchmage)).toBe(false);
+
+    const plan = buildGoldCampaign(
+      {
+        opportunities: [],
+        craftingDeals: [liveMooncloth, slowArchmage],
+        crossHouseDeals: [],
+        reverseOpportunities: [],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 100,
+        workingCapitalGold: "",
+        strategies: { crafting: true, crossHouse: false, vendor: false, reverse: false },
+        professions: ["tailoring"]
+      }
+    );
+    expect(plan.plays.map(p => p.itemId)).toEqual([14342]);
   });
 });

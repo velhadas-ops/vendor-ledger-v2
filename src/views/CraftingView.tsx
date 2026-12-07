@@ -15,7 +15,8 @@ import {
   buildCraftingDeals,
   CRAFTING_HOUSES,
   CRAFTING_PROFESSIONS,
-  filterCraftingDeals
+  filterCraftingDeals,
+  isCraftingDealLiquid
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import { getDurotarFavorInfo } from "../domain/durotarSupply.ts";
@@ -570,7 +571,7 @@ export function CraftingView({
       if (hideSpikes && d.anomaly.level === "spike") continue;
       if (d.profit !== null && d.profit > 0) {
         profitable++;
-        const isFastAh = !d.vendorBeatsAh && (d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3;
+        const isFastAh = !d.vendorBeatsAh && isCraftingDealLiquid(d);
         if (d.vendorBeatsAh) vendorShuffles++;
         if (isFastAh) sellsWell++;
         if (isFastAh || d.vendorBeatsAh) {
@@ -608,7 +609,7 @@ export function CraftingView({
     setMinProfit("0.05");
     setMinDaily("10");
     setMinSaleRate(33);
-    setMaxStockDays("3");
+    setMaxStockDays("7");
     setSort("dailyPotential");
     setDirection("desc");
     setLimit(60);
@@ -655,7 +656,7 @@ export function CraftingView({
       {
         id: "hot",
         title: "Sells well",
-        subtitle: "Profitable · ≥10 est. sales/day · ≤3d listed stock",
+        subtitle: "Profitable · ≥10 sales/day (≤7d stock) or liquid cooldowns (≤8d stock)",
         tone: "up",
         all: []
       },
@@ -693,7 +694,7 @@ export function CraftingView({
       if (d.profit === null) buckets[4].all.push(d);
       else if (d.profit <= 0) buckets[3].all.push(d);
       else if (d.vendorBeatsAh) buckets[1].all.push(d);
-      else if ((d.demand ?? 0) >= 10 && d.stockDays !== null && d.stockDays <= 3) buckets[0].all.push(d);
+      else if (isCraftingDealLiquid(d)) buckets[0].all.push(d);
       else buckets[2].all.push(d);
     }
 

@@ -9,7 +9,7 @@ import type {
 import { copper, speedBand } from "./money.ts";
 import { vendorWaypoint } from "./vendorWaypoints.ts";
 import { CROSS_HOUSES } from "./crossHouse.ts";
-import { CRAFTING_PROFESSIONS } from "./crafting.ts";
+import { CRAFTING_PROFESSIONS, isCraftingDealLiquid } from "./crafting.ts";
 import type { SniperDeal } from "./sniper.ts";
 
 export type CampaignStrategy = "vendor" | "crafting" | "crossHouse" | "reverse" | "sniper";
@@ -308,12 +308,12 @@ export function buildGoldCampaign(
       deal.cooldownHours !== null &&
       deal.profit >= 5000 &&
       (deal.demand ?? 0) >= 3 &&
-      (deal.vendorBeatsAh || isFastOrSteady(deal.stockDays));
+      (deal.vendorBeatsAh || isFastOrSteady(deal.stockDays) || isCraftingDealLiquid(deal));
     const isFastCraft =
       !deal.vendorBeatsAh &&
       deal.profit >= 1000 &&
       (deal.demand ?? 0) >= 8 &&
-      isFastOrSteady(deal.stockDays);
+      (isFastOrSteady(deal.stockDays) || isCraftingDealLiquid(deal));
 
     if (!isInstantVendor && !isCooldownGold && !isFastCraft) continue;
 
