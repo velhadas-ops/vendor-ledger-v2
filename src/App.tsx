@@ -836,6 +836,7 @@ export function App() {
             {view === "events" && (
               <EventsView
                 report={darkmoonReport}
+                houseFloors={market.houseFloors}
                 nowMs={nowMs}
                 loading={market.loading}
                 watchlistSet={watchlistSet}

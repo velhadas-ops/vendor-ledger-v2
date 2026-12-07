@@ -1,4 +1,4 @@
-import { Fragment, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import {
   Calendar,
   ChevronDown,
@@ -8,6 +8,8 @@ import {
   Layers,
   MapPin,
   Package,
+  RotateCcw,
+  Search,
   Sparkles,
   Star,
   Ticket,
@@ -18,10 +20,12 @@ import { buildAuctionatorCappedShoppingList } from "../domain/csv.ts";
 import {
   getDarkmoonSchedule,
   type DarkmoonMarketReport,
+  type DmfTopPlay,
   type DmfTurnInDef,
   type EventBuySignal
 } from "../domain/events.ts";
 import { roiPercent } from "../domain/money.ts";
+import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
@@ -29,10 +33,11 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
-import { DESK_ICONS } from "../components/WowIcon.tsx";
+import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface EventsViewProps {
   report: DarkmoonMarketReport;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   nowMs: number;
   loading: boolean;
   watchlistSet: ReadonlySet<number>;
@@ -40,8 +45,11 @@ interface EventsViewProps {
 }
 
 type EventsSubTab = "plays" | "turnins" | "decks" | "mats";
+type PlayKindFilter = "all" | DmfTopPlay["kind"];
+type PlaySortKey = "profit" | "roi" | "buyPrice" | "refPrice" | "name";
 type TierFilter = "all" | DmfTurnInDef["tier"];
-type TurnInSort = "costPerTicket" | "floor" | "craftProfit" | "demand" | "change24";
+type TurnInSort = "craftProfit" | "costPerTicket" | "floor" | "demand" | "name";
+type MatSort = "upside" | "change24" | "floor" | "demand" | "name";
 
 function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string }) {
   const styles: Record<EventBuySignal, { cls: string; text: string }> = {
@@ -68,33 +76,119 @@ function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string
   };
   const s = styles[signal];
   return (
-    <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-semibold leading-none ${s.cls}`}>
+    <span className={`inline-flex items-center gap-1 px-1.5 py-[2px] rounded-[5px] border text-[10px] font-semibold leading-none whitespace-nowrap ${s.cls}`}>
       {s.text}
     </span>
   );
 }
 
+function HousePriceRow({
+  floors,
+  fallbackHorde
+}: {
+  floors?: Partial<Record<HouseKey, number>>;
+  fallbackHorde?: number | null;
+}) {
+  const horde = floors?.horde ?? fallbackHorde ?? null;
+  const bh = floors?.neutral ?? null;
+  const alliance = floors?.alliance ?? null;
+  return (
+    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+      <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,80,63,0.25)] flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0503f]">
+          <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
+          Horde AH
+        </span>
+        {horde !== null ? <Money value={horde} size="sm" /> : <span className="text-[#667080]">—</span>}
+      </div>
+      <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,173,74,0.26)] flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">
+          <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
+          Blackwater (BH)
+        </span>
+        {bh !== null ? <Money value={bh} size="sm" tone="gold" /> : <span className="text-[#667080]">Not listed</span>}
+      </div>
+      <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(79,147,234,0.22)] flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#7ab3f8]">
+          <WowIcon icon={HOUSE_ICONS.alliance} size={16} ring="alliance" />
+          Alliance AH
+        </span>
+        {alliance !== null ? <Money value={alliance} size="sm" tone="muted" /> : <span className="text-[#667080]">Not listed</span>}
+      </div>
+    </div>
+  );
+}
+
 export function EventsView({
   report,
+  houseFloors,
   nowMs,
   loading,
   watchlistSet,
   onToggleWatchlist
 }: EventsViewProps) {
   const [subTab, setSubTab] = useSessionState<EventsSubTab>("events:tab", "plays");
+
+  // Buy Now Plays filters & sorting
+  const [playKind, setPlayKind] = useSessionState<PlayKindFilter>("events:playKind", "all");
+  const [playQuery, setPlayQuery] = useSessionState("events:playQuery", "");
+  const deferredPlayQuery = useDeferredValue(playQuery);
+  const [playSort, setPlaySort] = useSessionState<PlaySortKey>("events:playSort", "profit");
+  const [playDir, setPlayDir] = useSessionState<"asc" | "desc">("events:playDir", "desc");
+  const [expandedPlayKey, setExpandedPlayKey] = useState<string | null>(null);
+
+  // Ticket Turn-Ins filters & sorting
   const [tierFilter, setTierFilter] = useSessionState<TierFilter>("events:tier", "20-ticket");
   const [turnInSort, setTurnInSort] = useSessionState<TurnInSort>("events:turnInSort", "costPerTicket");
   const [turnInDir, setTurnInDir] = useSessionState<"asc" | "desc">("events:turnInDir", "asc");
   const [expandedTurnIn, setExpandedTurnIn] = useState<number | null>(null);
-  const [expandedDeck, setExpandedDeck] = useState<number | null>(19277); // Default open Portals or first deck
+
+  // Card Decks expand state
+  const [expandedDeck, setExpandedDeck] = useState<number | null>(19277);
+
+  // Raw Mats sorting
+  const [matSort, setMatSort] = useSessionState<MatSort>("events:matSort", "upside");
+  const [matDir, setMatDir] = useSessionState<"asc" | "desc">("events:matDir", "desc");
 
   const schedule = useMemo(() => getDarkmoonSchedule(nowMs), [nowMs]);
+
+  const filteredPlays = useMemo(() => {
+    const q = deferredPlayQuery.trim().toLowerCase();
+    const list = report.topPlays.filter(play => {
+      if (playKind !== "all" && play.kind !== playKind) return false;
+      if (q && !play.name.toLowerCase().includes(q) && !play.reason.toLowerCase().includes(q) && !play.badge.toLowerCase().includes(q)) {
+        return false;
+      }
+      return true;
+    });
+    const dir = playDir === "asc" ? 1 : -1;
+    return [...list].sort((a, b) => {
+      if (playSort === "name") return a.name.localeCompare(b.name) * dir;
+      const av =
+        playSort === "profit"
+          ? a.estProfit
+          : playSort === "roi"
+            ? a.buyPrice > 0 ? a.estProfit / a.buyPrice : -1
+            : playSort === "buyPrice"
+              ? a.buyPrice
+              : a.refPrice;
+      const bv =
+        playSort === "profit"
+          ? b.estProfit
+          : playSort === "roi"
+            ? b.buyPrice > 0 ? b.estProfit / b.buyPrice : -1
+            : playSort === "buyPrice"
+              ? b.buyPrice
+              : b.refPrice;
+      return (av - bv) * dir || b.estProfit - a.estProfit;
+    });
+  }, [report.topPlays, playKind, deferredPlayQuery, playSort, playDir]);
 
   const topBuyAuctionator = useMemo(
     () =>
       buildAuctionatorCappedShoppingList(
         "VL Darkmoon Faire Prep",
-        report.topPlays
+        filteredPlays
           .filter(p => p.kind !== "deck" && p.badge !== "DMF Vendor Flip")
           .slice(0, 20)
           .map(p => ({
@@ -103,7 +197,7 @@ export function EventsView({
             quantity: p.suggestedQty
           }))
       ),
-    [report.topPlays]
+    [filteredPlays]
   );
 
   const filteredTurnIns = useMemo(() => {
@@ -113,37 +207,89 @@ export function EventsView({
         : report.turnIns.filter(t => t.tier === tierFilter);
     const dir = turnInDir === "asc" ? 1 : -1;
     return list.sort((a, b) => {
+      if (turnInSort === "name") return a.name.localeCompare(b.name) * dir;
       const av =
         turnInSort === "costPerTicket"
           ? a.costPerTicket ?? Infinity
           : turnInSort === "floor"
             ? a.floor ?? Infinity
             : turnInSort === "craftProfit"
-              ? a.craftProfit ?? -999999999
-              : turnInSort === "change24"
-                ? a.change24
-                : a.demand;
+              ? a.craftProfit ?? -Infinity
+              : a.demand;
       const bv =
         turnInSort === "costPerTicket"
           ? b.costPerTicket ?? Infinity
           : turnInSort === "floor"
             ? b.floor ?? Infinity
             : turnInSort === "craftProfit"
-              ? b.craftProfit ?? -999999999
-              : turnInSort === "change24"
-                ? b.change24
-                : b.demand;
-      return dir * (av - bv);
+              ? b.craftProfit ?? -Infinity
+              : b.demand;
+      return (av - bv) * dir;
     });
   }, [report.turnIns, tierFilter, turnInSort, turnInDir]);
+
+  const sortedDecks = useMemo(
+    () => [...report.decks].sort((a, b) => (b.assembleProfit ?? -Infinity) - (a.assembleProfit ?? -Infinity)),
+    [report.decks]
+  );
+
+  const sortedExclusives = useMemo(
+    () => [...report.exclusives].sort((a, b) => (b.vendorFlipProfit ?? -Infinity) - (a.vendorFlipProfit ?? -Infinity)),
+    [report.exclusives]
+  );
+
+  const sortedRawMats = useMemo(() => {
+    const dir = matDir === "asc" ? 1 : -1;
+    return [...report.rawMats].sort((a, b) => {
+      if (matSort === "name") return a.name.localeCompare(b.name) * dir;
+      const aUpside = a.floor !== null && a.median > 0 ? Math.floor(a.median * 0.95) - a.floor : -Infinity;
+      const bUpside = b.floor !== null && b.median > 0 ? Math.floor(b.median * 0.95) - b.floor : -Infinity;
+      const av =
+        matSort === "upside"
+          ? aUpside
+          : matSort === "change24"
+            ? a.change24
+            : matSort === "floor"
+              ? a.floor ?? Infinity
+              : a.demand;
+      const bv =
+        matSort === "upside"
+          ? bUpside
+          : matSort === "change24"
+            ? b.change24
+            : matSort === "floor"
+              ? b.floor ?? Infinity
+              : b.demand;
+      return (av - bv) * dir;
+    });
+  }, [report.rawMats, matSort, matDir]);
+
+  const togglePlaySort = (col: PlaySortKey) => {
+    if (playSort === col) setPlayDir(d => (d === "asc" ? "desc" : "asc"));
+    else {
+      setPlaySort(col);
+      setPlayDir(col === "buyPrice" || col === "name" ? "asc" : "desc");
+    }
+  };
 
   const toggleTurnInSort = (col: TurnInSort) => {
     if (turnInSort === col) setTurnInDir(d => (d === "asc" ? "desc" : "asc"));
     else {
       setTurnInSort(col);
-      setTurnInDir(col === "costPerTicket" || col === "floor" || col === "change24" ? "asc" : "desc");
+      setTurnInDir(col === "costPerTicket" || col === "floor" || col === "name" ? "asc" : "desc");
     }
   };
+
+  const toggleMatSort = (col: MatSort) => {
+    if (matSort === col) setMatDir(d => (d === "asc" ? "desc" : "asc"));
+    else {
+      setMatSort(col);
+      setMatDir(col === "change24" || col === "floor" || col === "name" ? "asc" : "desc");
+    }
+  };
+
+  const sortArrow = (active: boolean, dir: "asc" | "desc") =>
+    active ? (dir === "asc" ? " ↑" : " ↓") : "";
 
   return (
     <div className="space-y-4">
@@ -152,7 +298,7 @@ export function EventsView({
         eyebrow="EVENT MARKET INTELLIGENCE"
         eyebrowRight={schedule.headline.toUpperCase()}
         title="Darkmoon Faire"
-        description={`Pre-event stockpile radar & live Faire arbitrage. ${schedule.subline}. Buy dipped ticket turn-ins, assemble undervalued Card Decks, or craft Widgets & Grinding Stones before the Faire rush spikes prices.`}
+        description={`Pre-event stockpile radar & live Faire arbitrage. ${schedule.subline}. Sort by Net Profit to spot undervalued Card Decks, dipped cards, profitable ticket crafts, and 1g Faire pets.`}
         accentRgba="rgba(181,137,247,0.16)"
         actions={
           <>
@@ -163,7 +309,7 @@ export function EventsView({
           </>
         }
       >
-        {/* Event Selector + Sub-Tab Strip */}
+        {/* Sub-Tab Strip */}
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
           <div className="fv-inset rounded-[9px] p-1 inline-flex flex-wrap items-center gap-1">
             {(
@@ -265,113 +411,271 @@ export function EventsView({
 
       {/* ==================== SUB-TAB 1: BUY NOW TOP PLAYS ==================== */}
       {subTab === "plays" && (
-        <section className="fv-panel overflow-hidden">
-          <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-2">
-            <div>
-              <div className="font-ui text-[13.5px] font-bold text-[#f1efe9]">
-                Best Darkmoon Faire Plays Right Now
-              </div>
-              <div className="text-xs text-[#909aa8]">
-                Auto-detected dips below Horde median, profitable ticket crafts, undervalued Card Decks, and 1g Faire pets.
-              </div>
+        <div className="space-y-3">
+          {/* Category Filter Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["all", `All plays (${report.topPlays.length})`],
+                  ["deck", "Card Decks"],
+                  ["card", "Card Dips"],
+                  ["turn-in", "Ticket Turn-Ins"],
+                  ["exclusive", "DMF Pets & Quest"],
+                  ["raw-mat", "Raw Mats"]
+                ] as [PlayKindFilter, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setPlayKind(key)}
+                  className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold cursor-pointer ${
+                    playKind === key ? "fv-pill-active" : "fv-pill"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
             </div>
-            {report.topPlays.length > 0 && (
+
+            {filteredPlays.length > 0 && (
               <CopyButton text={topBuyAuctionator} label="Copy AH Buy List (Capped)" size="sm" />
             )}
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse min-w-[820px]">
-              <thead>
-                <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                  <th className="py-3 pl-4 pr-2 text-left">ITEM &amp; STRATEGY</th>
-                  <th className="py-3 px-2.5 text-left w-[140px]">SIGNAL</th>
-                  <th className="py-3 px-2.5 text-right w-[124px]">BUY / COST</th>
-                  <th className="py-3 px-2.5 text-right w-[124px]">MEDIAN / TARGET</th>
-                  <th className="py-3 px-2.5 text-right w-[132px]">EST. GAIN</th>
-                  <th className="py-3 pl-2 pr-4 text-right w-[128px]">TOOLS</th>
-                </tr>
-              </thead>
-              <tbody>
-                {loading && !report.topPlays.length ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
-                      Scanning live EU PvP Horde prices for Darkmoon Faire opportunities…
-                    </td>
+          <section className="fv-panel overflow-hidden">
+            {/* Search & Quick Sort Bar */}
+            <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
+              <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[220px]">
+                <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
+                <input
+                  type="search"
+                  value={playQuery}
+                  onChange={e => setPlayQuery(e.target.value)}
+                  placeholder="Filter Darkmoon plays by item, deck, card, or strategy…"
+                  className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                />
+              </div>
+
+              {(playKind !== "all" || playQuery || playSort !== "profit" || playDir !== "desc") && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setPlayKind("all");
+                    setPlayQuery("");
+                    setPlaySort("profit");
+                    setPlayDir("desc");
+                  }}
+                  className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer"
+                >
+                  <RotateCcw className="w-3 h-3" />
+                  Reset
+                </button>
+              )}
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse min-w-[780px]">
+                <thead>
+                  <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
+                    <th className="py-3 pl-4 pr-3 text-left">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("name")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "name" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        ITEM &amp; STRATEGY{sortArrow(playSort === "name", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[132px]">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("buyPrice")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "buyPrice" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        BUY / COST{sortArrow(playSort === "buyPrice", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[132px]">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("refPrice")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "refPrice" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        TARGET PRICE{sortArrow(playSort === "refPrice", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[148px]">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("profit")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "profit" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        NET PROFIT{sortArrow(playSort === "profit", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[92px]">
+                      <button
+                        type="button"
+                        onClick={() => togglePlaySort("roi")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${playSort === "roi" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        ROI{sortArrow(playSort === "roi", playDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 pl-1 pr-3 w-8" />
                   </tr>
-                ) : !report.topPlays.length ? (
-                  <tr>
-                    <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
-                      No deep dips detected right now — check the Ticket Turn-Ins and Card Decks tabs to compare live costs.
-                    </td>
-                  </tr>
-                ) : (
-                  report.topPlays.map(play => {
-                    const watched = watchlistSet.has(play.id);
-                    const roi = play.buyPrice > 0 ? play.estProfit / play.buyPrice : null;
-                    return (
-                      <tr key={`${play.kind}-${play.id}`} className="fv-row">
-                        <td className="py-2.5 pl-4 pr-2">
-                          <div
-                            data-item-id={play.id}
-                            data-item-name={play.name}
-                            data-item-quality={play.quality}
-                            data-item-icon={play.icon}
-                            className="flex items-center gap-2.5 min-w-0"
+                </thead>
+                <tbody>
+                  {loading && !report.topPlays.length ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
+                        Scanning live EU PvP Horde prices for Darkmoon Faire opportunities…
+                      </td>
+                    </tr>
+                  ) : !filteredPlays.length ? (
+                    <tr>
+                      <td colSpan={6} className="py-12 text-center text-sm text-[#909aa8]">
+                        No Darkmoon plays match these filters. Try switching category or checking Ticket Turn-Ins &amp; Card Decks.
+                      </td>
+                    </tr>
+                  ) : (
+                    filteredPlays.map(play => {
+                      const rowKey = `${play.kind}-${play.id}`;
+                      const open = expandedPlayKey === rowKey;
+                      const watched = watchlistSet.has(play.id);
+                      const roi = play.buyPrice > 0 ? play.estProfit / play.buyPrice : null;
+                      return (
+                        <Fragment key={rowKey}>
+                          <tr
+                            onClick={() => setExpandedPlayKey(open ? null : rowKey)}
+                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                           >
-                            <ItemIcon icon={play.icon} quality={play.quality} category="materials" />
-                            <div className="min-w-0">
-                              <div className={`font-ui text-[13.5px] font-semibold truncate ${rarityTextClass(play.quality)}`}>
-                                {play.name}
+                            <td className="py-2.5 pl-4 pr-3">
+                              <div
+                                data-item-id={play.id}
+                                data-item-name={play.name}
+                                data-item-quality={play.quality}
+                                data-item-icon={play.icon}
+                                className="flex items-center gap-2.5 min-w-0"
+                              >
+                                <ItemIcon icon={play.icon} quality={play.quality} category="materials" />
+                                <div className="min-w-0">
+                                  <div className="flex items-center gap-2 flex-wrap">
+                                    <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(play.quality)}`}>
+                                      {play.name}
+                                    </span>
+                                    <SignalBadge signal={play.signal} label={play.badge} />
+                                  </div>
+                                  <div className="text-[11px] text-[#909aa8] truncate max-w-[440px] mt-0.5" title={play.reason}>
+                                    {play.reason}
+                                  </div>
+                                </div>
                               </div>
-                              <div className="text-[11px] text-[#909aa8] truncate max-w-[340px]" title={play.reason}>
-                                {play.reason}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-                        <td className="py-2.5 px-2.5 align-middle">
-                          <SignalBadge signal={play.signal} label={play.badge} />
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <Money value={play.buyPrice} size="sm" />
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <Money value={play.refPrice} size="sm" tone="gold" />
-                        </td>
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <ProfitCell profit={play.estProfit} roi={roi} />
-                        </td>
-                        <td className="py-2.5 pl-2 pr-4 text-right align-middle">
-                          <div className="inline-flex items-center justify-end gap-1">
-                            <button
-                              type="button"
-                              onClick={() => onToggleWatchlist(play.id)}
-                              title={watched ? "Remove from Watchlist" : "Add to Watchlist"}
-                              className={`p-1.5 rounded-[5px] cursor-pointer ${
-                                watched ? "text-[#f3c95f] bg-[#f3c95f]/12" : "text-[#667080] hover:text-[#ffdf8e] hover:bg-white/5"
-                              }`}
-                            >
-                              <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
-                            </button>
-                            <a
-                              href={`https://umbralmarket.com/forever/item/${play.id}`}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                              className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
-                            >
-                              AH <ExternalLink className="w-2.5 h-2.5" />
-                            </a>
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  })
-                )}
-              </tbody>
-            </table>
-          </div>
-        </section>
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                              <Money value={play.buyPrice} size="sm" />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                              <Money value={play.refPrice} size="sm" tone="gold" />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                              <Money
+                                value={play.estProfit}
+                                size="sm"
+                                sign={play.estProfit >= 0 ? "+" : ""}
+                                tone={play.estProfit >= 0 ? "positive" : "negative"}
+                              />
+                            </td>
+
+                            <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap tabular">
+                              {roi !== null ? (
+                                <span
+                                  className={`text-xs font-bold ${
+                                    roi >= 0.5 ? "text-[#8fd494]" : roi >= 0.15 ? "text-[#ffdf8e]" : "text-[#c5cbd6]"
+                                  }`}
+                                >
+                                  +{roiPercent(roi)}
+                                </span>
+                              ) : (
+                                <span className="text-xs text-[#667080]">—</span>
+                              )}
+                            </td>
+
+                            <td className="py-2.5 pl-1 pr-3 text-right align-middle">
+                              <ChevronDown
+                                className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                                  open ? "rotate-180 text-[#c67df7]" : ""
+                                }`}
+                              />
+                            </td>
+                          </tr>
+
+                          {open && (
+                            <tr>
+                              <td colSpan={6} className="p-0">
+                                <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                                  <HousePriceRow
+                                    floors={houseFloors.get(play.id)}
+                                    fallbackHorde={play.kind !== "deck" ? play.buyPrice : play.refPrice}
+                                  />
+
+                                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                                    <div className="text-[#c5cbd6] space-y-0.5">
+                                      <div>{play.reason}</div>
+                                      <div className="text-[11px] text-[#909aa8]">
+                                        Recommended AH cap:{" "}
+                                        <Money value={play.maxBuyCap} size="sm" tone="gold" /> · Suggested qty:{" "}
+                                        <span className="text-[#f1efe9] font-semibold tabular">{play.suggestedQty}×</span>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-2">
+                                      <CopyButton text={play.name} label="Copy name" size="sm" />
+                                      <a
+                                        href={`https://umbralmarket.com/forever/item/${play.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                      >
+                                        Umbral <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <a
+                                        href={`https://www.wowhead.com/forever/item=${play.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                      >
+                                        Wowhead <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleWatchlist(play.id)}
+                                        className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                          watched ? "fv-pill-active" : "fv-btn-ghost"
+                                        }`}
+                                      >
+                                        <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
+                                        {watched ? "Watched" : "Watch"}
+                                      </button>
+                                    </div>
+                                  </div>
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
       )}
 
       {/* ==================== SUB-TAB 2: TICKET TURN-INS ==================== */}
@@ -403,37 +707,55 @@ export function EventsView({
 
           <section className="fv-panel overflow-hidden">
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[960px]">
+              <table className="w-full border-collapse min-w-[820px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                    <th className="py-3 pl-4 pr-2 text-left">TURN-IN ITEM</th>
-                    <th className="py-3 px-2.5 text-left w-[124px]">SIGNAL</th>
-                    <th className="py-3 px-2.5 text-right w-[112px]">
-                      <button type="button" onClick={() => toggleTurnInSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        AH FLOOR {turnInSort === "floor" ? (turnInDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-3 pl-4 pr-3 text-left">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("name")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "name" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        TURN-IN ITEM{sortArrow(turnInSort === "name", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[126px]">
-                      <button type="button" onClick={() => toggleTurnInSort("costPerTicket")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        COST / TICKET {turnInSort === "costPerTicket" ? (turnInDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-3 px-3 text-right w-[132px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("floor")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "floor" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        AH FLOOR{sortArrow(turnInSort === "floor", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[132px]">
-                      <button type="button" onClick={() => toggleTurnInSort("craftProfit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        CRAFT PROFIT {turnInSort === "craftProfit" ? (turnInDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-3 px-3 text-right w-[144px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("costPerTicket")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "costPerTicket" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        COST / TICKET{sortArrow(turnInSort === "costPerTicket", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[94px]">
-                      <button type="button" onClick={() => toggleTurnInSort("change24")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        24H {turnInSort === "change24" ? (turnInDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-3 px-3 text-right w-[148px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("craftProfit")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "craftProfit" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        NET CRAFT PROFIT{sortArrow(turnInSort === "craftProfit", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[120px]">
-                      <button type="button" onClick={() => toggleTurnInSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        SELLS {turnInSort === "demand" ? (turnInDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-3 px-3 text-right w-[130px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleTurnInSort("demand")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${turnInSort === "demand" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        SELLS{sortArrow(turnInSort === "demand", turnInDir)}
                       </button>
                     </th>
-                    <th className="py-3 pl-1 pr-3 w-7" />
+                    <th className="py-3 pl-1 pr-3 w-8" />
                   </tr>
                 </thead>
                 <tbody>
@@ -445,7 +767,7 @@ export function EventsView({
                           onClick={() => setExpandedTurnIn(open ? null : row.id)}
                           className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                         >
-                          <td className="py-2.5 pl-4 pr-2">
+                          <td className="py-2.5 pl-4 pr-3">
                             <div
                               data-item-id={row.id}
                               data-item-name={row.name}
@@ -462,52 +784,54 @@ export function EventsView({
                                   <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/30">
                                     {row.turnInQty}× = {row.tickets} tix
                                   </span>
+                                  <SignalBadge signal={row.signal} />
                                 </div>
-                                <div className="text-[11px] text-[#667080]">
+                                <div className="text-[11px] text-[#667080] mt-0.5">
                                   {row.sourceType === "drop" ? "Mob drop" : row.sourceType} · {row.npc} · {row.maxRep}
                                 </div>
                               </div>
                             </div>
                           </td>
 
-                          <td className="py-2.5 px-2.5 align-middle">
-                            <SignalBadge signal={row.signal} />
-                            {row.discountVsMedianPct !== null && row.discountVsMedianPct >= 10 && (
-                              <div className="text-[10px] text-[#8fd494] mt-0.5 tabular">
-                                −{row.discountVsMedianPct}% vs med
-                              </div>
-                            )}
-                          </td>
-
-                          <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             <Money value={row.floor} size="sm" />
-                            {row.median > 0 && (
-                              <div className="text-[10.5px] text-[#667080] tabular">
-                                med <Money value={row.median} size="sm" tone="muted" />
-                              </div>
-                            )}
+                            <div className="text-[10.5px] tabular mt-0.5">
+                              {row.change24 <= -5 ? (
+                                <span className="text-[#8fd494] inline-flex items-center gap-0.5">
+                                  <TrendingDown className="w-2.5 h-2.5" />
+                                  {Math.round(row.change24)}% 24h
+                                </span>
+                              ) : row.change24 >= 20 ? (
+                                <span className="text-[#f07a62] inline-flex items-center gap-0.5">
+                                  <TrendingUp className="w-2.5 h-2.5" />
+                                  +{Math.round(row.change24)}% 24h
+                                </span>
+                              ) : row.median > 0 ? (
+                                <span className="text-[#667080]">
+                                  med <Money value={row.median} size="sm" tone="muted" />
+                                </span>
+                              ) : null}
+                            </div>
                           </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             <Money value={row.costPerTicket} size="sm" tone="gold" />
                             {row.costFor1200Tickets !== null && (
-                              <div className="text-[10.5px] text-[#909aa8] tabular">
+                              <div className="text-[10.5px] text-[#909aa8] tabular mt-0.5">
                                 1,200: <Money value={row.costFor1200Tickets} size="sm" tone="muted" />
                               </div>
                             )}
                           </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             {row.craftProfit !== null ? (
                               <div>
-                                <Money
-                                  value={row.craftProfit}
-                                  size="sm"
-                                  sign={row.craftProfit >= 0 ? "+" : ""}
-                                  tone={row.craftProfit >= 0 ? "positive" : "negative"}
+                                <ProfitCell
+                                  profit={row.craftProfit}
+                                  roi={row.craftCost ? row.craftProfit / row.craftCost : null}
                                 />
                                 <div className="text-[10.5px] text-[#667080] tabular">
-                                  cost <Money value={row.craftCost} size="sm" tone="muted" />
+                                  mats <Money value={row.craftCost} size="sm" tone="muted" />
                                 </div>
                               </div>
                             ) : (
@@ -515,23 +839,7 @@ export function EventsView({
                             )}
                           </td>
 
-                          <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap tabular text-xs font-semibold">
-                            {row.change24 <= -5 ? (
-                              <span className="text-[#8fd494] inline-flex items-center gap-0.5">
-                                <TrendingDown className="w-3 h-3" />
-                                {Math.round(row.change24)}%
-                              </span>
-                            ) : row.change24 >= 20 ? (
-                              <span className="text-[#f07a62] inline-flex items-center gap-0.5">
-                                <TrendingUp className="w-3 h-3" />
-                                +{Math.round(row.change24)}%
-                              </span>
-                            ) : (
-                              <span className="text-[#909aa8]">{Math.round(row.change24)}%</span>
-                            )}
-                          </td>
-
-                          <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                          <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
                             <StockSpeed
                               demand={row.demand}
                               stockDays={row.stockDays}
@@ -540,7 +848,7 @@ export function EventsView({
                             />
                           </td>
 
-                          <td className="py-2.5 pl-1 pr-3 text-right">
+                          <td className="py-2.5 pl-1 pr-3 text-right align-middle">
                             <ChevronDown
                               className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
                                 open ? "rotate-180 text-[#f3c95f]" : ""
@@ -551,32 +859,35 @@ export function EventsView({
 
                         {open && (
                           <tr>
-                            <td colSpan={8} className="p-0">
-                              <div className="fv-det px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs">
-                                <div className="text-[#c5cbd6] max-w-xl">
-                                  <span className="text-[#ffdf8e] font-semibold">{row.signalNote}. </span>
-                                  {row.tip}
-                                </div>
-                                <div className="flex items-center gap-2">
-                                  <CopyButton text={row.name} label="Copy name" size="sm" />
-                                  <a
-                                    href={`https://umbralmarket.com/forever/item/${row.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    Umbral <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                  <button
-                                    type="button"
-                                    onClick={() => onToggleWatchlist(row.id)}
-                                    className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                                      watchlistSet.has(row.id) ? "fv-pill-active" : "fv-btn-ghost"
-                                    }`}
-                                  >
-                                    <Star className={`w-3.5 h-3.5 ${watchlistSet.has(row.id) ? "fill-[#f3c95f]" : ""}`} />
-                                    {watchlistSet.has(row.id) ? "Watched" : "Watch"}
-                                  </button>
+                            <td colSpan={6} className="p-0">
+                              <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                                <HousePriceRow floors={houseFloors.get(row.id)} fallbackHorde={row.floor} />
+                                <div className="flex flex-wrap items-center justify-between gap-3">
+                                  <div className="text-[#c5cbd6] max-w-xl">
+                                    <span className="text-[#ffdf8e] font-semibold">{row.signalNote}. </span>
+                                    {row.tip}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <CopyButton text={row.name} label="Copy name" size="sm" />
+                                    <a
+                                      href={`https://umbralmarket.com/forever/item/${row.id}`}
+                                      target="_blank"
+                                      rel="noopener noreferrer"
+                                      className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                    >
+                                      Umbral <ExternalLink className="w-3 h-3" />
+                                    </a>
+                                    <button
+                                      type="button"
+                                      onClick={() => onToggleWatchlist(row.id)}
+                                      className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                        watchlistSet.has(row.id) ? "fv-pill-active" : "fv-btn-ghost"
+                                      }`}
+                                    >
+                                      <Star className={`w-3.5 h-3.5 ${watchlistSet.has(row.id) ? "fill-[#f3c95f]" : ""}`} />
+                                      {watchlistSet.has(row.id) ? "Watched" : "Watch"}
+                                    </button>
+                                  </div>
                                 </div>
                               </div>
                             </td>
@@ -595,7 +906,7 @@ export function EventsView({
       {/* ==================== SUB-TAB 3: DARKMOON CARD DECKS ==================== */}
       {subTab === "decks" && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          {report.decks.map(deck => {
+          {sortedDecks.map(deck => {
             const open = expandedDeck === deck.deckId;
             const positive = (deck.assembleProfit ?? 0) > 0;
             const cardsImport = buildAuctionatorCappedShoppingList(
@@ -641,7 +952,7 @@ export function EventsView({
                       <div className="text-[10px] text-[#667080] tabular">{deck.deckQty} listed</div>
                     </div>
                     <div className="fv-stat-cell px-3 py-2">
-                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#909aa8]">ASSEMBLE (−5%)</div>
+                      <div className="text-[9.5px] font-bold uppercase tracking-wider text-[#909aa8]">NET PROFIT (−5%)</div>
                       <div className="mt-0.5">
                         {deck.assembleProfit !== null ? (
                           <Money
@@ -673,34 +984,45 @@ export function EventsView({
                 </div>
 
                 {open && (
-                  <div className="divide-y divide-[rgba(168,186,206,0.08)]">
-                    {deck.cards.map(c => (
-                      <div key={c.id} className="px-4 py-2 flex items-center justify-between gap-2 text-xs">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <span className="w-11 text-[10.5px] font-bold uppercase text-[#909aa8]">{c.rank}</span>
-                          <span className="font-semibold text-[#4f93ea] truncate">{c.name}</span>
-                          {c.isDip && (
-                            <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40">
-                              DIP {c.change24 <= -10 ? `${Math.round(c.change24)}%` : `−${c.discountVsMedianPct}%`}
-                            </span>
-                          )}
-                        </div>
-                        <div className="flex items-center gap-3 shrink-0 tabular">
-                          <span className="text-[10.5px] text-[#667080]">{c.qty} ah</span>
-                          <Money value={c.floor} size="sm" />
-                          <a
-                            href={`https://umbralmarket.com/forever/item/${c.id}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="text-[#909aa8] hover:text-[#ffdf8e]"
-                            title="Open on Umbral Market"
-                          >
-                            <ExternalLink className="w-3 h-3" />
-                          </a>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
+                  <table className="w-full border-collapse text-xs">
+                    <thead>
+                      <tr className="fv-table-head text-[10px] font-bold uppercase tracking-wider text-[#909aa8]">
+                        <th className="py-2 pl-4 pr-2 text-left">CARD</th>
+                        <th className="py-2 px-2 text-right w-[56px]">QTY</th>
+                        <th className="py-2 px-2 text-right w-[104px]">FLOOR</th>
+                        <th className="py-2 pl-2 pr-4 text-right w-[104px]">MEDIAN</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[rgba(168,186,206,0.08)]">
+                      {deck.cards.map(c => (
+                        <tr key={c.id} className="hover:bg-white/[0.02]">
+                          <td className="py-2 pl-4 pr-2">
+                            <div className="flex items-center gap-2 min-w-0">
+                              <span className="w-10 text-[10px] font-bold uppercase text-[#667080] shrink-0">{c.rank}</span>
+                              <a
+                                href={`https://umbralmarket.com/forever/item/${c.id}`}
+                                target="_blank"
+                                rel="noopener noreferrer"
+                                className="font-semibold text-[#7ab3f8] hover:underline truncate"
+                              >
+                                {c.name}
+                              </a>
+                              {c.isDip && (
+                                <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40 shrink-0">
+                                  DIP {c.change24 <= -10 ? `${Math.round(c.change24)}%` : `−${c.discountVsMedianPct}%`}
+                                </span>
+                              )}
+                            </div>
+                          </td>
+                          <td className="py-2 px-2 text-right text-[#667080] tabular">{c.qty}</td>
+                          <td className="py-2 px-2 text-right whitespace-nowrap"><Money value={c.floor} size="sm" /></td>
+                          <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
+                            <Money value={c.median || null} size="sm" tone="muted" />
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 )}
               </section>
             );
@@ -711,7 +1033,7 @@ export function EventsView({
       {/* ==================== SUB-TAB 4: RAW MATS & DMF EXCLUSIVES ==================== */}
       {subTab === "mats" && (
         <div className="space-y-4">
-          {/* DMF Exclusive Vendor Pets & Jubling Quest */}
+          {/* DMF Exclusive Vendor Pets & Jubling Quest (aligned table!) */}
           <section className="fv-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex items-center gap-2">
               <Sparkles className="w-4 h-4 text-[#f3c95f]" />
@@ -724,48 +1046,67 @@ export function EventsView({
                 </div>
               </div>
             </div>
-            <div className="divide-y divide-[rgba(168,186,206,0.1)]">
-              {report.exclusives.map(item => (
-                <div key={item.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs">
-                  <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <ItemIcon icon={item.icon} quality={item.quality} category="other" />
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className={`font-ui text-[13.5px] font-semibold ${rarityTextClass(item.quality)}`}>
-                          {item.name}
-                        </span>
-                        <SignalBadge signal={item.signal} />
-                      </div>
-                      <div className="text-[11px] text-[#909aa8] mt-0.5">{item.role} — {item.tip}</div>
-                    </div>
-                  </div>
-                  <div className="flex items-center gap-4 tabular">
-                    {item.vendorCost && (
-                      <div className="text-right">
-                        <div className="text-[10px] text-[#667080]">DMF Vendor</div>
-                        <Money value={item.vendorCost} size="sm" />
-                      </div>
-                    )}
-                    <div className="text-right">
-                      <div className="text-[10px] text-[#667080]">Horde AH</div>
-                      <Money value={item.floor} size="sm" tone="gold" />
-                    </div>
-                    {item.vendorFlipProfit !== null && (
-                      <div className="text-right">
-                        <div className="text-[10px] text-[#8fd494]">Flip Profit</div>
-                        <Money value={item.vendorFlipProfit} size="sm" sign="+" tone="positive" />
-                      </div>
-                    )}
-                    {item.waypoint && (
-                      <CopyButton text={item.waypoint} label="/way" title={item.waypoint} />
-                    )}
-                  </div>
-                </div>
-              ))}
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse min-w-[780px]">
+                <thead>
+                  <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
+                    <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
+                    <th className="py-3 px-3 text-right w-[124px]">DMF VENDOR</th>
+                    <th className="py-3 px-3 text-right w-[124px]">HORDE AH</th>
+                    <th className="py-3 px-3 text-right w-[140px]">NET FLIP PROFIT</th>
+                    <th className="py-3 pl-2 pr-4 text-right w-[96px]">PIN</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {sortedExclusives.map(item => (
+                    <tr key={item.id} className="fv-row">
+                      <td className="py-2.5 pl-4 pr-3">
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <ItemIcon icon={item.icon} quality={item.quality} category="other" />
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className={`font-ui text-[13.5px] font-semibold ${rarityTextClass(item.quality)}`}>
+                                {item.name}
+                              </span>
+                              <SignalBadge signal={item.signal} />
+                            </div>
+                            <div className="text-[11px] text-[#909aa8] mt-0.5 truncate max-w-[440px]" title={item.tip}>
+                              {item.role} — {item.tip}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        {item.vendorCost ? <Money value={item.vendorCost} size="sm" /> : <span className="text-xs text-[#667080]">BRD Tavern</span>}
+                      </td>
+                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        <Money value={item.floor} size="sm" tone="gold" />
+                      </td>
+                      <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        {item.vendorFlipProfit !== null ? (
+                          <ProfitCell
+                            profit={item.vendorFlipProfit}
+                            roi={item.vendorCost ? item.vendorFlipProfit / item.vendorCost : null}
+                          />
+                        ) : (
+                          <span className="text-xs text-[#667080]">—</span>
+                        )}
+                      </td>
+                      <td className="py-2.5 pl-2 pr-4 text-right align-middle">
+                        {item.waypoint ? (
+                          <CopyButton text={item.waypoint} label="/way" title={item.waypoint} />
+                        ) : (
+                          <span className="text-xs text-[#667080]">—</span>
+                        )}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             </div>
           </section>
 
-          {/* Raw Crafting Materials Stockpile Table */}
+          {/* Raw Crafting Materials Stockpile Table (sortable!) */}
           <section className="fv-panel overflow-hidden">
             <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex items-center gap-2">
               <Hammer className="w-4 h-4 text-[#c67df7]" />
@@ -782,58 +1123,113 @@ export function EventsView({
               <table className="w-full border-collapse min-w-[780px]">
                 <thead>
                   <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                    <th className="py-3 pl-4 pr-2 text-left">RAW MATERIAL</th>
-                    <th className="py-3 px-2.5 text-left w-[130px]">SIGNAL</th>
-                    <th className="py-3 px-2.5 text-right w-[112px]">AH FLOOR</th>
-                    <th className="py-3 px-2.5 text-right w-[112px]">MEDIAN</th>
-                    <th className="py-3 px-2.5 text-right w-[90px]">24H</th>
-                    <th className="py-3 pl-2 pr-4 text-right w-[124px]">SELLS</th>
+                    <th className="py-3 pl-4 pr-3 text-left">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("name")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "name" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        RAW MATERIAL{sortArrow(matSort === "name", matDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[124px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("floor")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "floor" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        AH FLOOR{sortArrow(matSort === "floor", matDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[124px]">MEDIAN</th>
+                    <th className="py-3 px-3 text-right w-[136px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("upside")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "upside" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        NET PROFIT{sortArrow(matSort === "upside", matDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 px-3 text-right w-[88px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("change24")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "change24" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        24H{sortArrow(matSort === "change24", matDir)}
+                      </button>
+                    </th>
+                    <th className="py-3 pl-2 pr-4 text-right w-[130px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleMatSort("demand")}
+                        className={`hover:text-[#ffdf8e] cursor-pointer ${matSort === "demand" ? "text-[#ffdf8e]" : ""}`}
+                      >
+                        SELLS{sortArrow(matSort === "demand", matDir)}
+                      </button>
+                    </th>
                   </tr>
                 </thead>
                 <tbody>
-                  {report.rawMats.map(mat => (
-                    <tr key={mat.id} className="fv-row">
-                      <td className="py-2.5 pl-4 pr-2">
-                        <div className="flex items-center gap-2.5">
-                          <ItemIcon icon={mat.icon} quality={mat.quality} category="materials" />
-                          <div>
-                            <div className="font-ui text-[13.5px] font-semibold text-[#f1efe9]">{mat.name}</div>
-                            <div className="text-[11px] text-[#909aa8]">{mat.role}</div>
+                  {sortedRawMats.map(mat => {
+                    const upside = mat.floor !== null && mat.median > 0 ? Math.floor(mat.median * 0.95) - mat.floor : null;
+                    return (
+                      <tr key={mat.id} className="fv-row">
+                        <td className="py-2.5 pl-4 pr-3">
+                          <div className="flex items-center gap-2.5">
+                            <ItemIcon icon={mat.icon} quality={mat.quality} category="materials" />
+                            <div>
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-ui text-[13.5px] font-semibold text-[#f1efe9]">{mat.name}</span>
+                                <SignalBadge signal={mat.signal} />
+                              </div>
+                              <div className="text-[11px] text-[#909aa8] mt-0.5">{mat.role}</div>
+                            </div>
                           </div>
-                        </div>
-                      </td>
-                      <td className="py-2.5 px-2.5 align-middle">
-                        <SignalBadge signal={mat.signal} />
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                        <Money value={mat.floor} size="sm" />
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                        <Money value={mat.median || null} size="sm" tone="muted" />
-                      </td>
-                      <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap tabular text-xs font-semibold">
-                        <span
-                          className={
-                            mat.change24 <= -5
-                              ? "text-[#8fd494]"
-                              : mat.change24 >= 15
-                                ? "text-[#f07a62]"
-                                : "text-[#909aa8]"
-                          }
-                        >
-                          {mat.change24 > 0 ? `+${Math.round(mat.change24)}%` : `${Math.round(mat.change24)}%`}
-                        </span>
-                      </td>
-                      <td className="py-2.5 pl-2 pr-4 text-right align-middle whitespace-nowrap">
-                        <StockSpeed
-                          demand={mat.demand}
-                          stockDays={mat.stockDays}
-                          stockQty={mat.qty}
-                          saleRate={mat.saleRate}
-                        />
-                      </td>
-                    </tr>
-                  ))}
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <Money value={mat.floor} size="sm" />
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          <Money value={mat.median || null} size="sm" tone="muted" />
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                          {upside !== null ? (
+                            <Money
+                              value={upside}
+                              size="sm"
+                              sign={upside >= 0 ? "+" : ""}
+                              tone={upside > 0 ? "positive" : upside < 0 ? "negative" : "muted"}
+                            />
+                          ) : (
+                            <span className="text-xs text-[#667080]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap tabular text-xs font-semibold">
+                          <span
+                            className={
+                              mat.change24 <= -5
+                                ? "text-[#8fd494]"
+                                : mat.change24 >= 15
+                                  ? "text-[#f07a62]"
+                                  : "text-[#909aa8]"
+                            }
+                          >
+                            {mat.change24 > 0 ? `+${Math.round(mat.change24)}%` : `${Math.round(mat.change24)}%`}
+                          </span>
+                        </td>
+                        <td className="py-2.5 pl-2 pr-4 text-right align-middle whitespace-nowrap">
+                          <StockSpeed
+                            demand={mat.demand}
+                            stockDays={mat.stockDays}
+                            stockQty={mat.qty}
+                            saleRate={mat.saleRate}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
