@@ -4,6 +4,7 @@ import {
   executeCopilotTool,
   formatCopperPlain,
   runCopilotTurn,
+  runLocalCopilotTurn,
   type CopilotContext
 } from "../src/domain/aiCopilot.ts";
 import type { DisenchantDeal } from "../src/domain/disenchant.ts";
@@ -1076,5 +1077,104 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       available: false,
       configured: false
     });
+  });
+
+  it("runLocalCopilotTurn answers material prices, bare names, DE mats, crafting, flips, arb, sniper, rep & navigation with $0 API", () => {
+    const { ctx: baseCtx } = makeContext();
+    const extraItems: LookupItem[] = [
+      ...baseCtx.lookupItems,
+      {
+        key: "11176::",
+        id: 11176,
+        bkey: "",
+        sfx: "",
+        name: "Dream Dust",
+        category: "trade goods",
+        icon: "inv_enchant_dustdream",
+        quality: 1,
+        prices: {
+          horde: { floor: 20_000, market: 22_000, qty: 140, demand: 45, ts: 1_700_000_000, change24: 0 },
+          neutral: { floor: 24_000, market: 25_000, qty: 20, demand: 6, ts: 1_700_000_000, change24: 0 }
+        },
+        local: null
+      },
+      {
+        key: "14342::",
+        id: 14342,
+        bkey: "",
+        sfx: "",
+        name: "Mooncloth",
+        category: "trade goods",
+        icon: "inv_fabric_moonrag_01",
+        quality: 1,
+        prices: {
+          horde: { floor: 180_000, market: 185_000, qty: 12, demand: 8, ts: 1_700_000_000, change24: 0 }
+        },
+        local: null
+      }
+    ];
+    const { ctx, spies } = makeContext({ lookupItems: extraItems });
+
+    // 1. Explicit multi-material price query
+    const matRes = runLocalCopilotTurn("Price of Dream Dust & Mooncloth", ctx);
+    expect(matRes.model).toBe("local-engine");
+    expect(matRes.toolsUsed).toContain("search_items");
+    expect(matRes.text).toContain("Dream Dust");
+    expect(matRes.text).toContain("Mooncloth");
+    expect(matRes.actions[0]?.view).toBe("lookup");
+
+    // 2. Bare material/item name fallback
+    const bareRes = runLocalCopilotTurn("Dream Dust", ctx);
+    expect(bareRes.text).toContain("Dream Dust");
+    expect(bareRes.text).toContain("Horde **2g 00s**");
+
+    // 3. Numeric item ID price query
+    const idRes = runLocalCopilotTurn("how much is 14342", ctx);
+    expect(idRes.text).toContain("Mooncloth");
+    expect(idRes.text).toContain("18g 00s");
+
+    // 4. DE material prices board
+    const deMatsRes = runLocalCopilotTurn("DE material prices", ctx);
+    expect(deMatsRes.text).toContain("Disenchanting Material Prices");
+    expect(deMatsRes.text).toContain("Dream Dust");
+    expect(deMatsRes.actions.some(a => a.view === "crafting" && a.craftingMode === "de")).toBe(true);
+
+    // 5. Crafting with profession + max cost ("Runecloth Bag" costs 2g 20s -> fits "under 3g")
+    const craftRes = runLocalCopilotTurn("Best Tailoring bags under 3g", ctx);
+    expect(craftRes.toolsUsed).toContain("query_crafting");
+    expect(craftRes.text).toContain("Runecloth Bag");
+
+    // 6. Craft -> DE
+    const deRes = runLocalCopilotTurn("Top Craft -> DE with Salvager", ctx);
+    expect(deRes.text).toContain("Shadoweave Pants");
+
+    // 7. Cross-house BW -> Horde
+    const arbRes = runLocalCopilotTurn("Top Blackwater -> Horde arb", ctx);
+    expect(arbRes.text).toContain("Black Lotus");
+
+    // 8. Flips + Reverse
+    expect(runLocalCopilotTurn("Best fast flips right now", ctx).text).toContain("Gray Dye");
+    expect(runLocalCopilotTurn("Reverse sellback items", ctx).text).toContain("Rugged Leather");
+
+    // 9. Sniper & Rare vendors
+    expect(runLocalCopilotTurn("Top BoE sniper deals", ctx).text).toContain("Edgemaster's Handguards");
+    expect(runLocalCopilotTurn("Rare vendor spawns", ctx).text).toContain("Formula: Enchant Cloak");
+
+    // 10. Rep & Events
+    expect(runLocalCopilotTurn("Cheapest Waylaid crate", ctx).text).toContain("Waylaid Supplies");
+
+    // 11. Direct UI navigation
+    const navRes = runLocalCopilotTurn("Open crafting helm", ctx);
+    expect(navRes.toolsUsed).toContain("navigate_app");
+    expect(spies.setCraftingFilters).toHaveBeenCalledWith({
+      mode: "ah",
+      category: "armor",
+      slot: "head"
+    });
+    expect(spies.navigateView).toHaveBeenCalledWith("crafting");
+
+    // 12. Graceful unknown query fallback
+    const unknownRes = runLocalCopilotTurn("zzzznotanitem", ctx);
+    expect(unknownRes.text).toContain("No items matched");
   });
 });

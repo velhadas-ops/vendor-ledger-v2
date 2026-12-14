@@ -19,6 +19,7 @@ import {
   GEMINI_MODEL_STORAGE,
   checkProxyStatus,
   runCopilotTurn,
+  runLocalCopilotTurn,
   type CopilotAction,
   type CopilotContext,
   type CopilotMessage,
@@ -33,11 +34,12 @@ interface AiCopilotDrawerProps {
 }
 
 const QUICK_PROMPTS = [
+  "Price of Dream Dust & Illusion Dust",
+  "DE material prices",
   "Best fast flips right now",
   "Top Craft -> DE with Salvager",
   "Best Tailoring crafts under 3g",
-  "Top Blackwater -> Horde arb",
-  "Cheapest Waylaid crate & Forgery rep"
+  "Top Blackwater -> Horde arb"
 ] as const;
 
 const VALID_MODEL_IDS = new Set<string>(COPILOT_MODELS.map(m => m.id));
@@ -316,14 +318,17 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
 
       try {
         const useProxy = Boolean(proxyStatus?.available && proxyStatus?.configured);
-        const result = await runCopilotTurn({
-          history: historySnapshot,
-          userText: trimmed,
-          ctx,
-          model,
-          apiKey: savedKey || undefined,
-          useProxy
-        });
+        const result =
+          savedKey || useProxy
+            ? await runCopilotTurn({
+                history: historySnapshot,
+                userText: trimmed,
+                ctx,
+                model,
+                apiKey: savedKey || undefined,
+                useProxy
+              })
+            : runLocalCopilotTurn(trimmed, ctx);
         const assistantMsg: CopilotMessage = {
           id: `a-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
           role: "assistant",
@@ -341,9 +346,6 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
           error: true
         };
         setMessages(prev => [...prev, errMsg]);
-        if (!savedKey && !proxyStatus?.configured) {
-          setSettingsOpen(true);
-        }
       } finally {
         setLoading(false);
       }
@@ -376,9 +378,9 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
           dot: "bg-[#7fd693]"
         }
       : {
-          label: probingProxy ? "Checking Proxy…" : "Setup API Key",
-          cls: "bg-[#f3c95f]/12 border-[#f3c95f]/38 text-[#ffdf8e]",
-          dot: "bg-[#f3c95f]"
+          label: probingProxy ? "Checking…" : "Built-in Local Mode",
+          cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
+          dot: "bg-[#7fd693]"
         };
 
   return (
@@ -484,7 +486,9 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
 
             <div className="space-y-1">
               <label htmlFor="copilot-api-key" className="block text-[11px] text-[#978a73]">
-                Personal Google AI Studio API Key (stored only in your browser)
+                {hasProxy
+                  ? "Optional personal Google AI Studio Key (Vercel proxy already active)"
+                  : "Built-in Local Mode active ($0, instant). Optionally add a free Google AI Studio key:"}
               </label>
               <div className="flex items-center gap-1.5">
                 <input
@@ -554,7 +558,7 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
                   Live EU PvP Market Intelligence
                 </div>
                 <p className="text-xs text-[#cdbfa7] leading-relaxed">
-                  Ask about fast flips, Craft → DE shuffles, Blackwater arbitrage, underpriced BoE snipes, or Durotar rep routes. Answers query your live snapshot directly.
+                  Ask for material prices, flips, Craft → DE shuffles, Blackwater arbitrage, underpriced BoE snipes, or open any desk instantly — works right now in Built-in Local Mode ($0, no API key needed).
                 </p>
               </div>
 
@@ -674,7 +678,7 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
               onChange={e => setInput(e.target.value)}
               onKeyDown={handleTextareaKeyDown}
               disabled={loading}
-              placeholder="Ask about flips, Craft → DE, sniper deals, rep routes…"
+              placeholder="Ask material prices, flips, Craft → DE, arb, or 'open crafting'…"
               aria-label="Ask Market Copilot"
               className="flex-1 min-w-0 resize-none bg-transparent text-xs text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none leading-relaxed"
             />

@@ -829,7 +829,7 @@ export interface RunCopilotTurnResult {
   text: string;
   toolsUsed: string[];
   actions: CopilotAction[];
-  model: CopilotModelId;
+  model: CopilotModelId | "local-engine";
 }
 
 async function callGeminiEndpoint(
@@ -976,5 +976,590 @@ export async function runCopilotTurn({
     toolsUsed: [...new Set(toolsUsed)],
     actions,
     model
+  };
+}
+
+const DE_MAT_LOOKUP_GROUPS: ReadonlyArray<{ kind: "dust" | "essence" | "shard" | "crystal"; id: number }> = [
+  { kind: "dust", id: 10940 },
+  { kind: "dust", id: 11083 },
+  { kind: "dust", id: 11137 },
+  { kind: "dust", id: 11176 },
+  { kind: "dust", id: 16204 },
+  { kind: "essence", id: 10938 },
+  { kind: "essence", id: 10939 },
+  { kind: "essence", id: 10998 },
+  { kind: "essence", id: 11082 },
+  { kind: "essence", id: 11134 },
+  { kind: "essence", id: 11135 },
+  { kind: "essence", id: 11174 },
+  { kind: "essence", id: 11175 },
+  { kind: "essence", id: 16202 },
+  { kind: "essence", id: 16203 },
+  { kind: "shard", id: 10978 },
+  { kind: "shard", id: 11084 },
+  { kind: "shard", id: 11138 },
+  { kind: "shard", id: 11139 },
+  { kind: "shard", id: 11177 },
+  { kind: "shard", id: 11178 },
+  { kind: "shard", id: 14343 },
+  { kind: "shard", id: 14344 },
+  { kind: "crystal", id: 20725 }
+];
+
+const LOCAL_PROFESSIONS: ReadonlyArray<[RegExp, string]> = [
+  [/\balchemy|\balch\b/i, "alchemy"],
+  [/\bblacksmith|\bbs\b/i, "blacksmithing"],
+  [/\benchant/i, "enchanting"],
+  [/\bengineer|\beng\b/i, "engineering"],
+  [/\bleatherwork|\blw\b/i, "leatherworking"],
+  [/\btailor/i, "tailoring"],
+  [/\bcook/i, "cooking"],
+  [/\bfirst\s*aid/i, "first-aid"],
+  [/\bsmelt|\bmining\b/i, "mining"]
+];
+
+const LOCAL_CRAFT_SLOTS: ReadonlyArray<[RegExp, CraftingSlot]> = [
+  [/\b(?:helm|helms|head|mask|goggles|circlet)\b/i, "head"],
+  [/\b(?:shoulder|shoulders|spaulder)\b/i, "shoulder"],
+  [/\b(?:chest|robe|robes|tunic|breastplate)\b/i, "chest"],
+  [/\b(?:wrist|bracer|bracers|cuffs)\b/i, "wrist"],
+  [/\b(?:gloves|hands|gauntlet|gauntlets|handwraps)\b/i, "hands"],
+  [/\b(?:belt|belts|waist|sash|girdle|waistcord)\b/i, "waist"],
+  [/\b(?:legs|pants|leggings)\b/i, "legs"],
+  [/\b(?:boots|feet|sandals)\b/i, "feet"],
+  [/\b(?:cloak|cloaks|back|cape)\b/i, "back"],
+  [/\b(?:shield|shields|offhand|off-hand)\b/i, "offhand"],
+  [/\b(?:1h|one-hand|dagger|mace|sword|axe)\b/i, "weapon-1h"],
+  [/\b(?:2h|two-hand|staff|polearm|flamberge)\b/i, "weapon-2h"],
+  [/\b(?:ranged|bow|gun|crossbow|wand)\b/i, "ranged"]
+];
+
+const LOCAL_CRAFT_CATEGORIES: ReadonlyArray<[RegExp, CraftingCategory]> = [
+  [/\barmor\b/i, "armor"],
+  [/\bweapon|weapons\b/i, "weapon"],
+  [/\bbag|bags\b/i, "bag"],
+  [/\bconsumable|consumables|flask|elixir|potion\b/i, "consumable"],
+  [/\btrade\s*goods\b/i, "trade-goods"],
+  [/\benchant|enchants\b/i, "enchant"]
+];
+
+function parseGoldValue(rawVal: string, unit: string): number {
+  const num = Number(rawVal);
+  if (!Number.isFinite(num)) return 0;
+  return unit.toLowerCase().startsWith("s") ? num / 100 : num;
+}
+
+function extractThresholds(text: string) {
+  const maxMatch = text.match(/\b(?:under|below|max|less\s+than|cheaper\s+than|<=?)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
+  const minMatch = text.match(/\b(?:over|above|min|at\s+least|>=?)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
+  const stockMatch = text.match(/\b(?:<=?|under|within|max)\s*(\d+)\s*(?:d|day|days)\b/i);
+  return {
+    maxCostGold: maxMatch ? parseGoldValue(maxMatch[1], maxMatch[2]) : undefined,
+    minProfitGold: minMatch ? parseGoldValue(minMatch[1], minMatch[2]) : undefined,
+    maxStockDays: stockMatch ? Number(stockMatch[1]) : undefined
+  };
+}
+
+function cleanItemSearchTerms(raw: string): string[] {
+  const stripped = raw
+    .replace(/[?!.]+$/g, "")
+    .replace(
+      /^(?:please\s+)?(?:can you\s+|could you\s+)?(?:tell me\s+|check\s+|show me\s+|find\s+|search\s+|lookup\s+|look up\s+)?(?:what(?:'s|s| is| are)?\s+)?(?:the\s+)?(?:current\s+|live\s+)?(?:price|prices|cost|value|worth|floor)\s+(?:for|of|on)\s+/i,
+      ""
+    )
+    .replace(
+      /^(?:please\s+)?(?:how\s+much\s+(?:is|are|does|do|for)\s+)/i,
+      ""
+    )
+    .replace(/\b(?:on|at|in)\s+(?:the\s+)?(?:horde|alliance|blackwater|bw|ah|auction\s*house)\b/gi, "")
+    .trim();
+
+  if (!stripped) return [];
+  return stripped
+    .split(/\s*(?:,|&|\band\b)\s*/i)
+    .map(part =>
+      part
+        .replace(/\b(?:price|prices|cost|worth|value)\b/gi, "")
+        .replace(/^(?:a|an|the|some)\s+/i, "")
+        .trim()
+    )
+    .filter(part => part.length >= 2);
+}
+
+function formatSearchItemsReply(
+  items: Array<Record<string, unknown>>,
+  heading: string
+): string {
+  const lines = items.map(it => {
+    const details = [
+      `Horde **${it.hordeFloor}** (Qty ${it.hordeQty}, ${it.salesPerDay}/d)`
+    ];
+    if (it.med14d && it.med14d !== "—") {
+      const trend = typeof it.trend7dPct === "number" ? ` ${it.trend7dPct > 0 ? "+" : ""}${Math.round(it.trend7dPct)}% 7d` : "";
+      details.push(`14d Med \`${it.med14d}\`${trend}`);
+    }
+    if (it.blackwaterFloor && it.blackwaterFloor !== "—") {
+      details.push(`BW \`${it.blackwaterFloor}\``);
+    }
+    if (it.allianceFloor && it.allianceFloor !== "—") {
+      details.push(`Ally \`${it.allianceFloor}\``);
+    }
+    if (it.vendorBuyCost) {
+      details.push(`Vendor \`${it.vendorBuyCost}\` (${it.vendorNpc ?? "NPC"})`);
+    }
+    return `- **${it.name}** (\`#${it.id}\`) — ${details.join(" · ")}`;
+  });
+  return `${heading}\n\n${lines.join("\n")}`;
+}
+
+/**
+ * Zero-API local market copilot engine. Runs completely offline / at $0
+ * by routing natural-language material price queries, flips, Crafting/DE,
+ * cross-house, sniper, rep routes, and UI navigation through the exact
+ * `executeCopilotTool` functions used by Gemini.
+ */
+export function runLocalCopilotTurn(
+  userText: string,
+  ctx: CopilotContext
+): RunCopilotTurnResult {
+  const raw = userText.trim();
+  const lower = raw.toLowerCase();
+  const thresholds = extractThresholds(raw);
+  const toolsUsed: string[] = [];
+  const actions: CopilotAction[] = [];
+
+  const runTool = (toolName: string, args: Record<string, unknown>) => {
+    toolsUsed.push(toolName);
+    const out = executeCopilotTool(toolName, args, ctx);
+    if (out.action) actions.push(out.action);
+    return out.result;
+  };
+
+  // 1. Direct UI navigation commands ("open ...", "go to ...", "take me to ...")
+  if (/^\s*(?:open|go\s+to|take\s+me\s+to|switch\s+to|show\s+tab|navigate\s+to)\b/i.test(lower)) {
+    const matchedProf = LOCAL_PROFESSIONS.find(([re]) => re.test(lower))?.[1];
+    const matchedSlot = LOCAL_CRAFT_SLOTS.find(([re]) => re.test(lower))?.[1];
+    const matchedCat = LOCAL_CRAFT_CATEGORIES.find(([re]) => re.test(lower))?.[1];
+
+    let view: ViewId = "trade";
+    let craftingMode: "all" | "ah" | "de" | "cooldowns" | undefined;
+    let eventsTab: "darkmoon" | "durotar" | undefined;
+    let lookupQuery: string | undefined;
+
+    if (/\bcraft|tailor|alch|bs|blacksmith|enchant|engineer|lw|leatherwork|cook|smelt|cooldown|de\b/i.test(lower) && !/\bsniper\b/i.test(lower)) {
+      view = "crafting";
+      if (/\bcooldown|cd\b/i.test(lower)) craftingMode = "cooldowns";
+      else if (/\bde|disenchant|salvager\b/i.test(lower)) craftingMode = "de";
+      else craftingMode = "ah";
+    } else if (/\bcross|blackwater|\bbw\b|neutral|arb/i.test(lower)) {
+      view = "cross";
+    } else if (/\bsniper|snipe|rare\s*vendor/i.test(lower)) {
+      view = "sniper";
+    } else if (/\bdurotar|waylaid|crate|forgery|writ\b/i.test(lower)) {
+      view = "events";
+      eventsTab = "durotar";
+    } else if (/\bdarkmoon|dmf|event|rep\b/i.test(lower)) {
+      view = "events";
+      eventsTab = "darkmoon";
+    } else if (/\btiming|season|sell\s*day/i.test(lower)) {
+      view = "timing";
+    } else if (/\bgoal|campaign/i.test(lower)) {
+      view = "goal";
+    } else if (/\bledger|journal/i.test(lower)) {
+      view = "ledger";
+    } else if (/\bwatch/i.test(lower)) {
+      view = "watchlist";
+    } else if (/\blookup|search\b/i.test(lower)) {
+      view = "lookup";
+      const q = raw.replace(/^\s*(?:open|go\s+to|take\s+me\s+to)\s+(?:item\s+)?(?:lookup|search)\s*/i, "").trim();
+      if (q) lookupQuery = q;
+    } else if (/\breverse|sellback/i.test(lower)) {
+      view = "reverse";
+    } else if (/\bvendor\s*catalog|opportunities\b/i.test(lower)) {
+      view = "opportunities";
+    }
+
+    const res = runTool("navigate_app", {
+      view,
+      craftingMode,
+      craftingCategory: matchedCat ?? (matchedSlot && !matchedProf ? (matchedSlot.startsWith("weapon") || matchedSlot === "ranged" ? "weapon" : "armor") : undefined),
+      craftingSlot: matchedSlot,
+      eventsTab,
+      lookupQuery
+    });
+    return {
+      text: `Navigated to **${String(res.label ?? view)}**.`,
+      toolsUsed,
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 2. DE / Enchanting Material Price Board ("DE material prices", "dust prices", "essence prices", "shard prices")
+  if (
+    /\b(?:de|disenchant|enchanting)\s+(?:mat|mats|material|materials)\b/i.test(lower) ||
+    /\b(?:dust|essence|shard)s?\s+(?:price|prices|cost|board|sheet)s?\b/i.test(lower) ||
+    /\b(?:price|prices|cost)\s+(?:of|for)\s+(?:de\s+mats|enchanting\s+mats|dusts|essences|shards)\b/i.test(lower)
+  ) {
+    const wantKind = /\bdust/i.test(lower)
+      ? "dust"
+      : /\bessence/i.test(lower)
+        ? "essence"
+        : /\bshard/i.test(lower)
+          ? "shard"
+          : null;
+    const lookupIds = new Set(ctx.lookupItems.map(i => i.id));
+    const targetIds = DE_MAT_LOOKUP_GROUPS
+      .filter(m => (!wantKind || m.kind === wantKind) && (lookupIds.size === 0 || lookupIds.has(m.id)))
+      .slice(0, 12);
+
+    const foundItems: Array<Record<string, unknown>> = [];
+    for (const mat of targetIds) {
+      const res = runTool("search_items", { query: String(mat.id), limit: 1 });
+      const rows = (res.items as Array<Record<string, unknown>> | undefined) ?? [];
+      const exact = rows.find(r => r.id === mat.id);
+      if (exact) foundItems.push(exact);
+    }
+
+    actions.push({ label: "Open Crafting · DE", view: "crafting", craftingMode: "de" });
+    return {
+      text:
+        foundItems.length > 0
+          ? formatSearchItemsReply(
+              foundItems,
+              `**Live EU PvP Disenchanting Material Prices** (${foundItems.length} tracked)`
+            )
+          : "No enchanting material listings matched in your current snapshot.",
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 3. Explicit Item / Material Price Query ("price of ...", "how much is ...", "cost of ...", numeric ID)
+  const isExplicitPriceQuery =
+    /\b(?:price|prices|cost|value|worth)\s+(?:of|for|on)\b/i.test(lower) ||
+    /\bhow\s+much\s+(?:is|are|does|do|for)\b/i.test(lower) ||
+    /^\s*(?:check|search|lookup|look\s+up|find)\s+/i.test(lower) ||
+    /^\s*\d{3,6}\s*$/.test(raw);
+
+  if (isExplicitPriceQuery) {
+    const terms = cleanItemSearchTerms(raw);
+    const seenIds = new Set<number>();
+    const items: Array<Record<string, unknown>> = [];
+
+    for (const term of terms.slice(0, 5)) {
+      const res = runTool("search_items", { query: term, limit: terms.length > 1 ? 3 : 6 });
+      const rows = (res.items as Array<Record<string, unknown>> | undefined) ?? [];
+      for (const row of rows) {
+        const id = Number(row.id);
+        if (!seenIds.has(id)) {
+          seenIds.add(id);
+          items.push(row);
+        }
+      }
+    }
+
+    const firstTerm = terms[0] ?? raw;
+    actions.push({ label: `Open Lookup · "${firstTerm}"`, view: "lookup", lookupQuery: firstTerm });
+
+    return {
+      text:
+        items.length > 0
+          ? formatSearchItemsReply(
+              items.slice(0, 10),
+              `**Live EU PvP Prices** (${items.length} match${items.length === 1 ? "" : "es"})`
+            )
+          : `No live EU PvP items found matching \`${firstTerm}\`. Try a shorter name or numeric item ID.`,
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 4. Crafting (Craft -> AH, Craft -> DE, Cooldowns)
+  const matchedProf = LOCAL_PROFESSIONS.find(([re]) => re.test(lower))?.[1];
+  const matchedSlot = LOCAL_CRAFT_SLOTS.find(([re]) => re.test(lower))?.[1];
+  const matchedCat = LOCAL_CRAFT_CATEGORIES.find(([re]) => re.test(lower))?.[1];
+  const isCraftDe = /\b(?:craft\s*(?:->|to)?\s*de|de\s*shuffle|shuffle|salvager)\b/i.test(lower);
+  const isCooldowns = /\b(?:cooldown|cooldowns|cd|transmute|mooncloth|arcanite)\b/i.test(lower) && /\bcraft|best|top|profit|cooldown|cd\b/i.test(lower);
+
+  if (
+    isCraftDe ||
+    isCooldowns ||
+    /\b(?:craft|crafts|crafting|recipe|recipes)\b/i.test(lower) ||
+    Boolean(matchedProf)
+  ) {
+    const mode = isCraftDe ? "de" : isCooldowns ? "cooldowns" : "ah";
+    const res = runTool("query_crafting", {
+      mode,
+      profession: matchedProf,
+      category: matchedCat ?? "all",
+      slot: matchedSlot ?? "all",
+      maxMatCostGold: thresholds.maxCostGold,
+      minProfitGold: thresholds.minProfitGold,
+      limit: 6
+    });
+    const deals = (res.deals as Array<Record<string, unknown>> | undefined) ?? [];
+    actions.push({
+      label: mode === "de" ? "Open Crafting · DE" : mode === "cooldowns" ? "Open Cooldowns" : "Open Crafting",
+      view: "crafting",
+      craftingMode: mode,
+      craftingCategory: matchedCat,
+      craftingSlot: matchedSlot
+    });
+
+    if (deals.length === 0) {
+      return {
+        text: `No profitable **${mode.toUpperCase()}** recipes matched those filters right now.`,
+        toolsUsed: [...new Set(toolsUsed)],
+        actions,
+        model: "local-engine"
+      };
+    }
+
+    const lines = deals.map(d =>
+      mode === "de"
+        ? `- **${d.name}** (${d.profession}) — Craft \`${d.craftCost}\` → DE Net \`${d.expectedDeNet}\` · **+${d.profit}** (\`${d.roiPct}%\` ROI · ${d.primaryMat})`
+        : `- **${d.name}** (${d.profession}) — Mats \`${d.matCost}\` → Sell \`${d.sellPrice}\` · **+${d.profit}** (\`${d.roiPct ?? 0}%\` ROI${d.salesPerDay !== null ? ` · ${d.salesPerDay}/d` : ""})`
+    );
+    const salvagerTag = mode === "de" ? ` · Salvager ${ctx.prefs.arcaneSalvager ? "ON" : "OFF"}` : "";
+    return {
+      text: `**Top Crafting (${mode.toUpperCase()}${matchedProf ? ` · ${matchedProf}` : ""}${salvagerTag})**\n\n${lines.join("\n")}`,
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 5. Cross-House / Blackwater Arbitrage
+  if (/\b(?:cross[\s-]*house|blackwater|booty\s*bay|\bbw\b|neutral|arb|arbitrage)\b/i.test(lower)) {
+    const direction =
+      /\bhorde\s*(?:->|to)\s*(?:bw|blackwater|neutral)\b/i.test(lower)
+        ? "horde_to_bw"
+        : /\b(?:bw|blackwater|neutral)\s*(?:->|to)\s*horde\b/i.test(lower)
+          ? "bw_to_horde"
+          : "all";
+    const res = runTool("query_cross_house", {
+      direction,
+      minProfitGold: thresholds.minProfitGold,
+      limit: 6
+    });
+    const deals = (res.deals as Array<Record<string, unknown>> | undefined) ?? [];
+    actions.push({ label: "Open Cross-House", view: "cross" });
+    if (deals.length === 0) {
+      return {
+        text: "No non-ghost Cross-House arbitrage deals matched right now.",
+        toolsUsed: [...new Set(toolsUsed)],
+        actions,
+        model: "local-engine"
+      };
+    }
+    const lines = deals.map(
+      d =>
+        `- **${d.name}** (\`${d.route}\`) — Buy \`${d.buyPrice}\` → Sell \`${d.resalePrice}\` · **+${d.profitAfterCut}** (\`${d.roiPct}%\` ROI · ${d.sellability} · ${d.salesPerDay}/d)`
+    );
+    return {
+      text: `**Top Cross-House Arbitrage (${direction.replace(/_/g, " ")})**\n\n${lines.join("\n")}`,
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 6. Flips & Reverse Sellbacks
+  if (/\b(?:flip|flips|vendor\s+to\s+ah|reverse|sellback|ah\s*(?:->|to)\s*vendor)\b/i.test(lower)) {
+    const isReverse = /\b(?:reverse|sellback|ah\s*(?:->|to)\s*vendor)\b/i.test(lower);
+    const mode = isReverse ? "reverse" : /\ball\s*vendor\b/i.test(lower) ? "all_vendor" : "fast";
+    const res = runTool("query_flips", {
+      mode,
+      minProfitGold: thresholds.minProfitGold,
+      maxStockDays: thresholds.maxStockDays,
+      limit: 6
+    });
+    const deals = (res.deals as Array<Record<string, unknown>> | undefined) ?? [];
+    actions.push({
+      label: isReverse ? "Open AH → Vendor" : "Open Flips",
+      view: isReverse ? "reverse" : "trade"
+    });
+    if (deals.length === 0) {
+      return {
+        text: `No matching **${mode}** flips found right now.`,
+        toolsUsed: [...new Set(toolsUsed)],
+        actions,
+        model: "local-engine"
+      };
+    }
+    const lines = deals.map(d =>
+      isReverse
+        ? `- **${d.name}** — AH \`${d.ahBuyout}\` → NPC \`${d.npcSellback}\` · **+${d.profitEach}** each (\`${d.roiPct}%\` ROI · Qty ${d.listedQty})`
+        : `- **${d.name}** — Buy \`${d.vendorCost}\` (${d.vendorNpc}) → AH \`${d.hordeFloor}\` · **+${d.profitEach}** (\`${d.roiPct}%\` ROI · ${d.salesPerDay}/d · \`${d.dailyPotential}/d\`)`
+    );
+    return {
+      text: `**Top ${isReverse ? "AH → Vendor (0% Cut)" : "Vendor → AH Flips"}**\n\n${lines.join("\n")}`,
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 7. Sniper / AH -> DE / Rare Vendors
+  if (/\b(?:sniper|snipe|snipes|boe|underpriced|rare\s*vendor|rare\s*spawn|limited\s*stock|ah\s*(?:->|to)\s*de)\b/i.test(lower)) {
+    const kind = /\brare\b/i.test(lower)
+      ? "rare_vendors"
+      : /\b(?:de|disenchant)\b/i.test(lower)
+        ? "de"
+        : "gear";
+    const res = runTool("query_sniper", {
+      kind,
+      minProfitGold: thresholds.minProfitGold,
+      limit: 6
+    });
+    actions.push({ label: "Open Sniper", view: "sniper" });
+
+    if (kind === "rare_vendors") {
+      const spawns = (res.spawns as Array<Record<string, unknown>> | undefined) ?? [];
+      const lines = spawns.map(
+        s =>
+          `- **${s.name}** — ${s.vendor} \`${s.waypoint}\` · Vendor \`${s.vendorCost}\` → AH \`${s.ahFloor}\` · **+${s.profit}**`
+      );
+      return {
+        text: spawns.length
+          ? `**Top Rare Vendor Spawns**\n\n${lines.join("\n")}`
+          : "No profitable rare vendor spawns found in this snapshot.",
+        toolsUsed: [...new Set(toolsUsed)],
+        actions,
+        model: "local-engine"
+      };
+    }
+
+    const deals = (res.deals as Array<Record<string, unknown>> | undefined) ?? [];
+    const lines = deals.map(d =>
+      kind === "de"
+        ? `- **${d.name}** (iLvl ${d.ilvl}) — Buy \`${d.buyout}\` → DE Net \`${d.expectedDeNet}\` · **+${d.profit}** (\`${d.roiPct}%\` ROI · ${d.primaryMat})`
+        : `- **${d.name}** (iLvl ${d.ilvl}) — Buy \`${d.buyout}\` (Wall \`${d.fairValue}\`, \`-${d.discountPct}%\`) · **+${d.profit}** (\`${d.salesPerDay}/d\`)`
+    );
+    return {
+      text: deals.length
+        ? `**Top Sniper Deals (${kind === "de" ? "AH → DE" : "BoE Gear"})**\n\n${lines.join("\n")}`
+        : "No matching Sniper deals found right now.",
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 8. Rep & Events (Durotar Supply, Waylaid Crates, Forgery, Writs, Darkmoon)
+  if (/\b(?:durotar|waylaid|crate|crates|forgery|writ|writs|darkmoon|dmf|deck|ticket|tickets)\b/i.test(lower)) {
+    const isDmf = /\b(?:darkmoon|dmf|deck|ticket|tickets)\b/i.test(lower) && !/\b(?:crate|waylaid|forgery|writ|durotar)\b/i.test(lower);
+    const focus = isDmf ? "darkmoon" : "durotar";
+    const res = runTool("query_rep_and_events", { focus });
+    actions.push({
+      label: isDmf ? "Open Darkmoon Events" : "Open Durotar Supply",
+      view: "events",
+      eventsTab: isDmf ? "darkmoon" : "durotar"
+    });
+
+    const parts: string[] = [];
+    const durotar = res.durotar as Record<string, unknown> | undefined;
+    if (durotar) {
+      const crates = (durotar.cheapestEmptyCrates as Array<Record<string, unknown>> | undefined) ?? [];
+      const forgery = (durotar.cheapestForgeryRoutes as Array<Record<string, unknown>> | undefined) ?? [];
+      const writs = (durotar.cheapestWrits as Array<Record<string, unknown>> | undefined) ?? [];
+      if (crates.length) {
+        parts.push(
+          "**Cheapest Waylaid Crates & Fills**\n" +
+            crates
+              .slice(0, 4)
+              .map(
+                c =>
+                  `- **${c.name}** — Crate \`${c.crateFloor}\` + \`${c.bestFill ?? "—"}\` = **${c.totalCratePlusFill}** (${c.favorPerCrate} Favor · \`${c.copperPerFavor}\`/Favor)`
+              )
+              .join("\n")
+        );
+      }
+      if (forgery.length) {
+        parts.push(
+          "**Cheapest Forgery Loop (50 rep / receipt)**\n" +
+            forgery
+              .slice(0, 3)
+              .map(r => `- **${r.crateName}** (${r.fillItem}) — \`${r.costPer50RepReceipt}\` per 50 rep`)
+              .join("\n")
+        );
+      }
+      if (writs.length) {
+        parts.push(
+          "**Cheapest Craftsman's Writs**\n" +
+            writs
+              .slice(0, 3)
+              .map(w => `- **${w.name}** (${w.zone}) — \`${w.buyCostNet}\` net (${w.rep} rep · \`${w.costPerRepNet}\`/rep)`)
+              .join("\n")
+        );
+      }
+    }
+
+    const dmf = res.darkmoon as Record<string, unknown> | undefined;
+    if (dmf) {
+      const plays = (dmf.topPlays as Array<Record<string, unknown>> | undefined) ?? [];
+      if (plays.length) {
+        parts.push(
+          "**Darkmoon Faire Top Plays**\n" +
+            plays
+              .slice(0, 4)
+              .map(p => `- **${p.name}** (\`${p.badge}\`) — Buy \`${p.buyPrice}\` vs \`${p.refPrice}\` · **+${p.estProfit}**`)
+              .join("\n")
+        );
+      }
+    }
+
+    return {
+      text: parts.length > 0 ? parts.join("\n\n") : "No Rep & Event deals matched in this snapshot.",
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  // 9. Smart fallback: treat any bare material/item name ("Dream Dust", "Mooncloth") as an item lookup!
+  const fallbackTerms = cleanItemSearchTerms(raw);
+  const foundFallback: Array<Record<string, unknown>> = [];
+  const seenFallback = new Set<number>();
+  for (const term of fallbackTerms.slice(0, 4)) {
+    const res = runTool("search_items", { query: term, limit: 6 });
+    const rows = (res.items as Array<Record<string, unknown>> | undefined) ?? [];
+    for (const row of rows) {
+      const id = Number(row.id);
+      if (!seenFallback.has(id)) {
+        seenFallback.add(id);
+        foundFallback.push(row);
+      }
+    }
+  }
+
+  if (foundFallback.length > 0) {
+    const first = fallbackTerms[0] ?? raw;
+    actions.push({ label: `Open Lookup · "${first}"`, view: "lookup", lookupQuery: first });
+    return {
+      text: formatSearchItemsReply(
+        foundFallback.slice(0, 8),
+        `**Live EU PvP Prices** (${foundFallback.length} match${foundFallback.length === 1 ? "" : "es"})`
+      ),
+      toolsUsed: [...new Set(toolsUsed)],
+      actions,
+      model: "local-engine"
+    };
+  }
+
+  return {
+    text: [
+      `No items matched \`${raw}\`. Try asking for:`,
+      `- **Material / item prices**: \`Dream Dust\`, \`Price of Felcloth & Mooncloth\`, \`DE material prices\``,
+      `- **Flips & Arbitrage**: \`Best fast flips\`, \`Blackwater to Horde arb\`, \`Reverse sellbacks\``,
+      `- **Crafting & Sniper**: \`Best Tailoring helms under 3g\`, \`Top Craft -> DE with Salvager\`, \`Rare vendor spawns\``,
+      `- **Navigation**: \`Open Crafting Helm\`, \`Open Sniper\``
+    ].join("\n"),
+    toolsUsed: [...new Set(toolsUsed)],
+    actions,
+    model: "local-engine"
   };
 }
