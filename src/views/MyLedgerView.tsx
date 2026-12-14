@@ -161,42 +161,42 @@ export function MyLedgerView({
           </button>
         }
       >
-        <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">
+        <div className="mt-2.5 pt-2.5 border-t border-[rgba(214,177,120,0.10)]">
           <div className="fv-metrics">
             <span className="fv-metric inline-flex items-center gap-1.5">
-              <span className="text-[#7d8796]">Realized net</span>
+              <span className="text-[#978a73]">Realized net</span>
               <Money
                 value={Math.abs(summary.realizedProfitCopper)}
                 size="xs"
                 tone={summary.realizedProfitCopper >= 0 ? "positive" : "negative"}
                 sign={summary.realizedProfitCopper >= 0 ? "+" : "−"}
               />
-              <span className="text-[#667080] tabular">
+              <span className="text-[#6e6354] tabular">
                 (7d: <Money value={summary.realizedProfit7dCopper} size="xs" tone="muted" />)
               </span>
             </span>
             <span className="fv-metric inline-flex items-center gap-1.5">
-              <span className="text-[#7d8796]">In bags</span>
+              <span className="text-[#978a73]">In bags</span>
               <Money value={summary.capitalInBagsCopper} size="xs" tone="gold" />
-              <span className="text-[#667080] tabular">({summary.openCount} open)</span>
+              <span className="text-[#6e6354] tabular">({summary.openCount} open)</span>
             </span>
             <span className="fv-metric inline-flex items-center gap-1.5">
-              <span className="text-[#7d8796]">Win rate</span>
+              <span className="text-[#978a73]">Win rate</span>
               <strong className="text-[#f1efe9] font-semibold tabular">
                 {summary.winRatePct !== null ? `${summary.winRatePct}%` : "—"}
               </strong>
               {summary.avgRoiPct !== null && (
-                <span className="text-[#7d8796] tabular">
+                <span className="text-[#978a73] tabular">
                   ({summary.avgRoiPct >= 0 ? "+" : ""}{summary.avgRoiPct}% ROI)
                 </span>
               )}
             </span>
             <span className="fv-metric inline-flex items-center gap-1.5">
-              <span className="text-[#7d8796]">Gold / h</span>
+              <span className="text-[#978a73]">Gold / h</span>
               {summary.goldPerHourCopper !== null ? (
                 <Money value={summary.goldPerHourCopper} size="xs" tone="gold" />
               ) : (
-                <strong className="text-[#667080] font-semibold">—</strong>
+                <strong className="text-[#6e6354] font-semibold">—</strong>
               )}
             </span>
           </div>
@@ -208,7 +208,7 @@ export function MyLedgerView({
         <section className="fv-panel p-4 space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="font-semibold text-[#f1efe9]">Import TSM Accounting or Trade CSV</span>
-            <span className="text-[#7d8796]">
+            <span className="text-[#978a73]">
               Columns: itemString (or name), quantity, price (copper), time, type (buy/sale)
             </span>
           </div>
@@ -217,7 +217,7 @@ export function MyLedgerView({
             value={csvInput}
             onChange={e => setCsvInput(e.target.value)}
             placeholder={'itemString,itemName,quantity,price,time,type\ni:13452,Elixir of the Mongoose,10,48500,1796580000,buy'}
-            className="fv-inset w-full p-2.5 rounded-[6px] text-xs font-mono text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+            className="fv-inset w-full p-2.5 rounded-[6px] text-xs font-mono text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
           />
           <div className="flex items-center justify-between gap-2">
             <span className="text-xs text-[#7fd693]">{importMsg}</span>
@@ -237,7 +237,7 @@ export function MyLedgerView({
         onSubmit={handleQuickAdd}
         className="fv-panel p-3 flex flex-wrap items-center gap-2 text-xs"
       >
-        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7d8796] mr-1">
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#978a73] mr-1">
           Log Buy
         </span>
         <input
@@ -245,7 +245,7 @@ export function MyLedgerView({
           value={formName}
           onChange={e => setFormName(e.target.value)}
           placeholder="Item name (e.g. Elixir of the Mongoose)"
-          className="fv-inset flex-1 min-w-[200px] h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+          className="fv-inset flex-1 min-w-[200px] h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
         />
         <input
           type="number"
@@ -265,18 +265,18 @@ export function MyLedgerView({
             onChange={e => setFormBuyGold(e.target.value)}
             placeholder="Unit g"
             aria-label="Unit buy price in gold"
-            className="fv-inset w-20 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+            className="fv-inset w-20 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] tabular focus:outline-none"
           />
-          <span className="text-[#7d8796]">g ea</span>
+          <span className="text-[#978a73]">g ea</span>
         </div>
         <select
           value={formHouse}
           onChange={e => setFormHouse(e.target.value as TradeHouse)}
           className="fv-inset h-8 px-2.5 rounded-[6px] text-xs font-medium text-[#f1efe9] focus:outline-none"
         >
-          <option value="horde" className="bg-[#11141b]">Horde AH</option>
-          <option value="bw" className="bg-[#11141b]">Blackwater</option>
-          <option value="vendor" className="bg-[#11141b]">Vendor</option>
+          <option value="horde" className="bg-[#14100d]">Horde AH</option>
+          <option value="bw" className="bg-[#14100d]">Blackwater</option>
+          <option value="vendor" className="bg-[#14100d]">Vendor</option>
         </select>
         <button
           type="submit"
@@ -296,16 +296,16 @@ export function MyLedgerView({
               Proven Winners
             </h3>
             {summary.topWinners.length === 0 ? (
-              <p className="text-xs text-[#7d8796]">Close profitable trades to build your winner list.</p>
+              <p className="text-xs text-[#978a73]">Close profitable trades to build your winner list.</p>
             ) : (
-              <div className="divide-y divide-white/[0.06] text-xs">
+              <div className="divide-y divide-[rgba(214,177,120,0.10)] text-xs">
                 {summary.topWinners.map(w => (
                   <div key={w.itemId || w.itemName} className="py-1.5 flex items-center justify-between gap-2">
                     <span className={`font-medium truncate ${rarityTextClass(w.quality)}`}>
                       {w.itemName}
                     </span>
                     <span className="inline-flex items-center gap-2.5 shrink-0 tabular">
-                      <span className="text-[11px] text-[#7d8796]">{w.winRatePct}% win</span>
+                      <span className="text-[11px] text-[#978a73]">{w.winRatePct}% win</span>
                       <Money value={w.realizedProfitCopper} size="xs" tone="positive" sign="+" />
                     </span>
                   </div>
@@ -320,9 +320,9 @@ export function MyLedgerView({
               Slow Stock &amp; Losers
             </h3>
             {summary.underperformers.length === 0 ? (
-              <p className="text-xs text-[#7d8796]">No stale bags (&gt;5d) or losing items flagged.</p>
+              <p className="text-xs text-[#978a73]">No stale bags (&gt;5d) or losing items flagged.</p>
             ) : (
-              <div className="divide-y divide-white/[0.06] text-xs">
+              <div className="divide-y divide-[rgba(214,177,120,0.10)] text-xs">
                 {summary.underperformers.map(u => {
                   const muted = u.itemId > 0 && ignoredSet.has(u.itemId);
                   return (
@@ -331,7 +331,7 @@ export function MyLedgerView({
                         <span className={`font-medium truncate block ${rarityTextClass(u.quality)}`}>
                           {u.itemName}
                         </span>
-                        <span className="text-[11px] text-[#7d8796]">
+                        <span className="text-[11px] text-[#978a73]">
                           {u.status === "stale"
                             ? `Unsold ${u.oldestOpenDays}d`
                             : `Realized loss (${u.losses}L/${u.wins}W)`}
@@ -343,7 +343,7 @@ export function MyLedgerView({
                           onClick={() => onToggleIgnored(u.itemId)}
                           className={`h-7 px-2 rounded-[6px] text-[11px] font-medium border inline-flex items-center gap-1 cursor-pointer shrink-0 ${
                             muted
-                              ? "fv-btn-ghost text-[#7d8796]"
+                              ? "fv-btn-ghost text-[#978a73]"
                               : "bg-[#f07a62]/12 text-[#f07a62] border-[#f07a62]/30"
                           }`}
                         >
@@ -362,18 +362,18 @@ export function MyLedgerView({
 
       {/* Open Positions */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+        <div className="px-4 py-2.5 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2">
           <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
             Open Positions ({openTrades.length})
           </h2>
-          <span className="text-xs text-[#7d8796]">
+          <span className="text-xs text-[#978a73]">
             Confirm mailbox sale price and click Sold to lock in net profit.
           </span>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-4 pr-2">Item</th>
                 <th className="py-2.5 px-2 text-right">Bought</th>
                 <th className="py-2.5 px-2 text-right">Live Horde / BW</th>
@@ -384,7 +384,7 @@ export function MyLedgerView({
             <tbody className="text-xs">
               {openTrades.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="py-8 text-center text-xs text-[#7d8796]">
+                  <td colSpan={5} className="py-8 text-center text-xs text-[#978a73]">
                     No open bag positions yet. Log a buy above or import a TSM / CSV log.
                   </td>
                 </tr>
@@ -414,7 +414,7 @@ export function MyLedgerView({
                             <div className={`font-semibold truncate max-w-[220px] ${rarityTextClass(t.quality)}`}>
                               {t.itemName}
                             </div>
-                            <div className="text-[11px] text-[#7d8796]">
+                            <div className="text-[11px] text-[#978a73]">
                               {t.qty}× from {t.buyHouse.toUpperCase()} · {formatAge(t.boughtAtMs)} ago
                             </div>
                           </div>
@@ -422,7 +422,7 @@ export function MyLedgerView({
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap tabular">
                         <Money value={t.buyUnitCopper * t.qty} size="sm" tone="gold" />
-                        <div className="text-[10.5px] text-[#7d8796]">
+                        <div className="text-[10.5px] text-[#978a73]">
                           <Money value={t.buyUnitCopper} size="xs" tone="muted" /> ea
                         </div>
                       </td>
@@ -469,9 +469,9 @@ export function MyLedgerView({
                             }
                             className="fv-inset h-7 px-1.5 rounded-[6px] text-[11px] font-medium text-[#f1efe9] focus:outline-none"
                           >
-                            <option value="horde" className="bg-[#11141b]">H (−5%)</option>
-                            <option value="bw" className="bg-[#11141b]">BW (−15%)</option>
-                            <option value="vendor" className="bg-[#11141b]">Vend (0%)</option>
+                            <option value="horde" className="bg-[#14100d]">H (−5%)</option>
+                            <option value="bw" className="bg-[#14100d]">BW (−15%)</option>
+                            <option value="vendor" className="bg-[#14100d]">Vend (0%)</option>
                           </select>
                           <button
                             type="button"
@@ -485,7 +485,7 @@ export function MyLedgerView({
                             type="button"
                             title="Delete entry"
                             onClick={() => onDeleteTrade(t.id)}
-                            className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                            className="p-1.5 rounded-[5px] text-[#6e6354] hover:text-[#f07a62] cursor-pointer"
                           >
                             <Trash2 className="w-3.5 h-3.5" />
                           </button>
@@ -503,7 +503,7 @@ export function MyLedgerView({
       {/* Closed Trades History */}
       {closedTrades.length > 0 && (
         <section className="fv-panel overflow-hidden">
-          <div className="px-4 py-2.5 border-b border-white/[0.08]">
+          <div className="px-4 py-2.5 border-b border-[rgba(214,177,120,0.10)]">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
               Closed Sales ({closedTrades.length})
             </h2>
@@ -511,7 +511,7 @@ export function MyLedgerView({
           <div className="overflow-x-auto">
             <table className="w-full text-left border-collapse">
               <thead>
-                <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                   <th className="py-2.5 pl-4 pr-2">Item</th>
                   <th className="py-2.5 px-2 text-right">Buy Total</th>
                   <th className="py-2.5 px-2 text-right">Sale Total</th>
@@ -533,7 +533,7 @@ export function MyLedgerView({
                             <div className={`font-semibold ${rarityTextClass(t.quality)}`}>
                               {t.itemName}
                             </div>
-                            <div className="text-[11px] text-[#7d8796]">
+                            <div className="text-[11px] text-[#978a73]">
                               {t.qty}× · {(t.sellHouse ?? "horde").toUpperCase()}
                               {t.soldAtMs ? ` · ${formatAge(t.soldAtMs)} ago` : ""}
                             </div>
@@ -559,7 +559,7 @@ export function MyLedgerView({
                           type="button"
                           title="Remove trade"
                           onClick={() => onDeleteTrade(t.id)}
-                          className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                          className="p-1.5 rounded-[5px] text-[#6e6354] hover:text-[#f07a62] cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </button>

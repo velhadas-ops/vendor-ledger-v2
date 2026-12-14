@@ -80,7 +80,7 @@ function SignalBadge({ signal, label }: { signal: EventBuySignal; label?: string
       text: label || "Spiked"
     },
     watch: {
-      cls: "bg-white/[0.04] text-[#8c95a4] border-white/[0.1]",
+      cls: "bg-[rgba(214,177,120,0.06)] text-[#978a73] border-[rgba(214,177,120,0.18)]",
       text: label || "Watch"
     }
   };
@@ -106,7 +106,7 @@ function BhPriceCell({
   crossLoading?: boolean;
 }) {
   if (bhFloor === null) {
-    return <span className="text-xs text-[#656e7d]">{crossLoading ? "…" : "—"}</span>;
+    return <span className="text-xs text-[#6e6354]">{crossLoading ? "…" : "—"}</span>;
   }
   const cheaperOnBh = hordeFloor !== null && bhFloor < hordeFloor;
   const noBuyers = Boolean(
@@ -133,7 +133,7 @@ function BhPriceCell({
         </div>
       ) : bwMeta ? (
         <div
-          className={`text-[10px] tabular ${bwMeta.hasRealBuyers ? "text-[#7fd693]" : "text-[#8c95a4]"}`}
+          className={`text-[10px] tabular ${bwMeta.hasRealBuyers ? "text-[#7fd693]" : "text-[#978a73]"}`}
         >
           {bwMeta.shortTag}
         </div>
@@ -156,30 +156,30 @@ function HousePriceRow({
   const alliance = floors?.alliance ?? null;
   return (
     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-      <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+      <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#f07a62]">
           Horde AH
         </span>
-        {horde !== null ? <Money value={horde} size="sm" /> : <span className="text-[#656e7d]">—</span>}
+        {horde !== null ? <Money value={horde} size="sm" /> : <span className="text-[#6e6354]">—</span>}
       </div>
-      <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+      <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#e5be67]">
           Blackwater (BW)
         </span>
         {bh !== null ? (
           <Money value={bh} size="sm" tone="gold" />
         ) : (
-          <span className="text-[#656e7d]">{crossLoading ? "Loading…" : "Unlisted"}</span>
+          <span className="text-[#6e6354]">{crossLoading ? "Loading…" : "Unlisted"}</span>
         )}
       </div>
-      <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+      <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
         <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#569bf0]">
           Alliance AH
         </span>
         {alliance !== null ? (
           <Money value={alliance} size="sm" tone="muted" />
         ) : (
-          <span className="text-[#656e7d]">{crossLoading ? "Loading…" : "Unlisted"}</span>
+          <span className="text-[#6e6354]">{crossLoading ? "Loading…" : "Unlisted"}</span>
         )}
       </div>
     </div>
@@ -614,15 +614,15 @@ export function EventsView({
           </div>
 
           <section className="fv-panel overflow-hidden">
-            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+            <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
               <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[200px]">
-                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
                 <input
                   type="search"
                   value={playQuery}
                   onChange={e => setPlayQuery(e.target.value)}
                   placeholder="Filter Darkmoon plays by item, deck, or strategy…"
-                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
                 />
               </div>
 
@@ -646,7 +646,7 @@ export function EventsView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[840px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-3 text-left">
                       <button
                         type="button"
@@ -707,13 +707,13 @@ export function EventsView({
                 <tbody>
                   {loading && !report.topPlays.length ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                         Scanning live EU PvP Horde prices for Darkmoon Faire plays…
                       </td>
                     </tr>
                   ) : !filteredPlays.length ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                         No Darkmoon plays match these filters.
                       </td>
                     </tr>
@@ -752,7 +752,7 @@ export function EventsView({
                                     <SignalBadge signal={play.signal} label={play.badge} />
                                   </div>
                                   <div
-                                    className="text-[11px] text-[#8c95a4] truncate max-w-[380px] mt-0.5"
+                                    className="text-[11px] text-[#978a73] truncate max-w-[380px] mt-0.5"
                                     title={play.reason}
                                   >
                                     {play.reason}
@@ -795,19 +795,19 @@ export function EventsView({
                                       ? "text-[#7fd693]"
                                       : roi >= 0.15
                                         ? "text-[#e5be67]"
-                                        : "text-[#c2c8d2]"
+                                        : "text-[#cdbfa7]"
                                   }`}
                                 >
                                   +{roiPercent(roi)}
                                 </span>
                               ) : (
-                                <span className="text-xs text-[#656e7d]">—</span>
+                                <span className="text-xs text-[#6e6354]">—</span>
                               )}
                             </td>
 
                             <td className="py-2 pl-1 pr-3 text-right align-middle">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""
                                 }`}
                               />
@@ -835,7 +835,7 @@ export function EventsView({
                                   />
 
                                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                    <div className="text-[11px] text-[#8c95a4]">
+                                    <div className="text-[11px] text-[#978a73]">
                                       Cap <Money value={play.maxBuyCap} size="sm" tone="gold" /> · Qty{" "}
                                       <span className="text-[#f1efe9] font-semibold tabular">
                                         {play.suggestedQty}×
@@ -920,7 +920,7 @@ export function EventsView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[880px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-3 text-left">
                       <button
                         type="button"
@@ -1010,7 +1010,7 @@ export function EventsView({
                                   </span>
                                   <SignalBadge signal={row.signal} />
                                 </div>
-                                <div className="text-[11px] text-[#656e7d]">
+                                <div className="text-[11px] text-[#6e6354]">
                                   {row.sourceType === "drop" ? "Mob drop" : row.sourceType} ·{" "}
                                   {row.npc} · {row.maxRep}
                                 </div>
@@ -1032,7 +1032,7 @@ export function EventsView({
                                   +{Math.round(row.change24)}%
                                 </span>
                               ) : row.median > 0 ? (
-                                <span className="text-[#656e7d]">
+                                <span className="text-[#6e6354]">
                                   med <Money value={row.median} size="sm" tone="muted" />
                                 </span>
                               ) : null}
@@ -1051,7 +1051,7 @@ export function EventsView({
                           <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                             <Money value={row.costPerTicket} size="sm" tone="gold" />
                             {row.costFor1200Tickets !== null && (
-                              <div className="text-[10.5px] text-[#8c95a4] tabular mt-0.5">
+                              <div className="text-[10.5px] text-[#978a73] tabular mt-0.5">
                                 1,200: <Money value={row.costFor1200Tickets} size="sm" tone="muted" />
                               </div>
                             )}
@@ -1064,12 +1064,12 @@ export function EventsView({
                                   profit={row.craftProfit}
                                   roi={row.craftCost ? row.craftProfit / row.craftCost : null}
                                 />
-                                <div className="text-[10.5px] text-[#656e7d] tabular">
+                                <div className="text-[10.5px] text-[#6e6354] tabular">
                                   mats <Money value={row.craftCost} size="sm" tone="muted" />
                                 </div>
                               </div>
                             ) : (
-                              <span className="text-xs text-[#656e7d]">—</span>
+                              <span className="text-xs text-[#6e6354]">—</span>
                             )}
                           </td>
 
@@ -1085,7 +1085,7 @@ export function EventsView({
 
                           <td className="py-2 pl-1 pr-3 text-right align-middle">
                             <ChevronDown
-                              className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                              className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                 open ? "rotate-180 text-[#e5be67]" : ""
                               }`}
                             />
@@ -1111,7 +1111,7 @@ export function EventsView({
                                   currentBwFloor={bhFloor}
                                 />
                                 <div className="flex flex-wrap items-center justify-between gap-2">
-                                  <div className="text-[#c2c8d2] max-w-xl">
+                                  <div className="text-[#cdbfa7] max-w-xl">
                                     <span className="text-[#e5be67] font-semibold">
                                       {row.signalNote}.{" "}
                                     </span>
@@ -1178,7 +1178,7 @@ export function EventsView({
                 key={deck.deckId}
                 className={`fv-panel overflow-hidden ${positive ? "border-[#7fd693]/35" : ""}`}
               >
-                <div className="p-3.5 border-b border-white/[0.08] space-y-2.5">
+                <div className="p-3.5 border-b border-[rgba(214,177,120,0.10)] space-y-2.5">
                   <div className="flex items-start justify-between gap-2.5">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <ItemIcon icon={deck.icon} quality={4} category="other" />
@@ -1197,7 +1197,7 @@ export function EventsView({
                           )}
                         </div>
                         <div className="text-xs text-[#e5be67] font-medium truncate">
-                          {deck.trinketName} · <span className="text-[#8c95a4] font-normal">{deck.role}</span>
+                          {deck.trinketName} · <span className="text-[#978a73] font-normal">{deck.role}</span>
                         </div>
                       </div>
                     </div>
@@ -1272,7 +1272,7 @@ export function EventsView({
                 {open && (
                   <table className="w-full border-collapse text-xs">
                     <thead>
-                      <tr className="fv-table-head text-[10px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                      <tr className="fv-table-head text-[10px] font-semibold uppercase tracking-wider text-[#978a73]">
                         <th className="py-2 pl-3.5 pr-2 text-left">CARD</th>
                         <th className="py-2 px-2 text-right w-[44px]">QTY</th>
                         <th className="py-2 px-2 text-right w-[90px]">HORDE</th>
@@ -1280,14 +1280,14 @@ export function EventsView({
                         <th className="py-2 pl-2 pr-3.5 text-right w-[90px]">MEDIAN</th>
                       </tr>
                     </thead>
-                    <tbody className="divide-y divide-white/[0.06]">
+                    <tbody className="divide-y divide-[rgba(214,177,120,0.10)]">
                       {deck.cards.map(c => {
                         const cardBh = houseFloors.get(c.id)?.neutral ?? null;
                         return (
-                          <tr key={c.id} className="hover:bg-white/[0.02]">
+                          <tr key={c.id} className="hover:bg-[rgba(214,177,120,0.03)]">
                             <td className="py-1.5 pl-3.5 pr-2">
                               <div className="flex items-center gap-2 min-w-0">
-                                <span className="w-9 text-[10px] font-semibold uppercase text-[#656e7d] shrink-0">
+                                <span className="w-9 text-[10px] font-semibold uppercase text-[#6e6354] shrink-0">
                                   {c.rank}
                                 </span>
                                 <a
@@ -1307,7 +1307,7 @@ export function EventsView({
                                 )}
                               </div>
                             </td>
-                            <td className="py-1.5 px-2 text-right text-[#656e7d] tabular">{c.qty}</td>
+                            <td className="py-1.5 px-2 text-right text-[#6e6354] tabular">{c.qty}</td>
                             <td className="py-1.5 px-2 text-right whitespace-nowrap">
                               <Money value={c.floor} size="sm" />
                             </td>
@@ -1319,7 +1319,7 @@ export function EventsView({
                                   tone={c.floor !== null && cardBh < c.floor ? "positive" : "gold"}
                                 />
                               ) : (
-                                <span className="text-[#656e7d]">{crossLoading ? "…" : "—"}</span>
+                                <span className="text-[#6e6354]">{crossLoading ? "…" : "—"}</span>
                               )}
                             </td>
                             <td className="py-1.5 pl-2 pr-3.5 text-right whitespace-nowrap">
@@ -1341,18 +1341,18 @@ export function EventsView({
       {topTab === "dmf" && dmfTab === "mats" && (
         <div className="space-y-3">
           <section className="fv-panel overflow-hidden">
-            <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 border-b border-[rgba(214,177,120,0.10)] flex items-center justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
                 DMF Exclusive Pets &amp; Quest Items
               </h2>
-              <span className="text-[11px] text-[#656e7d]">
+              <span className="text-[11px] text-[#6e6354]">
                 Flik 1g frogs &amp; Jubling quest mats
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[820px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-3 text-left">ITEM</th>
                     <th className="py-2.5 px-3 text-right w-[108px]">VENDOR</th>
                     <th className="py-2.5 px-3 text-right w-[112px]">HORDE AH</th>
@@ -1379,7 +1379,7 @@ export function EventsView({
                                 <SignalBadge signal={item.signal} />
                               </div>
                               <div
-                                className="text-[11px] text-[#8c95a4] truncate max-w-[380px]"
+                                className="text-[11px] text-[#978a73] truncate max-w-[380px]"
                                 title={item.tip}
                               >
                                 {item.role}
@@ -1391,7 +1391,7 @@ export function EventsView({
                           {item.vendorCost ? (
                             <Money value={item.vendorCost} size="sm" />
                           ) : (
-                            <span className="text-xs text-[#656e7d]">BRD</span>
+                            <span className="text-xs text-[#6e6354]">BRD</span>
                           )}
                         </td>
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
@@ -1412,14 +1412,14 @@ export function EventsView({
                               roi={item.vendorCost ? item.vendorFlipProfit / item.vendorCost : null}
                             />
                           ) : (
-                            <span className="text-xs text-[#656e7d]">—</span>
+                            <span className="text-xs text-[#6e6354]">—</span>
                           )}
                         </td>
                         <td className="py-2 pl-2 pr-3.5 text-right align-middle">
                           {item.waypoint ? (
                             <CopyButton text={item.waypoint} label="/way" title={item.waypoint} />
                           ) : (
-                            <span className="text-xs text-[#656e7d]">—</span>
+                            <span className="text-xs text-[#6e6354]">—</span>
                           )}
                         </td>
                       </tr>
@@ -1431,18 +1431,18 @@ export function EventsView({
           </section>
 
           <section className="fv-panel overflow-hidden">
-            <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex items-center justify-between gap-2">
+            <div className="px-3.5 py-2.5 border-b border-[rgba(214,177,120,0.10)] flex items-center justify-between gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
                 Raw Material Stockpile
               </h2>
-              <span className="text-[11px] text-[#656e7d]">
+              <span className="text-[11px] text-[#6e6354]">
                 Pre-Faire craft mats for Eng / BS / LW
               </span>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[840px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-3 text-left">
                       <button
                         type="button"
@@ -1519,7 +1519,7 @@ export function EventsView({
                                 </span>
                                 <SignalBadge signal={mat.signal} />
                               </div>
-                              <div className="text-[11px] text-[#8c95a4]">{mat.role}</div>
+                              <div className="text-[11px] text-[#978a73]">{mat.role}</div>
                             </div>
                           </div>
                         </td>
@@ -1546,7 +1546,7 @@ export function EventsView({
                               tone={upside > 0 ? "positive" : upside < 0 ? "negative" : "muted"}
                             />
                           ) : (
-                            <span className="text-xs text-[#656e7d]">—</span>
+                            <span className="text-xs text-[#6e6354]">—</span>
                           )}
                         </td>
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap tabular text-xs font-semibold">
@@ -1556,7 +1556,7 @@ export function EventsView({
                                 ? "text-[#7fd693]"
                                 : mat.change24 >= 15
                                   ? "text-[#f07a62]"
-                                  : "text-[#8c95a4]"
+                                  : "text-[#978a73]"
                             }
                           >
                             {mat.change24 > 0

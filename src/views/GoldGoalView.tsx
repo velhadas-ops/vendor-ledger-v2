@@ -403,7 +403,7 @@ export function GoldGoalView({
           </>
         }
       >
-        <div className="mt-3 pt-3 border-t border-white/[0.08] space-y-3">
+        <div className="mt-3 pt-3 border-t border-[rgba(214,177,120,0.10)] space-y-3">
           {/* Sleek 1-Row Goal Inputs + Presets */}
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <input
@@ -415,7 +415,7 @@ export function GoldGoalView({
               aria-label="Objective"
               className="fv-inset h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] w-44 focus:outline-none"
             />
-            <label className="inline-flex items-center gap-1.5 text-[#7d8796]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Target</span>
               <span className="fv-inset h-8 px-2 rounded-[6px] inline-flex items-center gap-1">
                 <input
@@ -429,7 +429,7 @@ export function GoldGoalView({
                 <span className="text-[#e5be67] font-semibold">g</span>
               </span>
             </label>
-            <label className="inline-flex items-center gap-1.5 text-[#7d8796]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Have</span>
               <span className="fv-inset h-8 px-2 rounded-[6px] inline-flex items-center gap-1">
                 <input
@@ -443,7 +443,7 @@ export function GoldGoalView({
                 <span className="text-[#e5be67] font-semibold">g</span>
               </span>
             </label>
-            <label className="inline-flex items-center gap-1.5 text-[#7d8796]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Cap</span>
               <span className="fv-inset h-8 px-2 rounded-[6px] inline-flex items-center gap-1">
                 <input
@@ -453,9 +453,9 @@ export function GoldGoalView({
                   value={goalState.workingCapitalGold}
                   onChange={e => onUpdateGoal({ workingCapitalGold: e.target.value })}
                   placeholder="Any"
-                  className="w-14 bg-transparent text-xs text-[#f1efe9] tabular placeholder:text-[#667080] focus:outline-none"
+                  className="w-14 bg-transparent text-xs text-[#f1efe9] tabular placeholder:text-[#6e6354] focus:outline-none"
                 />
-                <span className="text-[#7d8796]">g</span>
+                <span className="text-[#978a73]">g</span>
               </span>
             </label>
 
@@ -492,15 +492,15 @@ export function GoldGoalView({
                   )}
                 </span>
                 <span className="fv-metric inline-flex items-center gap-1.5">
-                  <span className="text-[#7d8796]">Needed</span>
+                  <span className="text-[#978a73]">Needed</span>
                   <Money value={plan.remainingCopper} tone={goalReached ? "positive" : "gold"} size="xs" />
                 </span>
                 <span className="fv-metric inline-flex items-center gap-1.5">
-                  <span className="text-[#7d8796]">Daily profit</span>
+                  <span className="text-[#978a73]">Daily profit</span>
                   <Money value={plan.totalDailyProfit || null} sign={plan.totalDailyProfit > 0 ? "+" : ""} tone="positive" size="xs" />
                 </span>
                 <span className="fv-metric inline-flex items-center gap-1.5">
-                  <span className="text-[#7d8796]">Est.</span>
+                  <span className="text-[#978a73]">Est.</span>
                   <strong className="text-[#e5be67] font-semibold tabular">
                     {goalReached
                       ? "Done"
@@ -510,13 +510,13 @@ export function GoldGoalView({
                   </strong>
                 </span>
                 <span className="fv-metric inline-flex items-center gap-1.5">
-                  <span className="text-[#7d8796]">Capital</span>
+                  <span className="text-[#978a73]">Capital</span>
                   <Money value={plan.totalDailySpend} size="xs" />
                 </span>
               </div>
 
               <div className="flex flex-wrap items-center gap-1">
-                <span className="text-[11px] text-[#667080] mr-0.5">Log:</span>
+                <span className="text-[11px] text-[#6e6354] mr-0.5">Log:</span>
                 {[10, 25, 50, 100].map(amt => (
                   <button
                     key={amt}
@@ -531,7 +531,7 @@ export function GoldGoalView({
               </div>
             </div>
 
-            <div className="h-1.5 w-full rounded-full bg-[#0c0f15] overflow-hidden border border-white/[0.06]">
+            <div className="h-1.5 w-full rounded-full bg-[#0d0b09] overflow-hidden border border-[rgba(214,177,120,0.10)]">
               <div
                 className={`h-full rounded-full transition-all duration-300 ${
                   goalReached ? "bg-[#7fd693]" : "bg-[#e5be67]"
@@ -551,10 +551,10 @@ export function GoldGoalView({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
               Character &amp; Route Advisor
             </h2>
-            <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0c0f15] text-[#e5be67] border border-white/[0.08] tabular">
+            <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0d0b09] text-[#e5be67] border border-[rgba(214,177,120,0.16)] tabular">
               Lv {plan.routeBrief.characterLevel} · cap {plan.routeBrief.maxSkillCap}
             </span>
-            <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0c0f15] text-[#9ca5b4] border border-white/[0.08]">
+            <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0d0b09] text-[#cdbfa7] border border-[rgba(214,177,120,0.16)]">
               {plan.routeBrief.bankrollLabel}
             </span>
           </div>
@@ -593,7 +593,7 @@ export function GoldGoalView({
 
         {/* Character Level + Presets */}
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <label className="inline-flex items-center gap-1.5 text-[#7d8796]">
+          <label className="inline-flex items-center gap-1.5 text-[#978a73]">
             <span>Level</span>
             <input
               type="number"
@@ -619,16 +619,16 @@ export function GoldGoalView({
             ))}
           </div>
           {plan.routeBrief.filteredByZoneCount > 0 && (
-            <span className="text-[11px] text-[#7d8796] ml-auto">
+            <span className="text-[11px] text-[#978a73] ml-auto">
               {plan.routeBrief.filteredByZoneCount} high-level {plan.routeBrief.filteredByZoneCount === 1 ? "zone" : "zones"} skipped
             </span>
           )}
         </div>
 
         {/* Profession Chips */}
-        <div className="space-y-2 pt-2 border-t border-white/[0.08]">
+        <div className="space-y-2 pt-2 border-t border-[rgba(214,177,120,0.10)]">
           <div className="flex flex-wrap items-center gap-1.5">
-            <span className="text-xs text-[#7d8796] mr-1">Professions:</span>
+            <span className="text-xs text-[#978a73] mr-1">Professions:</span>
             {PROF_LIST.map(prof => {
               const skill = myProfessions[prof] ?? 0;
               const active = skill > 0;
@@ -655,7 +655,7 @@ export function GoldGoalView({
               {activeProfEntries.map(([prof, skill]) => (
                 <div
                   key={prof}
-                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.12] text-xs"
+                  className="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.20)] text-xs"
                 >
                   <span className="font-medium text-[#f1efe9]">{CRAFTING_PROFESSIONS[prof]}</span>
                   <input
@@ -678,7 +678,7 @@ export function GoldGoalView({
                           className={`px-1.5 py-0.5 rounded text-[10.5px] font-medium cursor-pointer ${
                             skill === tier
                               ? "bg-[#e5be67]/15 text-[#e5be67]"
-                              : "text-[#667080] hover:text-[#c5cbd6]"
+                              : "text-[#6e6354] hover:text-[#cdbfa7]"
                           }`}
                         >
                           {tier}
@@ -689,14 +689,14 @@ export function GoldGoalView({
                     type="button"
                     onClick={() => onSetProfessionSkill(prof, null)}
                     aria-label={`Remove ${CRAFTING_PROFESSIONS[prof]}`}
-                    className="p-0.5 text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                    className="p-0.5 text-[#6e6354] hover:text-[#f07a62] cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
                 </div>
               ))}
               {plan.routeBrief.filteredBySkillCount > 0 && (
-                <span className="text-[11px] text-[#7d8796]">
+                <span className="text-[11px] text-[#978a73]">
                   {plan.routeBrief.filteredBySkillCount} recipes above skill hidden
                 </span>
               )}
@@ -705,7 +705,7 @@ export function GoldGoalView({
         </div>
 
         {/* Route Brief */}
-        <div className="p-3 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] space-y-2.5">
+        <div className="p-3 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
               <Compass className="w-4 h-4 text-[#e5be67] shrink-0" />
@@ -729,7 +729,7 @@ export function GoldGoalView({
               {plan.routeBrief.steps.map(step => (
                 <div
                   key={step.badge}
-                  className="p-2.5 rounded-[6px] bg-[#11141b] border border-white/[0.08] space-y-0.5"
+                  className="p-2.5 rounded-[6px] bg-[#14100d] border border-[rgba(214,177,120,0.16)] space-y-0.5"
                 >
                   <div className="text-[10px] font-semibold uppercase tracking-wider text-[#e5be67]">
                     {step.badge}
@@ -737,7 +737,7 @@ export function GoldGoalView({
                   <div className="text-xs font-semibold text-[#f1efe9] leading-snug">
                     {step.title}
                   </div>
-                  <div className="text-[11px] text-[#7d8796] leading-snug">
+                  <div className="text-[11px] text-[#978a73] leading-snug">
                     {step.detail}
                   </div>
                 </div>
@@ -746,7 +746,7 @@ export function GoldGoalView({
           )}
 
           {plan.routeBrief.nextUnlocks.length > 0 && (
-            <div className="pt-2 border-t border-white/[0.06] flex flex-wrap items-center gap-1.5 text-[11px]">
+            <div className="pt-2 border-t border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-1.5 text-[11px]">
               <span className="inline-flex items-center gap-1 font-semibold text-[#7fd693]">
                 <TrendingUp className="w-3.5 h-3.5" />
                 Next unlocks:
@@ -756,15 +756,15 @@ export function GoldGoalView({
                   key={`${u.profession}-${u.itemId}`}
                   data-item-id={u.itemId}
                   data-item-name={u.name}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-[#11141b] border border-white/[0.08] text-[#c5cbd6] cursor-help"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[5px] bg-[#14100d] border border-[rgba(214,177,120,0.16)] text-[#cdbfa7] cursor-help"
                 >
                   <span className="font-semibold text-[#e5be67]">
                     {CRAFTING_PROFESSIONS[u.profession]} {u.requiredSkill}
                   </span>
-                  <span className="text-[#667080]">(+{u.skillGap})</span>
+                  <span className="text-[#6e6354]">(+{u.skillGap})</span>
                   <span>→ {u.name}</span>
                   <Money value={u.dailyProfit} sign="+" tone="positive" size="xs" />
-                  <span className="text-[#667080]">/d</span>
+                  <span className="text-[#6e6354]">/d</span>
                 </span>
               ))}
             </div>
@@ -779,7 +779,7 @@ export function GoldGoalView({
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
               Gold Engines
             </h2>
-            <span className="text-xs text-[#7d8796]">Toggle strategies for today's run</span>
+            <span className="text-xs text-[#978a73]">Toggle strategies for today's run</span>
           </div>
           <button
             type="button"
@@ -802,17 +802,17 @@ export function GoldGoalView({
                 onClick={() => toggleStrategy(strategy)}
                 className={`p-2.5 rounded-[6px] text-left transition-colors cursor-pointer border-l-2 ${meta.accentBorder} ${
                   active
-                    ? "bg-[#161a23] border border-white/[0.14]"
-                    : "bg-[#0c0f15] border border-white/[0.06] opacity-55 hover:opacity-85"
+                    ? "bg-[#1b1612] border border-[rgba(214,177,120,0.24)]"
+                    : "bg-[#0d0b09] border border-[rgba(214,177,120,0.10)] opacity-55 hover:opacity-85"
                 }`}
               >
                 <div className="flex items-center justify-between gap-2">
                   <span className="text-xs font-semibold text-[#f1efe9] whitespace-nowrap">{meta.label}</span>
-                  <span className="text-[11px] font-mono-num text-[#7d8796] tabular shrink-0">
+                  <span className="text-[11px] font-mono-num text-[#978a73] tabular shrink-0">
                     {plan.poolCounts[strategy]}
                   </span>
                 </div>
-                <div className="text-[11px] text-[#7d8796] mt-0.5 truncate">{meta.desc}</div>
+                <div className="text-[11px] text-[#978a73] mt-0.5 truncate">{meta.desc}</div>
                 {active && stat && (
                   <div className="mt-1.5 flex items-center justify-between text-[11px]">
                     <Money value={stat.dailyProfit} sign="+" tone="positive" size="xs" />
@@ -826,7 +826,7 @@ export function GoldGoalView({
 
         {plan.breakdown.length > 0 && (
           <div className="space-y-1.5">
-            <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[#0c0f15] gap-[2px]">
+            <div className="h-1.5 w-full rounded-full overflow-hidden flex bg-[#0d0b09] gap-[2px]">
               {plan.breakdown.map(b => (
                 <div
                   key={b.strategy}
@@ -836,7 +836,7 @@ export function GoldGoalView({
                 />
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#7d8796]">
+            <div className="flex flex-wrap items-center gap-4 text-[11px] text-[#978a73]">
               {plan.breakdown.map(b => (
                 <span key={b.strategy} className="inline-flex items-center gap-1.5">
                   <span className={`w-2 h-2 rounded-full ${STRATEGY_META[b.strategy].bar}`} />
@@ -851,7 +851,7 @@ export function GoldGoalView({
 
       {/* Today's Grouped Playbook */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2.5">
+        <div className="px-4 py-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2.5">
           <div className="flex flex-wrap items-center gap-2.5">
             <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
               Today's Playbook ({plan.plays.length})
@@ -867,7 +867,7 @@ export function GoldGoalView({
               </span>
             )}
             <span
-              className="inline-flex items-center gap-1.5 px-2 h-7 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-[11px] text-[#7d8796]"
+              className="inline-flex items-center gap-1.5 px-2 h-7 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[11px] text-[#978a73]"
               title={freshness.detail}
             >
               <span
@@ -923,7 +923,7 @@ export function GoldGoalView({
         </div>
 
         {!groupedPlays.length ? (
-          <div className="py-10 px-4 text-center text-xs text-[#7d8796]">
+          <div className="py-10 px-4 text-center text-xs text-[#978a73]">
             {plan.plays.length
               ? "No plays in this strategy group. Switch back to All."
               : "No plays fit your current strategy toggles and spend cap."}
@@ -952,9 +952,9 @@ export function GoldGoalView({
               return (
                 <div
                   key={group.strategy}
-                  className={`rounded-[6px] border border-white/[0.08] border-l-2 ${meta.accentBorder} bg-[#0c0f15] overflow-hidden`}
+                  className={`rounded-[6px] border border-[rgba(214,177,120,0.16)] border-l-2 ${meta.accentBorder} bg-[#0d0b09] overflow-hidden`}
                 >
-                  <div className="px-3.5 py-2 bg-[#11141b] border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+                  <div className="px-3.5 py-2 bg-[#14100d] border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 min-w-0">
                       <h3 className="text-xs font-semibold text-[#f1efe9]">
                         {meta.groupTitle}
@@ -967,7 +967,7 @@ export function GoldGoalView({
                           {group.doneInGroup}/{group.plays.length} done
                         </span>
                       )}
-                      <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#7d8796] ml-1">
+                      <span className="hidden md:inline-flex items-center gap-1.5 text-xs text-[#978a73] ml-1">
                         <span>Capital</span>
                         <Money value={group.dailySpend} size="xs" />
                         <span>·</span>
@@ -996,7 +996,7 @@ export function GoldGoalView({
                   <div className="overflow-x-auto">
                     <table className="w-full border-collapse min-w-[860px]">
                       <thead>
-                        <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                        <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                           <th className="py-2 pl-4 pr-2 w-10 text-center">Done</th>
                           <th className="py-2 px-3 text-left">Play &amp; Action</th>
                           <th className="py-2 px-3 text-right w-[230px]">Buy / Sell</th>
@@ -1036,8 +1036,8 @@ export function GoldGoalView({
                                     aria-label={`Mark ${play.name} done`}
                                     className={`w-4.5 h-4.5 rounded-[4px] inline-grid place-items-center border cursor-pointer transition-colors ${
                                       checked
-                                        ? "bg-[#7fd693] border-[#7fd693] text-[#0a0c10]"
-                                        : "bg-[#0c0f15] border-white/[0.18] hover:border-[#e5be67]"
+                                        ? "bg-[#7fd693] border-[#7fd693] text-[#0d0b09]"
+                                        : "bg-[#0d0b09] border-[rgba(214,177,120,0.24)] hover:border-[#e5be67]"
                                     }`}
                                   >
                                     {checked && <Check className="w-3 h-3 stroke-[3]" />}
@@ -1063,7 +1063,7 @@ export function GoldGoalView({
                                           {play.name}
                                         </span>
                                       </div>
-                                      <div className="text-[11px] text-[#9ca5b4] mt-0.5">{play.actionLabel}</div>
+                                      <div className="text-[11px] text-[#cdbfa7] mt-0.5">{play.actionLabel}</div>
                                       {play.strategy === "vendor" ? (
                                         <div className="mt-0.5">
                                           <VendorBadge
@@ -1073,7 +1073,7 @@ export function GoldGoalView({
                                           />
                                         </div>
                                       ) : (
-                                        <div className="text-[11px] text-[#667080]">{play.subLabel}</div>
+                                        <div className="text-[11px] text-[#6e6354]">{play.subLabel}</div>
                                       )}
                                     </div>
                                   </div>
@@ -1082,7 +1082,7 @@ export function GoldGoalView({
                                 <td className="py-2 px-3 text-right align-middle">
                                   <div className="flex flex-col items-end gap-1">
                                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#6e6354]">
                                         {play.strategy === "crafting" ? "Mats" : "Buy"}
                                       </span>
                                       <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-medium leading-tight ${buyTag.cls}`}>
@@ -1091,7 +1091,7 @@ export function GoldGoalView({
                                       <Money value={play.unitCost} size="sm" />
                                     </div>
                                     <div className="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#667080]">
+                                      <span className="text-[10px] font-medium uppercase tracking-wider text-[#6e6354]">
                                         {play.strategy === "sniper" ? "Relist" : "Sell"}
                                       </span>
                                       <span className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-medium leading-tight ${sellTag.cls}`}>
@@ -1104,7 +1104,7 @@ export function GoldGoalView({
 
                                 <td className="py-2 px-3 text-right align-middle">
                                   <Money value={play.dailySpend} />
-                                  <div className="text-[10.5px] text-[#667080] mt-0.5 tabular">
+                                  <div className="text-[10.5px] text-[#6e6354] mt-0.5 tabular">
                                     {play.cooldownHours ? "per craft" : `${play.unitsPerDay}× / day`}
                                   </div>
                                 </td>
@@ -1119,12 +1119,12 @@ export function GoldGoalView({
                                       <span className="text-xs font-semibold text-[#f07a62]">
                                         {play.cooldownHours % 24 === 0 ? `${play.cooldownHours / 24}d CD` : `${play.cooldownHours}h CD`}
                                       </span>
-                                      <span className="text-[10.5px] text-[#667080]">amortized / day</span>
+                                      <span className="text-[10.5px] text-[#6e6354]">amortized / day</span>
                                     </div>
                                   ) : play.stockDays === 0 ? (
                                     <div className="flex flex-col items-end">
                                       <span className="text-xs font-semibold text-[#7fd693]">Instant</span>
-                                      <span className="text-[10.5px] text-[#667080]">0% vendor</span>
+                                      <span className="text-[10.5px] text-[#6e6354]">0% vendor</span>
                                     </div>
                                   ) : (
                                     <StockSpeed demand={play.demand} stockDays={play.stockDays} />
@@ -1157,7 +1157,7 @@ export function GoldGoalView({
                                       type="button"
                                       onClick={() => onToggleIgnored(play.itemId)}
                                       title="Skip this item and replace with next best play"
-                                      className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                      className="p-1.5 rounded-[5px] text-[#6e6354] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
                                     >
                                       <EyeOff className="w-3.5 h-3.5" />
                                     </button>
@@ -1166,7 +1166,7 @@ export function GoldGoalView({
 
                                 <td className="py-2 pl-1 pr-3 text-right align-middle">
                                   <ChevronDown
-                                    className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                                    className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                       open ? "rotate-180 text-[#e5be67]" : ""
                                     }`}
                                   />
@@ -1178,40 +1178,40 @@ export function GoldGoalView({
                                   <td colSpan={8} className="p-0">
                                     <div className="fv-det px-4 py-3.5 space-y-3 text-xs">
                                       <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                        <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-                                          <div className="text-[10.5px] uppercase tracking-wider text-[#7d8796]">Unit Profit</div>
+                                        <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+                                          <div className="text-[10.5px] uppercase tracking-wider text-[#978a73]">Unit Profit</div>
                                           <div className="mt-1">
                                             <Money value={play.unitProfit} sign="+" tone="positive" size="sm" />
                                           </div>
-                                          <div className="text-[10.5px] text-[#667080] mt-0.5">
+                                          <div className="text-[10.5px] text-[#6e6354] mt-0.5">
                                             {play.cooldownHours ? "per CD craft" : `${play.unitsPerDay}× daily cap`}
                                           </div>
                                         </div>
-                                        <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                        <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
                                           <div className="text-[10.5px] uppercase tracking-wider text-[#f07a62]">Horde AH</div>
                                           <div className="mt-1">
                                             <Money value={floors?.horde ?? null} size="sm" />
                                           </div>
-                                          <div className="text-[10.5px] text-[#667080] mt-0.5">EU PvP Horde</div>
+                                          <div className="text-[10.5px] text-[#6e6354] mt-0.5">EU PvP Horde</div>
                                         </div>
-                                        <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                        <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
                                           <div className="text-[10.5px] uppercase tracking-wider text-[#e5be67]">Blackwater</div>
                                           <div className="mt-1">
                                             <Money value={floors?.neutral ?? null} size="sm" />
                                           </div>
-                                          <div className="text-[10.5px] text-[#667080] mt-0.5">Neutral reference</div>
+                                          <div className="text-[10.5px] text-[#6e6354] mt-0.5">Neutral reference</div>
                                         </div>
-                                        <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                        <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
                                           <div className="text-[10.5px] uppercase tracking-wider text-[#6ba5ec]">Alliance AH</div>
                                           <div className="mt-1">
                                             <Money value={floors?.alliance ?? null} size="sm" tone="muted" />
                                           </div>
-                                          <div className="text-[10.5px] text-[#667080] mt-0.5">Cross-faction ceiling</div>
+                                          <div className="text-[10.5px] text-[#6e6354] mt-0.5">Cross-faction ceiling</div>
                                         </div>
                                       </div>
 
                                       {craftDeal && craftDeal.materials.length > 0 && (
-                                        <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] space-y-1.5">
+                                        <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] space-y-1.5">
                                           <div className="text-[10.5px] font-semibold uppercase tracking-wider text-[#e5be67]">
                                             Reagents ({craftDeal.yieldQty > 1 ? `yields ×${craftDeal.yieldQty}` : "1× craft"})
                                           </div>
@@ -1222,7 +1222,7 @@ export function GoldGoalView({
                                                 data-item-id={m.id}
                                                 data-item-name={m.name}
                                                 data-item-icon={m.icon}
-                                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[5px] bg-[#11141b] border border-white/[0.08] text-[11px]"
+                                                className="inline-flex items-center gap-1.5 px-2 py-1 rounded-[5px] bg-[#14100d] border border-[rgba(214,177,120,0.16)] text-[11px]"
                                               >
                                                 <span className="font-semibold text-[#e5be67] tabular">{m.quantity}×</span>
                                                 <span className="text-[#f1efe9]">{m.name}</span>
@@ -1249,7 +1249,7 @@ export function GoldGoalView({
                                       )}
 
                                       <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                        <div className="text-[11px] text-[#7d8796]">
+                                        <div className="text-[11px] text-[#978a73]">
                                           Item #{play.itemId} · {play.subLabel}
                                         </div>
                                         <div className="flex flex-wrap items-center gap-1.5">

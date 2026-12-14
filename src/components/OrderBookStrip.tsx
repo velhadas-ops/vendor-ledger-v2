@@ -216,31 +216,31 @@ export function OrderBookStrip({
   if (!data || data.tiers.length === 0) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-[6px] bg-[#0e1117] border border-[rgba(255,255,255,0.08)] text-[11px] leading-tight">
-      <span className="text-[#8c95a4] font-medium shrink-0">
+    <div className="flex flex-wrap items-center gap-x-2 gap-y-1 px-2.5 py-1.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[11px] leading-tight">
+      <span className="text-[#978a73] font-medium shrink-0">
         Buyout wall (forever-ah):
       </span>
 
-      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[#f1efe9] tabular">
+      <span className="inline-flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[#f3e9d7] tabular">
         {data.tiers.map((tier, idx) => (
           <span key={tier.unitBuyout} className="inline-flex items-center gap-1.5">
-            {idx > 0 && <span className="text-[#656e7d]">·</span>}
+            {idx > 0 && <span className="text-[#6e6354]">·</span>}
             <span>
-              <span className="text-[#8c95a4]">{tier.qty}×</span>{" "}
-              <span className="font-medium text-[#e5be67]">
+              <span className="text-[#978a73]">{tier.qty}×</span>{" "}
+              <span className="font-medium text-[#f3c95f]">
                 {formatCompactCopper(tier.unitBuyout)}
               </span>
             </span>
           </span>
         ))}
-        <span className="text-[#656e7d]">·</span>
-        <span className="text-[#8c95a4]">
+        <span className="text-[#6e6354]">·</span>
+        <span className="text-[#978a73]">
           {data.totalListed.toLocaleString("en-US")} total listed
         </span>
       </span>
 
       {data.undercutQty !== null && (
-        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#e5be67]/12 border border-[#e5be67]/30 text-[10px] font-medium text-[#e5be67] whitespace-nowrap">
+        <span className="ml-auto inline-flex items-center px-1.5 py-0.5 rounded-[4px] bg-[#f3c95f]/14 border border-[#f3c95f]/35 text-[10px] font-medium text-[#ffdf8e] whitespace-nowrap">
           {data.undercutQty === 1 ? "1-item undercut" : `${data.undercutQty}-item undercut`}
         </span>
       )}

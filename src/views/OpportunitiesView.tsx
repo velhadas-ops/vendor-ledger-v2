@@ -157,21 +157,21 @@ export function OpportunitiesView({
   const metricsBar = (
     <div className="fv-metrics">
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Profitable</span>
+        <span className="text-[#978a73]">Profitable</span>
         <strong className="text-[#7fd693] font-semibold tabular">{eligibleCount.toLocaleString()}</strong>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Filtered</span>
+        <span className="text-[#978a73]">Filtered</span>
         <strong className="text-[#f1efe9] font-semibold tabular">{filtered.length.toLocaleString()}</strong>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Catalog</span>
+        <span className="text-[#978a73]">Catalog</span>
         <strong className="text-[#f1efe9] font-semibold tabular">
           {vendors ? Object.keys(vendors).length.toLocaleString() : "—"}
         </strong>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">AH cut</span>
+        <span className="text-[#978a73]">AH cut</span>
         <strong className="text-[#e5be67] font-semibold tabular">5% deducted</strong>
       </span>
     </div>
@@ -193,7 +193,7 @@ export function OpportunitiesView({
           description="Every vendor item compared against Horde buyouts (5% cut deducted), with BW & Alliance floors."
           actions={exportBtn}
         >
-          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">{metricsBar}</div>
+          <div className="mt-2.5 pt-2.5 border-t border-[rgba(214,177,120,0.10)]">{metricsBar}</div>
         </DeskHero>
       )}
 
@@ -238,15 +238,15 @@ export function OpportunitiesView({
       </div>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#7d8796]">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search vendor goods by name or ID…"
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -319,7 +319,7 @@ export function OpportunitiesView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[820px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-4 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#e5be67] cursor-pointer">
                     Item &amp; Vendor {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
@@ -356,7 +356,7 @@ export function OpportunitiesView({
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-xs text-[#7d8796]">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                     No vendor flips match these filters.
                     {query.trim() && (
                       <button
@@ -425,7 +425,7 @@ export function OpportunitiesView({
 
                         <td className="py-2 px-3 align-middle">
                           <div className="inline-flex flex-col min-w-[148px]">
-                            <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                            <div className="rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
                               <div
                                 className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#f07a62]/70"
                                 title="Horde AH lowest buyout (used for profit unless Local Auctionator is active)"
@@ -438,7 +438,7 @@ export function OpportunitiesView({
                                   bwMetaMap?.get(item.id)?.hasRealBuyers
                                     ? "border-l-[#7fd693]/65"
                                     : bwMetaMap?.get(item.id)?.overpricedVsAlliance || bwMetaMap?.get(item.id)?.tier === "dead"
-                                      ? "border-l-white/[0.14]"
+                                      ? "border-l-[rgba(214,177,120,0.24)]"
                                       : "border-l-[#e5be67]/60"
                                 }`}
                                 title={bwMetaMap?.get(item.id)?.reason ?? "Blackwater (BW) neutral AH floor"}
@@ -452,7 +452,7 @@ export function OpportunitiesView({
                                           ? "bg-[#7fd693]"
                                           : bwMetaMap.get(item.id)!.tier === "thin" && !bwMetaMap.get(item.id)!.overpricedVsAlliance
                                             ? "bg-[#e5be67]"
-                                            : "border border-[#6a7484]"
+                                            : "border border-[#6e6354]"
                                       }`}
                                     />
                                   ) : null}
@@ -469,7 +469,7 @@ export function OpportunitiesView({
                             </div>
                             {item.source === "local" && (
                               <div
-                                className="flex items-center justify-between gap-2 px-2 py-0.5 mt-0.5 rounded-[5px] bg-[#161b24] border border-[#e5be67]/30"
+                                className="flex items-center justify-between gap-2 px-2 py-0.5 mt-0.5 rounded-[5px] bg-[#1b1612] border border-[#e5be67]/30"
                                 title="Saved Auctionator Horde price driving Net Profit"
                               >
                                 <span className="text-[10px] font-semibold text-[#e5be67]">Local</span>
@@ -503,7 +503,7 @@ export function OpportunitiesView({
 
                         <td className="py-2 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -532,7 +532,7 @@ export function OpportunitiesView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.08] text-xs text-[#7d8796]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
           <span>
             Showing {visible.length.toLocaleString()} of {filtered.length.toLocaleString()} items
           </span>

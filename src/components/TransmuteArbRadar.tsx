@@ -36,7 +36,7 @@ const SIGNAL_STYLE: Record<RadarSignal, string> = {
   "arb-bh-to-horde": "bg-[#7fd693]/12 text-[#7fd693] border-[#7fd693]/35",
   "arb-horde-to-bh": "bg-[#e5be67]/12 text-[#e5be67] border-[#e5be67]/35",
   "ghost-trap": "bg-[#f07a62]/12 text-[#f07a62] border-[#f07a62]/35",
-  watch: "bg-white/[0.04] text-[#8c95a4] border-white/[0.1]"
+  watch: "bg-[rgba(214,177,120,0.06)] text-[#978a73] border-[rgba(214,177,120,0.18)]"
 };
 
 function isActionable(row: TransmuteRadarRow): boolean {
@@ -95,7 +95,7 @@ export function TransmuteArbRadar({
   return (
     <section className="fv-panel overflow-hidden">
       {/* Compact Header */}
-      <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+      <div className="px-3.5 py-2.5 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-2.5 min-w-0">
           <h2 className="text-sm font-semibold text-[#f1efe9]">
             Transmutes &amp; High-Velocity Staples
@@ -105,13 +105,13 @@ export function TransmuteArbRadar({
               {counts.arbs} live {counts.arbs === 1 ? "arb" : "arbs"}
             </span>
           ) : (
-            <span className="inline-flex items-center gap-1 text-xs text-[#8c95a4]">
+            <span className="inline-flex items-center gap-1 text-xs text-[#978a73]">
               <Radio className="w-3 h-3" />
               {loading ? "Syncing…" : `Watching ${counts.total}`}
             </span>
           )}
           {counts.matSavings > 0 && (
-            <span className="text-xs text-[#8c95a4] hidden sm:inline">
+            <span className="text-xs text-[#978a73] hidden sm:inline">
               · {counts.matSavings} cheaper on BW
             </span>
           )}
@@ -129,7 +129,7 @@ export function TransmuteArbRadar({
       )}
 
       {/* Filter Bar */}
-      <div className="px-3.5 py-2 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 bg-[#0c0f15]/60">
+      <div className="px-3.5 py-2 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2 bg-[#0d0b09]/60">
         <div className="flex flex-wrap items-center gap-1.5">
           {GROUP_LABELS.map(g => (
             <button
@@ -179,7 +179,7 @@ export function TransmuteArbRadar({
       <div className="overflow-x-auto">
         <table className="w-full border-collapse min-w-[760px]">
           <thead>
-            <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+            <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
               <th className="py-2.5 pl-3.5 pr-2 text-left">TRANSMUTE / STAPLE</th>
               <th className="py-2.5 px-2 text-right w-[108px] text-[#f07a62]">HORDE</th>
               <th className="py-2.5 px-2 text-right w-[112px] text-[#e5be67]">BLACKWATER</th>
@@ -193,7 +193,7 @@ export function TransmuteArbRadar({
           <tbody>
             {!allRows.length ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-xs text-[#8c95a4]">
+                <td colSpan={6} className="py-8 text-center text-xs text-[#978a73]">
                   {loading
                     ? "Syncing Horde, Blackwater, and Alliance snapshots…"
                     : "Waiting for aligned Horde & Blackwater snapshots…"}
@@ -201,7 +201,7 @@ export function TransmuteArbRadar({
               </tr>
             ) : !visible.length ? (
               <tr>
-                <td colSpan={6} className="py-8 text-center text-xs text-[#8c95a4]">
+                <td colSpan={6} className="py-8 text-center text-xs text-[#978a73]">
                   No staples match this filter. Toggle off &ldquo;Arbs only&rdquo; to monitor live
                   spreads.
                 </td>
@@ -232,10 +232,10 @@ export function TransmuteArbRadar({
                           >
                             {row.name}
                           </div>
-                          <div className="text-[10.5px] text-[#667080] flex items-center gap-1.5">
+                          <div className="text-[10.5px] text-[#6e6354] flex items-center gap-1.5">
                             <span>{row.tag}</span>
                             <span>·</span>
-                            <span className="tabular text-[#8c95a4]">≈{Math.round(row.demand)}/d</span>
+                            <span className="tabular text-[#978a73]">≈{Math.round(row.demand)}/d</span>
                           </div>
                         </div>
                       </div>
@@ -267,7 +267,7 @@ export function TransmuteArbRadar({
                       >
                         <Money value={row.bhFloor} size="sm" />
                       </div>
-                      <div className="text-[10px] text-[#667080] tabular mt-0.5">
+                      <div className="text-[10px] text-[#6e6354] tabular mt-0.5">
                         {row.bhAuctions > 0 ? `${row.bhAuctions} listed` : "unlisted"}
                       </div>
                     </td>
@@ -285,7 +285,7 @@ export function TransmuteArbRadar({
                         <span>{row.signalLabel}</span>
                       </span>
                       <div
-                        className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate max-w-[200px]"
+                        className="text-[10.5px] text-[#978a73] mt-0.5 truncate max-w-[200px]"
                         title={row.signalNote}
                       >
                         {row.signalNote}
@@ -303,10 +303,10 @@ export function TransmuteArbRadar({
                             tone="muted"
                             size="sm"
                           />
-                          <span className="text-[10px] text-[#667080]">to breakeven</span>
+                          <span className="text-[10px] text-[#6e6354]">to breakeven</span>
                         </div>
                       ) : (
-                        <span className="text-xs text-[#667080]">—</span>
+                        <span className="text-xs text-[#6e6354]">—</span>
                       )}
                     </td>
                   </tr>
@@ -319,7 +319,7 @@ export function TransmuteArbRadar({
 
       {/* Footer */}
       {filtered.length > 6 && (
-        <div className="px-3.5 py-2 border-t border-white/[0.08] flex items-center justify-between text-xs text-[#8c95a4]">
+        <div className="px-3.5 py-2 border-t border-[rgba(214,177,120,0.10)] flex items-center justify-between text-xs text-[#978a73]">
           <span>
             Showing {visible.length} of {filtered.length} tracked staples
           </span>

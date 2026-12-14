@@ -242,34 +242,34 @@ export function ReverseFlipsView({
   const metricsBar = (
     <div className="fv-metrics">
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Matches</span>
+        <span className="text-[#978a73]">Matches</span>
         <strong className="text-[#7fd693] font-semibold tabular">
           {filtered.length.toLocaleString()}
         </strong>
-        <span className="text-[#667080]">/ {activeTotalCount.toLocaleString()}</span>
+        <span className="text-[#6e6354]">/ {activeTotalCount.toLocaleString()}</span>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5 min-w-0">
-        <span className="text-[#7d8796]">Best unit</span>
+        <span className="text-[#978a73]">Best unit</span>
         {filtered[0] ? (
           <>
             <Money value={filtered[0].profit} sign="+" tone="positive" size="xs" />
-            <span className="text-[#9ca5b4] truncate max-w-[140px]">{filtered[0].name}</span>
+            <span className="text-[#cdbfa7] truncate max-w-[140px]">{filtered[0].name}</span>
           </>
         ) : (
-          <span className="text-[#667080]">—</span>
+          <span className="text-[#6e6354]">—</span>
         )}
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Pool</span>
+        <span className="text-[#978a73]">Pool</span>
         <Money value={totalStackPool || null} tone="gold" size="xs" />
         {totalPool > 0 && (
-          <span className="text-[#667080] hidden sm:inline">
+          <span className="text-[#6e6354] hidden sm:inline">
             (1× <Money value={totalPool} size="xs" tone="muted" />)
           </span>
         )}
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Cut</span>
+        <span className="text-[#978a73]">Cut</span>
         <strong className="text-[#e5be67] font-semibold tabular">0%</strong>
       </span>
     </div>
@@ -295,7 +295,7 @@ export function ReverseFlipsView({
           }
           actions={actionsBar}
         >
-          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">{metricsBar}</div>
+          <div className="mt-2.5 pt-2.5 border-t border-[rgba(214,177,120,0.10)]">{metricsBar}</div>
         </DeskHero>
       )}
 
@@ -348,7 +348,7 @@ export function ReverseFlipsView({
           basketTotals.count > 0 ? "border-[#e5be67]/30" : ""
         }`}
       >
-        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08]">
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-[rgba(214,177,120,0.10)]">
           <div className="flex items-center gap-2 min-w-0">
             <ShoppingCart className="w-4 h-4 text-[#e5be67] shrink-0" />
             <span className="text-xs font-semibold text-[#f1efe9]">Shopping List</span>
@@ -357,7 +357,7 @@ export function ReverseFlipsView({
                 {basketTotals.count} item{basketTotals.count === 1 ? "" : "s"} · {basketTotals.units.toLocaleString()} units
               </span>
             ) : (
-              <span className="text-xs text-[#7d8796] truncate">
+              <span className="text-xs text-[#978a73] truncate">
                 Select rows below to build a price-capped Auctionator buy list.
               </span>
             )}
@@ -385,7 +385,7 @@ export function ReverseFlipsView({
                 <button
                   type="button"
                   onClick={clearBasket}
-                  className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#7d8796] hover:text-[#f07a62] cursor-pointer"
+                  className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#978a73] hover:text-[#f07a62] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Clear
@@ -397,13 +397,13 @@ export function ReverseFlipsView({
 
         {basketTotals.count > 0 && (
           <div className="p-3.5 space-y-3">
-            <div className="fv-metrics pb-2.5 border-b border-white/[0.08]">
+            <div className="fv-metrics pb-2.5 border-b border-[rgba(214,177,120,0.10)]">
               <span className="fv-metric inline-flex items-center gap-1.5">
-                <span className="text-[#7d8796]">Buy cost</span>
+                <span className="text-[#978a73]">Buy cost</span>
                 <Money value={basketTotals.buyCost} size="sm" />
               </span>
               <span className="fv-metric inline-flex items-center gap-1.5">
-                <span className="text-[#7d8796]">Vendor payout</span>
+                <span className="text-[#978a73]">Vendor payout</span>
                 <Money value={basketTotals.goldBack} size="sm" tone="gold" />
               </span>
               <span className="fv-metric inline-flex items-center gap-1.5">
@@ -417,7 +417,7 @@ export function ReverseFlipsView({
               {basketEntries.map(({ item, qty, buyCost, goldBack, netProfit }) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <ItemIcon icon={item.icon} quality={item.quality} category={item.category} size="sm" />
@@ -425,14 +425,14 @@ export function ReverseFlipsView({
                       <div className={`font-ui font-semibold truncate ${rarityTextClass(item.quality)}`}>
                         {item.name}
                       </div>
-                      <div className="text-[11px] text-[#667080] tabular">
+                      <div className="text-[11px] text-[#6e6354] tabular">
                         Cap &lt; <Money value={item.sell} size="xs" tone="muted" /> · +{roiPercent(item.roi)} ROI
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-[#7d8796]">Qty</span>
+                    <span className="text-[11px] text-[#978a73]">Qty</span>
                     <input
                       type="number"
                       min={1}
@@ -455,11 +455,11 @@ export function ReverseFlipsView({
 
                   <div className="flex items-center gap-3 tabular text-right">
                     <div>
-                      <div className="text-[10px] text-[#667080]">Buy</div>
+                      <div className="text-[10px] text-[#6e6354]">Buy</div>
                       <Money value={buyCost} size="sm" />
                     </div>
                     <div>
-                      <div className="text-[10px] text-[#667080]">Back</div>
+                      <div className="text-[10px] text-[#6e6354]">Back</div>
                       <Money value={goldBack} size="sm" tone="gold" />
                     </div>
                     <div className="min-w-[76px]">
@@ -471,7 +471,7 @@ export function ReverseFlipsView({
                       onClick={() => toggleBasketItem(item)}
                       title="Remove from shopping list"
                       aria-label={`Remove ${item.name}`}
-                      className="p-1 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                      className="p-1 rounded-[5px] text-[#6e6354] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
                     >
                       <X className="w-3.5 h-3.5" />
                     </button>
@@ -484,15 +484,15 @@ export function ReverseFlipsView({
       </section>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#7d8796]">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search reverse flips by name or ID…"
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -542,10 +542,10 @@ export function ReverseFlipsView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[790px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-4 pr-1 text-left w-[42px]">
                   <span className="sr-only">Select</span>
-                  <ShoppingCart className="w-3.5 h-3.5 text-[#7d8796]" />
+                  <ShoppingCart className="w-3.5 h-3.5 text-[#978a73]" />
                 </th>
                 <th className="py-2.5 pl-2 pr-3 text-left">
                   <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#e5be67] cursor-pointer">
@@ -586,7 +586,7 @@ export function ReverseFlipsView({
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={8} className="py-10 text-center text-xs text-[#7d8796]">
+                  <td colSpan={8} className="py-10 text-center text-xs text-[#978a73]">
                     No {isBw ? "Blackwater" : "Horde"} AH listings are below verified vendor sellback values in this scan.
                   </td>
                 </tr>
@@ -612,8 +612,8 @@ export function ReverseFlipsView({
                             aria-label={selected ? `Remove ${item.name} from shopping list` : `Add ${item.name} to shopping list`}
                             className={`w-4.5 h-4.5 rounded-[4px] border flex items-center justify-center cursor-pointer transition-colors ${
                               selected
-                                ? "bg-[#e5be67] border-[#e5be67] text-[#0a0c10]"
-                                : "bg-[#0c0f15] border-white/[0.18] hover:border-[#e5be67]/70"
+                                ? "bg-[#e5be67] border-[#e5be67] text-[#0d0b09]"
+                                : "bg-[#0d0b09] border-[rgba(214,177,120,0.24)] hover:border-[#e5be67]/70"
                             }`}
                           >
                             {selected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -649,7 +649,7 @@ export function ReverseFlipsView({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#7d8796]">
+                              <div className="text-[11px] text-[#978a73]">
                                 #{item.id} <span className="fv-sep" /> {item.itemClass} <span className="fv-sep" />{" "}
                                 {item.qty.toLocaleString()} listed
                                 {item.estCheapQty && item.estCheapQty < item.qty
@@ -662,7 +662,7 @@ export function ReverseFlipsView({
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           {isBw ? (
                             <div className="inline-flex flex-col min-w-[136px] ml-auto">
-                              <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                              <div className="rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
                                 <div
                                   title="Blackwater (BW) neutral AH buyout (0% buyer fee)"
                                   className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e5be67]/75"
@@ -698,14 +698,14 @@ export function ReverseFlipsView({
                         </td>
                         <td className="py-2 px-3 text-right align-middle">
                           <Money value={item.totalProfit} tone="gold" size="sm" />
-                          <div className="text-[10.5px] text-[#667080] tabular">up to {item.qty}×</div>
+                          <div className="text-[10.5px] text-[#6e6354] tabular">up to {item.qty}×</div>
                         </td>
                         <td className="py-2 px-3 text-right align-middle text-xs font-semibold text-[#7fd693] tabular">
                           +{roiPercent(item.roi)}
                         </td>
                         <td className="py-2 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -758,7 +758,7 @@ export function ReverseFlipsView({
                                 </div>
                               </div>
                               <div className="flex flex-wrap items-center justify-between gap-3">
-                                <p className="text-[#9ca5b4] max-w-xl">
+                                <p className="text-[#cdbfa7] max-w-xl">
                                   Verify stack size and buyout in game — feed reports the lowest per-unit floor.
                                 </p>
                                 <div className="flex flex-wrap items-center gap-1.5">
@@ -811,7 +811,7 @@ export function ReverseFlipsView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.08] text-xs text-[#7d8796]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
           <span>Showing {visible.length} of {filtered.length} reverse flips</span>
           {filtered.length > limit && (
             <button

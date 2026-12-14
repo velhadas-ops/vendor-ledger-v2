@@ -247,7 +247,7 @@ export function DisenchantSniperSection({
                   <span>{tab.label}</span>
                   <span
                     className={`text-[11px] tabular ${
-                      activeSource === tab.id ? "text-[#e5be67]" : "text-[#656e7d]"
+                      activeSource === tab.id ? "text-[#e5be67]" : "text-[#6e6354]"
                     }`}
                   >
                     {tab.count}
@@ -321,12 +321,12 @@ export function DisenchantSniperSection({
             <button
               type="button"
               onClick={() => setMatsOpen(o => !o)}
-              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#c2c8d2] hover:text-[#e5be67] cursor-pointer"
+              className="inline-flex items-center gap-1.5 text-xs font-medium text-[#cdbfa7] hover:text-[#e5be67] cursor-pointer"
             >
               <Sparkles className="w-3.5 h-3.5 text-[#e5be67]" />
               <span>Enchanting Mat Prices ({keyMatPrices.length})</span>
               <ChevronDown
-                className={`w-3.5 h-3.5 text-[#7d8796] transition-transform ${
+                className={`w-3.5 h-3.5 text-[#978a73] transition-transform ${
                   matsOpen ? "rotate-180 text-[#e5be67]" : ""
                 }`}
               />
@@ -341,14 +341,14 @@ export function DisenchantSniperSection({
                   Clear mat filter
                 </button>
               ) : (
-                <span className="text-[11px] text-[#667080] hidden sm:inline">
+                <span className="text-[11px] text-[#6e6354] hidden sm:inline">
                   Filter by Dust, Essence, or Shard
                 </span>
               )}
             </div>
           </div>
           {(matsOpen || targetMatId !== "all") && (
-            <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-white/[0.08]">
+            <div className="flex flex-wrap gap-1.5 mt-2 pt-2 border-t border-[rgba(214,177,120,0.10)]">
               {keyMatPrices.map(mat => {
                 const active = targetMatId === mat.matId;
                 return (
@@ -360,7 +360,7 @@ export function DisenchantSniperSection({
                     className={`h-7 px-2 rounded-[6px] border inline-flex items-center gap-1.5 text-[11px] cursor-pointer transition-colors ${
                       active
                         ? "bg-[#e5be67]/12 border-[#e5be67]/45 text-[#f1efe9]"
-                        : "bg-[#0c0f15] border-white/[0.08] text-[#c2c8d2] hover:border-white/[0.2]"
+                        : "bg-[#0d0b09] border-[rgba(214,177,120,0.16)] text-[#cdbfa7] hover:border-[rgba(214,177,120,0.26)]"
                     }`}
                   >
                     <WowIcon icon={mat.icon} size={14} />
@@ -392,10 +392,10 @@ export function DisenchantSniperSection({
                   <span className="text-[#e5be67] font-semibold tabular">
                     {basketTotals.count} selected
                   </span>
-                  <span className="text-[#7d8796]">
+                  <span className="text-[#978a73]">
                     Cost <Money value={basketTotals.cost} size="sm" />
                   </span>
-                  <span className="text-[#7d8796]">
+                  <span className="text-[#978a73]">
                     DE (−5%) <Money value={basketTotals.deNet} size="sm" tone="gold" />
                   </span>
                   <span className="text-[#7fd693] font-semibold">
@@ -404,7 +404,7 @@ export function DisenchantSniperSection({
                   </span>
                 </>
               ) : (
-                <span className="text-[#7d8796]">
+                <span className="text-[#978a73]">
                   Select rows or copy top 20 with Auctionator caps below DE value
                 </span>
               )}
@@ -436,7 +436,7 @@ export function DisenchantSniperSection({
                   <button
                     type="button"
                     onClick={() => setBasketIds([])}
-                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#7d8796] hover:text-[#f07a62] cursor-pointer"
+                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#978a73] hover:text-[#f07a62] cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
                     Clear
@@ -451,14 +451,14 @@ export function DisenchantSniperSection({
               {basketItems.map(item => (
                 <span
                   key={item.id}
-                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-[11px]"
+                  className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[11px]"
                 >
                   <span className={`font-medium ${rarityTextClass(item.quality)}`}>{item.name}</span>
                   <Money value={item.profit} size="sm" sign="+" tone="positive" />
                   <button
                     type="button"
                     onClick={() => toggleBasket(item.id)}
-                    className="text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                    className="text-[#6e6354] hover:text-[#f07a62] cursor-pointer"
                     aria-label={`Remove ${item.name}`}
                   >
                     <X className="w-3 h-3" />
@@ -472,9 +472,9 @@ export function DisenchantSniperSection({
 
       {/* Filter Bar & DE Table */}
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
@@ -484,7 +484,7 @@ export function DisenchantSniperSection({
                   ? "Search gear, dust, essence, or shard…"
                   : "Search craftable gear, profession, or reagent…"
               }
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <label
@@ -500,7 +500,7 @@ export function DisenchantSniperSection({
               value={maxSkill}
               onChange={e => setMaxSkill(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -534,7 +534,7 @@ export function DisenchantSniperSection({
               value={maxCostGold}
               onChange={e => setMaxCostGold(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] tabular focus:outline-none"
             />
           </label>
           <button
@@ -550,10 +550,10 @@ export function DisenchantSniperSection({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[860px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 {isAhMode && (
                   <th className="py-2.5 pl-3.5 pr-1 text-left w-[36px]">
-                    <ShoppingCart className="w-3.5 h-3.5 text-[#7d8796]" />
+                    <ShoppingCart className="w-3.5 h-3.5 text-[#978a73]" />
                   </th>
                 )}
                 <th className={`py-2.5 ${isAhMode ? "pl-1.5" : "pl-3.5"} pr-2 text-left`}>
@@ -613,13 +613,13 @@ export function DisenchantSniperSection({
             <tbody>
               {loading && !activePool.length ? (
                 <tr>
-                  <td colSpan={isAhMode ? 8 : 7} className="py-10 text-center text-xs text-[#8c95a4]">
+                  <td colSpan={isAhMode ? 8 : 7} className="py-10 text-center text-xs text-[#978a73]">
                     Calculating Classic disenchant yields against live Horde mat prices…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={isAhMode ? 8 : 7} className="py-10 text-center text-xs text-[#8c95a4]">
+                  <td colSpan={isAhMode ? 8 : 7} className="py-10 text-center text-xs text-[#978a73]">
                     No disenchant deals match these filters. Lower Min profit or clear filters.
                   </td>
                 </tr>
@@ -648,8 +648,8 @@ export function DisenchantSniperSection({
                               }
                               className={`w-4 h-4 rounded-[4px] border flex items-center justify-center cursor-pointer transition-colors ${
                                 selected
-                                  ? "bg-[#e5be67] border-[#e5be67] text-[#0a0c10]"
-                                  : "bg-[#0c0f15] border-white/[0.18] hover:border-[#e5be67]/70"
+                                  ? "bg-[#e5be67] border-[#e5be67] text-[#0d0b09]"
+                                  : "bg-[#0d0b09] border-[rgba(214,177,120,0.24)] hover:border-[#e5be67]/70"
                               }`}
                             >
                               {selected && <Check className="w-3 h-3 stroke-[3]" />}
@@ -672,7 +672,7 @@ export function DisenchantSniperSection({
                               >
                                 {deal.name}
                               </div>
-                              <div className="text-[11px] text-[#667080] truncate">
+                              <div className="text-[11px] text-[#6e6354] truncate">
                                 {deal.source === "craft" && deal.profession
                                   ? `${deal.profession} (${deal.recipeSkill ?? 1})`
                                   : deal.category === "weapon"
@@ -686,7 +686,7 @@ export function DisenchantSniperSection({
 
                         <td className="py-2 px-2.5 text-center align-middle whitespace-nowrap tabular">
                           <div className="text-xs font-medium text-[#f1efe9]">iLvl {deal.itemLevel}</div>
-                          <div className="text-[10.5px] text-[#8c95a4]">Ench {deal.reqEnchanting}</div>
+                          <div className="text-[10.5px] text-[#978a73]">Ench {deal.reqEnchanting}</div>
                         </td>
 
                         <td className="py-2 px-2.5 align-middle">
@@ -694,7 +694,7 @@ export function DisenchantSniperSection({
                             {deal.yields.slice(0, 2).map(y => (
                               <span
                                 key={y.matId}
-                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-[#0c0f15] border border-white/[0.08] text-[10.5px] text-[#c2c8d2] tabular"
+                                className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[10.5px] text-[#cdbfa7] tabular"
                               >
                                 <WowIcon icon={y.icon} size={13} />
                                 <span>
@@ -713,11 +713,11 @@ export function DisenchantSniperSection({
                           {activeSource === "craft" ? (
                             <div className="inline-flex flex-col items-end">
                               <Money value={deal.cost} size="sm" />
-                              <div className="text-[10.5px] text-[#667080]">craft mats</div>
+                              <div className="text-[10.5px] text-[#6e6354]">craft mats</div>
                             </div>
                           ) : activeSource === "bw" ? (
                             <div className="inline-flex flex-col min-w-[120px] ml-auto">
-                              <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+                              <div className="rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
                                 <div
                                   title="Blackwater (BW) neutral AH buyout (0% buyer fee)"
                                   className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e5be67]/80"
@@ -751,7 +751,7 @@ export function DisenchantSniperSection({
 
                         <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
                           <Money value={deal.expectedDeNet} size="sm" tone="gold" />
-                          <div className="text-[10.5px] text-[#667080] tabular">
+                          <div className="text-[10.5px] text-[#6e6354] tabular">
                             gross <Money value={deal.expectedDeGross} size="sm" tone="muted" />
                           </div>
                         </td>
@@ -762,7 +762,7 @@ export function DisenchantSniperSection({
 
                         <td className="py-2 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -781,19 +781,19 @@ export function DisenchantSniperSection({
                               )}
 
                               {deal.source === "craft" && deal.reagentsSummary && (
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-[#c2c8d2]">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[#cdbfa7]">
                                   <span className="text-[#e5be67] font-semibold">Craft mats: </span>
                                   {deal.reagentsSummary}
                                 </div>
                               )}
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <div>
                                     <div className="text-[10px] font-semibold uppercase tracking-wider text-[#f07a62]">
                                       Horde AH
                                     </div>
-                                    <div className="text-[10.5px] text-[#667080] tabular">
+                                    <div className="text-[10.5px] text-[#6e6354] tabular">
                                       {deal.hordeFloor !== null ? `${deal.hordeQty} listed` : "Not listed"}
                                     </div>
                                   </div>
@@ -809,17 +809,17 @@ export function DisenchantSniperSection({
                                           )}
                                       </>
                                     ) : (
-                                      <span className="text-[#667080]">—</span>
+                                      <span className="text-[#6e6354]">—</span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <div>
                                     <div className="text-[10px] font-semibold uppercase tracking-wider text-[#e5be67]">
                                       Blackwater (BW)
                                     </div>
-                                    <div className="text-[10.5px] text-[#667080] tabular">
+                                    <div className="text-[10.5px] text-[#6e6354] tabular">
                                       {deal.bhFloor !== null ? `${deal.bhQty} listed` : "Not listed"}
                                     </div>
                                   </div>
@@ -838,17 +838,17 @@ export function DisenchantSniperSection({
                                         ) : null}
                                       </>
                                     ) : (
-                                      <span className="text-[#667080]">—</span>
+                                      <span className="text-[#6e6354]">—</span>
                                     )}
                                   </div>
                                 </div>
 
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <div>
                                     <div className="text-[10px] font-semibold uppercase tracking-wider text-[#569bf0]">
                                       Alliance AH
                                     </div>
-                                    <div className="text-[10.5px] text-[#667080]">
+                                    <div className="text-[10.5px] text-[#6e6354]">
                                       {deal.allianceFloor !== null ? "Reference floor" : "Not listed"}
                                     </div>
                                   </div>
@@ -856,7 +856,7 @@ export function DisenchantSniperSection({
                                     {deal.allianceFloor !== null ? (
                                       <Money value={deal.allianceFloor} size="sm" tone="muted" />
                                     ) : (
-                                      <span className="text-[#667080]">—</span>
+                                      <span className="text-[#6e6354]">—</span>
                                     )}
                                   </div>
                                 </div>
@@ -866,7 +866,7 @@ export function DisenchantSniperSection({
                                 {deal.yields.map(y => (
                                   <div
                                     key={y.matId}
-                                    className="px-2.5 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2"
+                                    className="px-2.5 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2"
                                   >
                                     <div className="flex items-center gap-2 min-w-0">
                                       <WowIcon icon={y.icon} size={20} />
@@ -874,7 +874,7 @@ export function DisenchantSniperSection({
                                         <div className="font-medium text-[#f1efe9] truncate">
                                           {y.name}
                                         </div>
-                                        <div className="text-[10.5px] text-[#8c95a4] tabular">
+                                        <div className="text-[10.5px] text-[#978a73] tabular">
                                           {y.chancePct}% ·{" "}
                                           {y.avgQty > (y.minQty + y.maxQty) / 2 + 0.01
                                             ? `avg ${y.avgQty.toFixed(1)}×`
@@ -886,7 +886,7 @@ export function DisenchantSniperSection({
                                       </div>
                                     </div>
                                     <div className="text-right shrink-0">
-                                      <div className="text-[10px] text-[#667080]">EV</div>
+                                      <div className="text-[10px] text-[#6e6354]">EV</div>
                                       <Money value={y.expectedValue} size="sm" tone="gold" />
                                     </div>
                                   </div>
@@ -894,7 +894,7 @@ export function DisenchantSniperSection({
                               </div>
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <div className="text-[11px] text-[#8c95a4]">
+                                <div className="text-[11px] text-[#978a73]">
                                   Safe cap (≥10% margin):{" "}
                                   <Money value={safeCapFor(deal)} size="sm" tone="gold" /> ·
                                   Break-even:{" "}
@@ -958,7 +958,7 @@ export function DisenchantSniperSection({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
           <span>
             Showing {visible.length} of {filtered.length}{" "}
             {activeSource === "bw"

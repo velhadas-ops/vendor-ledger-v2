@@ -79,9 +79,9 @@ export function ItemLookupView({
         title="Item Lookup"
         description={`Search ${items.length.toLocaleString()} indexed items across Horde, Blackwater, and Alliance AH with 30d history.`}
       >
-        <div className="mt-2.5 pt-2.5 border-t border-white/[0.08] flex flex-wrap items-center gap-2">
+        <div className="mt-2.5 pt-2.5 border-t border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[220px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
@@ -90,7 +90,7 @@ export function ItemLookupView({
                 setLimit(50);
               }}
               placeholder="Search Mooncloth, Arcane Crystal, Portals Deck, 14342…"
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <button
@@ -118,7 +118,7 @@ export function ItemLookupView({
       </DeskHero>
 
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-2 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs text-[#7d8796]">
+        <div className="px-4 py-2 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center justify-between gap-2 text-xs text-[#978a73]">
           <span>
             {query.trim()
               ? `${matches.length.toLocaleString()} matches for “${query.trim()}”`
@@ -138,7 +138,7 @@ export function ItemLookupView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[820px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-4 pr-3 text-left">Item</th>
                 <th className="py-2.5 px-3 text-right w-[134px]">
                   <button
@@ -183,13 +183,13 @@ export function ItemLookupView({
             <tbody>
               {!items.length ? (
                 <tr>
-                  <td colSpan={colSpan} className="py-10 px-4 text-center text-xs text-[#7d8796]">
+                  <td colSpan={colSpan} className="py-10 px-4 text-center text-xs text-[#978a73]">
                     Loading EU PvP catalog…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={colSpan} className="py-10 px-4 text-center text-xs text-[#7d8796]">
+                  <td colSpan={colSpan} className="py-10 px-4 text-center text-xs text-[#978a73]">
                     No items match “{query}”.
                   </td>
                 </tr>
@@ -236,7 +236,7 @@ export function ItemLookupView({
                               <div className={`font-ui text-[13px] font-semibold truncate ${rarityTextClass(item.quality)}`}>
                                 {item.name}
                               </div>
-                              <div className="text-[11px] text-[#7d8796]">
+                              <div className="text-[11px] text-[#978a73]">
                                 #{item.id} <span className="fv-sep" /> {item.category}
                                 {(item.bkey || item.sfx) && (
                                   <>
@@ -250,7 +250,7 @@ export function ItemLookupView({
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={hordeFloor} size="sm" />
                           {item.prices.horde?.qty ? (
-                            <div className="text-[10px] text-[#667080] tabular">{item.prices.horde.qty} listed</div>
+                            <div className="text-[10px] text-[#6e6354] tabular">{item.prices.horde.qty} listed</div>
                           ) : null}
                         </td>
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap" title={bwMeta?.reason}>
@@ -269,7 +269,7 @@ export function ItemLookupView({
                               />
                               <div className="text-[10px] tabular mt-0.5 flex items-center justify-end gap-1.5">
                                 {item.prices.neutral?.qty ? (
-                                  <span className="text-[#667080]">{item.prices.neutral.qty.toLocaleString()} ah</span>
+                                  <span className="text-[#6e6354]">{item.prices.neutral.qty.toLocaleString()} ah</span>
                                 ) : null}
                                 {cheaperOnBw ? (
                                   <span className="font-medium text-[#7fd693]">cheaper</span>
@@ -285,7 +285,7 @@ export function ItemLookupView({
                               </div>
                             </>
                           ) : (
-                            <span className="text-xs text-[#667080]">—</span>
+                            <span className="text-xs text-[#6e6354]">—</span>
                           )}
                         </td>
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
@@ -295,13 +295,13 @@ export function ItemLookupView({
                           <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                             <Money value={item.local?.price} size="sm" />
                             {item.local && (
-                              <div className="text-[10px] text-[#667080]">
+                              <div className="text-[10px] text-[#6e6354]">
                                 {localObservationDate(item.local.day).toLocaleDateString()}
                               </div>
                             )}
                           </td>
                         )}
-                        <td className="py-2 px-3 text-right align-middle text-xs font-medium text-[#c5cbd6] tabular whitespace-nowrap">
+                        <td className="py-2 px-3 text-right align-middle text-xs font-medium text-[#cdbfa7] tabular whitespace-nowrap">
                           <div>
                             {demand && demand > 0 ? `≈${demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}/d` : "—"}
                           </div>
@@ -315,7 +315,7 @@ export function ItemLookupView({
                                     ? "text-[#e5be67]"
                                     : bwMeta.sellTone === "dead"
                                       ? "text-[#d99789]"
-                                      : "text-[#667080]"
+                                      : "text-[#6e6354]"
                               }`}
                             >
                               {bwMeta.sellLabel}
@@ -324,7 +324,7 @@ export function ItemLookupView({
                         </td>
                         <td className="py-2 pl-1 pr-3 text-right align-middle">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -335,26 +335,26 @@ export function ItemLookupView({
                           <td colSpan={colSpan} className="p-0">
                             <div className="fv-det px-4 py-3.5 space-y-3 text-xs">
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#f07a62]">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#f07a62]" />
                                     Horde AH
                                   </span>
-                                  {hordeFloor !== null ? <Money value={hordeFloor} size="sm" /> : <span className="text-[#667080]">Unlisted</span>}
+                                  {hordeFloor !== null ? <Money value={hordeFloor} size="sm" /> : <span className="text-[#6e6354]">Unlisted</span>}
                                 </div>
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#e5be67]">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#e5be67]" />
                                     Blackwater
                                   </span>
-                                  {bwFloor !== null ? <Money value={bwFloor} size="sm" tone="gold" /> : <span className="text-[#667080]">Unlisted</span>}
+                                  {bwFloor !== null ? <Money value={bwFloor} size="sm" tone="gold" /> : <span className="text-[#6e6354]">Unlisted</span>}
                                 </div>
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-[#6ba5ec]">
                                     <span className="w-1.5 h-1.5 rounded-full bg-[#6ba5ec]" />
                                     Alliance AH
                                   </span>
-                                  {allyFloor !== null ? <Money value={allyFloor} size="sm" tone="muted" /> : <span className="text-[#667080]">Unlisted</span>}
+                                  {allyFloor !== null ? <Money value={allyFloor} size="sm" tone="muted" /> : <span className="text-[#6e6354]">Unlisted</span>}
                                 </div>
                               </div>
 
@@ -372,7 +372,7 @@ export function ItemLookupView({
                                 <div className="space-y-1">
                                   {vendorPrice !== null && (
                                     <div className="flex items-center gap-2">
-                                      <span className="text-[#7d8796]">Vendor cost:</span>
+                                      <span className="text-[#978a73]">Vendor cost:</span>
                                       <Money value={vendorPrice} size="sm" />
                                     </div>
                                   )}
@@ -421,7 +421,7 @@ export function ItemLookupView({
         </div>
 
         {matches.length > limit && (
-          <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.08] text-xs text-[#7d8796]">
+          <div className="flex items-center justify-between px-4 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
             <span>Showing {visible.length} of {matches.length} matches</span>
             <button
               type="button"

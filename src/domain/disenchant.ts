@@ -1,6 +1,8 @@
 import {
+  CRAFTING_SLOT_LABELS,
   CRAFT_GEAR_META,
   buildReagentPricingContext,
+  classifyCraftItem,
   deriveRecipeSkill,
   priceRecipeMaterials
 } from "./crafting.ts";
@@ -9,6 +11,7 @@ import type {
   AuctionScan,
   CraftingMaterial,
   CraftingRecipeFeed,
+  CraftingSlot,
   HouseKey,
   ItemCatalog,
   VendorCatalog
@@ -222,6 +225,8 @@ export interface DisenchantDeal {
   quality: number;
   itemLevel: number;
   category: "weapon" | "armor";
+  slot?: CraftingSlot;
+  slotLabel?: string;
   reqEnchanting: number;
   source: "ah" | "craft";
   buyHouse?: "horde" | "neutral";
@@ -258,6 +263,7 @@ export interface DisenchantDeal {
 export interface DisenchantFilterState {
   source?: "ah" | "craft";
   category?: "all" | "weapon" | "armor";
+  slot?: "all" | CraftingSlot;
   quality?: "all" | "2" | "3" | "4";
   profession?: string;
   targetMatId?: number | "all";
@@ -496,16 +502,26 @@ export function buildDisenchantSnipes(
     if (prev && prev.cost <= floor) continue;
 
     const primary = evalDe.yields[0];
+    const itemName = String(row[idx.name] || `Item #${id}`);
+    const classified = classifyCraftItem(
+      id,
+      itemName,
+      null,
+      cls,
+      inv !== null && Number.isFinite(inv) ? inv : null
+    );
     const hInfo = hordeFloors.get(id);
     const bhInfo = bhFloors.get(id);
     const aInfo = allianceFloors.get(id);
     bestById.set(id, {
       id,
-      name: String(row[idx.name] || `Item #${id}`),
+      name: itemName,
       icon: idx.icon === undefined ? "" : String(row[idx.icon] || ""),
       quality,
       itemLevel,
       category: cls === 2 ? "weapon" : "armor",
+      slot: classified.slot,
+      slotLabel: CRAFTING_SLOT_LABELS[classified.slot],
       reqEnchanting: requiredEnchantingSkill(itemLevel, quality),
       source: "ah",
       buyHouse,
@@ -566,7 +582,7 @@ export function buildCraftDisenchantShuffles(
   // Seed gear metadata directly from DB2 + Forever KB/tooltip craft-gear-meta.json (1,521+ items)
   const gearMetaById = new Map<
     number,
-    { cls: number; quality: number; ilvl: number; icon: string; name: string; isBop: boolean }
+    { cls: number; inv: number | null; quality: number; ilvl: number; icon: string; name: string; isBop: boolean }
   >();
   for (const [idStr, tuple] of Object.entries(CRAFT_GEAR_META)) {
     const id = Number(idStr);
@@ -574,6 +590,7 @@ export function buildCraftDisenchantShuffles(
     if (!isDisenchantableGear(cls, sub, inv) || quality < 2 || ilvl < 5) continue;
     gearMetaById.set(id, {
       cls,
+      inv: Number.isFinite(inv) ? inv : null,
       quality,
       ilvl,
       icon: "",
@@ -591,20 +608,23 @@ export function buildCraftDisenchantShuffles(
       if (!Number.isSafeInteger(id) || id <= 0) continue;
       const icon = sIdx.icon === undefined ? "" : String(row[sIdx.icon] || "");
       const name = String(row[sIdx.name] || `Item #${id}`);
+      const invRaw = sIdx.inv === undefined || row[sIdx.inv] == null ? null : Number(row[sIdx.inv]);
+      const inv = invRaw !== null && Number.isFinite(invRaw) ? invRaw : null;
       const existing = gearMetaById.get(id);
       if (existing) {
         if (!existing.icon && icon) existing.icon = icon;
         if (existing.name.startsWith("Item #") && name) existing.name = name;
+        if (existing.inv == null && inv != null) existing.inv = inv;
         continue;
       }
       const cls = sIdx.cls === undefined ? 0 : Number(row[sIdx.cls]);
       const sub = sIdx.sub === undefined ? null : Number(row[sIdx.sub]);
-      const inv = sIdx.inv === undefined ? null : Number(row[sIdx.inv]);
       const quality = sIdx.q === undefined ? 0 : Number(row[sIdx.q]);
       const ilvl = sIdx.ilvl === undefined ? 0 : Number(row[sIdx.ilvl]) || 0;
       if (isDisenchantableGear(cls, sub, inv) && quality >= 2 && ilvl >= 5) {
         gearMetaById.set(id, {
           cls,
+          inv,
           quality,
           ilvl,
           icon,
@@ -669,13 +689,18 @@ export function buildCraftDisenchantShuffles(
           .map(Number)
       : [];
 
+    const itemName = recipe.name || meta.name || catalogNames.get(productId) || `Item #${productId}`;
+    const classified = classifyCraftItem(productId, itemName, recipe.profession, meta.cls, meta.inv);
+
     bestByProduct.set(productId, {
       id: productId,
-      name: recipe.name || meta.name || catalogNames.get(productId) || `Item #${productId}`,
+      name: itemName,
       icon: meta.icon,
       quality: meta.quality,
       itemLevel: meta.ilvl,
       category: meta.cls === 2 ? "weapon" : "armor",
+      slot: classified.slot,
+      slotLabel: CRAFTING_SLOT_LABELS[classified.slot],
       reqEnchanting: requiredEnchantingSkill(meta.ilvl, meta.quality),
       source: "craft",
       arcaneSalvager,
@@ -718,6 +743,7 @@ export function filterDisenchantDeals(
 ): DisenchantDeal[] {
   const query = String(filters.query || "").trim().toLowerCase();
   const category = filters.category || "all";
+  const slot = filters.slot || "all";
   const quality = filters.quality || "all";
   const profession = filters.profession || "all";
   const targetMatId = filters.targetMatId ?? "all";
@@ -738,6 +764,9 @@ export function filterDisenchantDeals(
     if (ignored?.has(d.id)) return false;
     if (d.source === "craft" && d.isBop && !includeBop) return false;
     if (category !== "all" && d.category !== category) return false;
+    if (slot !== "all" && (d.slot ?? classifyCraftItem(d.id, d.name, d.profession).slot) !== slot) {
+      return false;
+    }
     if (quality !== "all" && String(d.quality) !== quality) return false;
     if (profession !== "all" && d.profession !== profession) return false;
     if (targetMatId !== "all" && !d.yields.some(y => y.matId === targetMatId)) return false;

@@ -58,7 +58,7 @@ interface WowIconProps {
 }
 
 const RING_STYLES: Record<NonNullable<WowIconProps["ring"]>, string> = {
-  bronze: "border-[rgba(168,186,206,0.3)]",
+  bronze: "border-[rgba(214,177,120,0.28)]",
   gold: "border-[rgba(243,201,95,0.62)] shadow-[0_0_10px_-3px_rgba(243,201,95,0.55)]",
   horde: "border-[rgba(224,80,63,0.65)]",
   alliance: "border-[rgba(79,147,234,0.65)]",
@@ -86,7 +86,7 @@ export function WowIcon({
     <span
       aria-hidden="true"
       style={{ width: size, height: size, boxShadow: "0 0 0 1px rgba(0,0,0,0.85)" }}
-      className={`inline-grid place-items-center shrink-0 overflow-hidden rounded-[5px] border bg-[#141922] ${RING_STYLES[ring]} ${className}`}
+      className={`inline-grid place-items-center shrink-0 overflow-hidden rounded-[5px] border bg-[#1b1612] ${RING_STYLES[ring]} ${className}`}
     >
       {src ? (
         <img

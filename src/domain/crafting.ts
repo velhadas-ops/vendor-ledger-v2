@@ -5,12 +5,14 @@ import { classicAhDeposit24h, copper, detectPriceAnomaly, effectiveVendorCost, s
 import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
+  CraftingCategory,
   CraftingDeal,
   CraftingHouseKey,
   CraftingMaterial,
   CraftingProfession,
   CraftingRecipeFeed,
   CraftingRecipeRaw,
+  CraftingSlot,
   CraftingSubIngredient,
   HouseKey,
   ItemCatalog,
@@ -66,6 +68,289 @@ export const CRAFTING_PROFESSIONS: Readonly<Record<CraftingProfession, string>> 
   "first-aid": "First Aid",
   mining: "Smelting"
 });
+
+export const CRAFTING_CATEGORY_LABELS: Readonly<Record<CraftingCategory, string>> = Object.freeze({
+  armor: "Armor",
+  weapon: "Weapons",
+  bag: "Bags",
+  consumable: "Consumables",
+  "trade-goods": "Trade Goods",
+  enchant: "Enchants",
+  other: "Misc"
+});
+
+export const CRAFTING_SLOT_LABELS: Readonly<Record<CraftingSlot, string>> = Object.freeze({
+  head: "Helm",
+  shoulder: "Shoulders",
+  chest: "Chest",
+  wrist: "Wrist",
+  hands: "Gloves",
+  waist: "Belt",
+  legs: "Legs",
+  feet: "Boots",
+  back: "Cloak",
+  offhand: "Shield / OH",
+  "weapon-1h": "1H Weapon",
+  "weapon-2h": "2H Weapon",
+  ranged: "Ranged / Wand",
+  jewelry: "Ring / Neck / Trinket",
+  bag: "Bags",
+  consumable: "Consumables",
+  "trade-goods": "Trade Goods",
+  enchant: "Enchants",
+  other: "Misc"
+});
+
+export const CRAFTING_CATEGORY_ORDER: readonly CraftingCategory[] = [
+  "armor",
+  "weapon",
+  "bag",
+  "consumable",
+  "trade-goods",
+  "enchant",
+  "other"
+];
+
+export const CRAFTING_GEAR_SLOT_ORDER: readonly CraftingSlot[] = [
+  "head",
+  "shoulder",
+  "chest",
+  "wrist",
+  "hands",
+  "waist",
+  "legs",
+  "feet",
+  "back",
+  "offhand",
+  "weapon-1h",
+  "weapon-2h",
+  "ranged",
+  "jewelry"
+];
+
+const DB2_INV_TO_SLOT: Readonly<Record<number, CraftingSlot>> = Object.freeze({
+  1: "head",
+  2: "jewelry",
+  3: "shoulder",
+  5: "chest",
+  6: "waist",
+  7: "legs",
+  8: "feet",
+  9: "wrist",
+  10: "hands",
+  11: "jewelry",
+  12: "jewelry",
+  13: "weapon-1h",
+  14: "offhand",
+  15: "ranged",
+  16: "back",
+  17: "weapon-2h",
+  18: "bag",
+  20: "chest",
+  21: "weapon-1h",
+  22: "offhand",
+  23: "offhand",
+  25: "ranged",
+  26: "ranged",
+  28: "offhand"
+});
+
+function inferWeaponSlotFromName(name: string): CraftingSlot {
+  const n = name.toLowerCase();
+  if (/\b(bow|crossbow|gun|rifle|musket|blunderbuss|wand|thrown|dart|boomstick)\b/.test(n)) {
+    return "ranged";
+  }
+  if (
+    /\b(staff|stave|polearm|halberd|spear|glaive|greatsword|greatmace|greataxe|maul|claymore|two-hand|2h|battleaxe|runeblade)\b/.test(
+      n
+    )
+  ) {
+    return "weapon-2h";
+  }
+  return "weapon-1h";
+}
+
+function inferArmorSlotFromName(name: string): CraftingSlot {
+  const n = name.toLowerCase();
+  if (/\b(helm|helmet|cowl|hat|hood|mask|crown|goggles|braincage|headpiece|headguard|circlet|coif|cap|visor)\b/.test(n)) {
+    return "head";
+  }
+  if (/\b(shoulder|shoulders|pauldrons|spaulders|mantle|epaulets|amice)\b/.test(n)) {
+    return "shoulder";
+  }
+  if (
+    /\b(chest|chestplate|breastplate|cuirass|hauberk|tunic|robe|vest|jerkin|harness|raiment|dress|suit|jacket|clothes)\b/.test(
+      n
+    )
+  ) {
+    return "chest";
+  }
+  if (/\b(wrist|bracer|bracers|bindings|wristguards|armguards|vambraces|cuffs)\b/.test(n)) {
+    return "wrist";
+  }
+  if (/\b(gloves|gauntlets|handguards|mitts|grips|hands|handwraps)\b/.test(n)) {
+    return "hands";
+  }
+  if (/\b(belt|girdle|sash|cord|waistguard)\b/.test(n)) {
+    return "waist";
+  }
+  if (/\b(leggings|legplates|legguards|pants|breeches|kilt|trousers|chausses)\b/.test(n)) {
+    return "legs";
+  }
+  if (/\b(boots|greaves|sabatons|shoes|slippers|treads|footpads|sandals)\b/.test(n)) {
+    return "feet";
+  }
+  if (/\b(cloak|cape|shroud|drape|parachute)\b/.test(n)) {
+    return "back";
+  }
+  if (/\b(shield|buckler|aegis|off-hand|orb|tome|idol|libram|totem|codex)\b/.test(n)) {
+    return "offhand";
+  }
+  if (
+    /\b(ring|band|signet|seal|neck|necklace|amulet|pendant|choker|talisman|trinket|philosopher|dragonling|battle chicken|cloaking device|death ray|jumper cables|shrink ray|net-o-matic|bomb dispenser|dragon gun|mortar)\b/.test(
+      n
+    )
+  ) {
+    return "jewelry";
+  }
+  return "other";
+}
+
+function classifyFromInvAndCls(
+  inv: number,
+  cls: number | null | undefined,
+  name: string
+): { category: CraftingCategory; slot: CraftingSlot } | null {
+  const mappedSlot = DB2_INV_TO_SLOT[inv];
+  if (mappedSlot) {
+    const category: CraftingCategory =
+      mappedSlot === "bag"
+        ? "bag"
+        : cls === 2 || mappedSlot === "weapon-1h" || mappedSlot === "weapon-2h" || mappedSlot === "ranged"
+          ? "weapon"
+          : "armor";
+    return { category, slot: mappedSlot };
+  }
+  if (inv === 4 || inv === 19) return { category: "armor", slot: "other" };
+  if (inv === 24) return { category: "consumable", slot: "consumable" };
+  if (cls === 2) return { category: "weapon", slot: inferWeaponSlotFromName(name) };
+  if (cls === 4) return { category: "armor", slot: inferArmorSlotFromName(name) };
+  return null;
+}
+
+export function classifyCraftItem(
+  productId: number | null | undefined,
+  name: string,
+  profession?: CraftingProfession | string | null,
+  scanCls?: number | null,
+  scanInv?: number | null,
+  catalogCategory?: string | null
+): { category: CraftingCategory; slot: CraftingSlot } {
+  // 1) DB2 craft-gear-meta.json [cls, sub, inv, q, ilvl, bind]
+  if (productId && productId > 0) {
+    const gm = CRAFT_GEAR_META[String(productId)];
+    if (gm) {
+      const [cls, , inv] = gm;
+      const fromMeta = classifyFromInvAndCls(inv, cls, name);
+      if (fromMeta) return fromMeta;
+    }
+  }
+
+  // 2) Live scan inv / cls when present
+  if (scanInv != null && Number.isFinite(scanInv) && scanInv > 0) {
+    const fromInv = classifyFromInvAndCls(scanInv, scanCls, name);
+    if (fromInv) return fromInv;
+  }
+  if (scanCls === 1 || scanCls === 11) return { category: "bag", slot: "bag" };
+  if (scanCls === 2) return { category: "weapon", slot: inferWeaponSlotFromName(name) };
+  if (scanCls === 4) return { category: "armor", slot: inferArmorSlotFromName(name) };
+  if (scanCls === 6) return { category: "consumable", slot: "consumable" };
+
+  // 3) Catalog category + profession + name heuristics
+  const n = (name || "").toLowerCase();
+  const prof = (profession || "").toLowerCase();
+  const cat = (catalogCategory || "").toLowerCase();
+
+  if (
+    cat === "container" ||
+    cat === "quiver" ||
+    /\b(bag|pouch|quiver|knapsack|satchel)\b/.test(n) ||
+    (/\bpack\b/.test(n) && (prof === "tailoring" || prof === "leatherworking"))
+  ) {
+    return { category: "bag", slot: "bag" };
+  }
+
+  if (
+    /^formula:\s|^enchant\s/.test(n) ||
+    /\brun(?:ed)?\s+(?:copper|silver|golden|truesilver|arcanite)\s+rod\b/.test(n) ||
+    /\b(?:wizard|mana)\s+oil\b/.test(n) ||
+    (prof === "enchanting" && /\b(scroll|sigil|coating|trollshine|repellent)\b/.test(n))
+  ) {
+    return { category: "enchant", slot: "enchant" };
+  }
+
+  if (
+    /^(transmute:|smelt\b)/.test(n) ||
+    /\b(sharpening|grinding)\s+stone\b|\bweightstone\b|\bsharpening\s+wheel\b/.test(n) ||
+    /\bbolt\s+of\b/.test(n) ||
+    /\b(cured\s+.*hide|(?:light|medium|heavy|thick|rugged|faintly glowing)\s+leather)\b/.test(n) ||
+    /\b(blasting powder|iron buckle|truesilver plates|mithril cylinder|copper tube|bronze tube|mithril tube|thorium tube|saf-t tube|bronze framework|copper modulator|gyrochronatom|micro-adjustor|arcanite converter|thorium widget|power core|silver contact|iron strut|bronze gizmo|truesilver gears|truesilver transformer|unstable trigger|tru-trigger|mithril casing|saf-t casing|fireproof fuse|saf-t padding|serrated strap|saf-t bell|saf-t tabs|saf-t wrap|saf-t shell|sandpaper|goblin rocket fuel|arcano-filament|mooncloth)\b/.test(
+      n
+    ) ||
+    /\b(copper|silver|golden|truesilver|arcanite)\s+rod\b/.test(n) ||
+    (prof === "alchemy" && /\b(dye|blackmouth oil|fire oil|stonescale oil|scale of onyxia|sulfuric acid)\b/.test(n))
+  ) {
+    return { category: "trade-goods", slot: "trade-goods" };
+  }
+
+  if (cat === "weapon") {
+    return { category: "weapon", slot: inferWeaponSlotFromName(name) };
+  }
+  if (cat === "armor") {
+    if (/\bshirt\b/.test(n)) return { category: "armor", slot: "other" };
+    return { category: "armor", slot: inferArmorSlotFromName(name) };
+  }
+
+  if (
+    /\b(potion|elixir|flask|draught|bandage|anti-venom|bomb|megabomb|dynamite|grenade|sapper charge|seaforium|land mine|target dummy|explosive sheep|repair bot|reagent bot|firework|rocket|rocket cluster|scope|armor kit|shield spike|weapon chain|counterweight|spurs|skeleton key|gniodine|mojo|oil of immolation|frost oil|shadow oil)\b/.test(
+      n
+    ) ||
+    prof === "cooking" ||
+    prof === "first-aid" ||
+    prof === "alchemy"
+  ) {
+    return { category: "consumable", slot: "consumable" };
+  }
+
+  if (scanCls === 7 || cat === "trade goods" || prof === "mining") {
+    return { category: "trade-goods", slot: "trade-goods" };
+  }
+
+  const fallbackArmorSlot = inferArmorSlotFromName(name);
+  if (fallbackArmorSlot !== "other") {
+    return { category: "armor", slot: fallbackArmorSlot };
+  }
+
+  if (scanCls === 0 || cat === "consumable" || cat === "projectile") {
+    return { category: "consumable", slot: "consumable" };
+  }
+
+  return { category: "other", slot: "other" };
+}
+
+export function dealCraftingCategory(
+  deal: Pick<CraftingDeal, "category" | "productId" | "name" | "profession">
+): CraftingCategory {
+  if (deal.category !== "crafted") return deal.category;
+  return classifyCraftItem(deal.productId, deal.name, deal.profession).category;
+}
+
+export function dealCraftingSlot(
+  deal: Pick<CraftingDeal, "slot" | "productId" | "name" | "profession">
+): CraftingSlot {
+  if (deal.slot) return deal.slot;
+  return classifyCraftItem(deal.productId, deal.name, deal.profession).slot;
+}
 
 /**
  * Single source of truth for whether a crafting deal sells reliably on the AH.
@@ -174,6 +459,8 @@ export interface PlainPriceEntry {
   name: string;
   icon: string;
   quality: number | null;
+  cls: number | null;
+  inv: number | null;
   qty: number;
   demand: number;
   saleRate: number | null;
@@ -222,6 +509,14 @@ export function indexScanPrices(
       name: String(row[field.name] || `Item #${id}`),
       icon: field.icon === undefined ? "" : String(row[field.icon] || ""),
       quality: field.q === undefined || row[field.q] == null ? null : Number(row[field.q]),
+      cls:
+        field.cls !== undefined && row[field.cls] != null && Number.isFinite(Number(row[field.cls]))
+          ? Number(row[field.cls])
+          : null,
+      inv:
+        field.inv !== undefined && row[field.inv] != null && Number.isFinite(Number(row[field.inv]))
+          ? Number(row[field.inv])
+          : null,
       qty,
       demand,
       saleRate:
@@ -739,14 +1034,25 @@ export function buildCraftingDeals(
         : null;
     const allianceFloor = isHordeSide ? options.houseFloors?.get(productId)?.alliance ?? null : null;
 
+    const itemName =
+      product?.name ||
+      ctx.names.get(productId) ||
+      String(recipe.name || `Recipe #${recipe.recipe || recipe.spell || "?"}`);
+    const classified = classifyCraftItem(
+      productId,
+      itemName,
+      profession,
+      product?.cls ?? null,
+      product?.inv ?? null,
+      ctx.classes.get(productId) ?? null
+    );
+
     deals.push({
       id: productId,
       productId,
-      name:
-        product?.name ||
-        ctx.names.get(productId) ||
-        String(recipe.name || `Recipe #${recipe.recipe || recipe.spell || "?"}`),
-      category: "crafted",
+      name: itemName,
+      category: classified.category,
+      slot: classified.slot,
       icon: product?.icon || "",
       quality: product?.quality ?? CRAFT_GEAR_META[String(productId)]?.[3] ?? null,
       recipeName: String(recipe.name || product?.name || "Unknown recipe"),
@@ -849,6 +1155,8 @@ export function buildCraftingDeals(
 export interface CraftingFilterState {
   query?: string;
   profession?: string;
+  category?: "all" | CraftingCategory;
+  slot?: "all" | CraftingSlot;
   minProfit?: number | string | null;
   minDaily?: number | string | null;
   minSaleRate?: number | string;
@@ -869,6 +1177,8 @@ export function filterCraftingDeals(
 ): CraftingDeal[] {
   const query = String(filters.query || "").trim().toLowerCase();
   const profession = filters.profession || "all";
+  const category = filters.category || "all";
+  const slot = filters.slot || "all";
   const minProfit =
     filters.minProfit === "" || filters.minProfit == null ? null : Number(filters.minProfit) * 10000;
   const minDaily =
@@ -902,6 +1212,8 @@ export function filterCraftingDeals(
         (!filters.hideSpikes || item.anomaly.level !== "spike") &&
         (!filters.profitableOnly || (item.profit !== null && item.profit > 0)) &&
         (profession === "all" || item.profession === profession) &&
+        (category === "all" || dealCraftingCategory(item) === category) &&
+        (slot === "all" || dealCraftingSlot(item) === slot) &&
         (source === "all" ||
           (source === "trainer" && item.taughtBy.length === 0) ||
           (source === "item" && item.taughtBy.length > 0) ||

@@ -146,7 +146,7 @@ export function FlipsView({
       {tab === "vendor" && (
         <Suspense
           fallback={
-            <div className="fv-panel py-12 text-center text-xs text-[#8c95a4]">
+            <div className="fv-panel py-12 text-center text-xs text-[#978a73]">
               Loading vendor catalog…
             </div>
           }
@@ -172,7 +172,7 @@ export function FlipsView({
       {tab === "reverse" && (
         <Suspense
           fallback={
-            <div className="fv-panel py-12 text-center text-xs text-[#8c95a4]">
+            <div className="fv-panel py-12 text-center text-xs text-[#978a73]">
               Loading reverse flips…
             </div>
           }

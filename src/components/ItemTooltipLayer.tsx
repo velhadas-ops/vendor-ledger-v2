@@ -30,7 +30,7 @@ interface HoverState {
 
 function renderLine(line: TooltipLine, idx: number) {
   if (line.tone === "divider") {
-    return <div key={idx} className="my-1.5 border-t border-[rgba(168,186,206,0.16)]" />;
+    return <div key={idx} className="my-1.5 border-t border-[rgba(214,177,120,0.16)]" />;
   }
   if (line.tone === "title") {
     return (
@@ -44,7 +44,7 @@ function renderLine(line: TooltipLine, idx: number) {
   }
   if (line.tone === "split") {
     return (
-      <div key={idx} className="flex items-center justify-between gap-4 text-[11.5px] text-[#e6e4de]">
+      <div key={idx} className="flex items-center justify-between gap-4 text-[11.5px] text-[#f3e9d7]">
         <span>{line.text}</span>
         {line.rightText && <span className="text-[#ffd100] font-medium">{line.rightText}</span>}
       </div>
@@ -52,7 +52,7 @@ function renderLine(line: TooltipLine, idx: number) {
   }
   if (line.tone === "sellprice" && line.copperValue !== undefined) {
     return (
-      <div key={idx} className="flex items-center gap-2 text-[11.5px] text-[#c5cbd6] pt-0.5">
+      <div key={idx} className="flex items-center gap-2 text-[11.5px] text-[#cdbfa7] pt-0.5">
         <span>{line.text}:</span>
         <Money value={line.copperValue} size="sm" />
       </div>
@@ -81,13 +81,13 @@ function renderLine(line: TooltipLine, idx: number) {
   }
   if (line.tone === "muted") {
     return (
-      <div key={idx} className="text-[11px] leading-snug text-[#8c95a4]">
+      <div key={idx} className="text-[11px] leading-snug text-[#978a73]">
         {line.text}
       </div>
     );
   }
   return (
-    <div key={idx} className="text-[11.5px] leading-snug text-[#eceae4]">
+    <div key={idx} className="text-[11.5px] leading-snug text-[#f3e9d7]">
       {line.text}
     </div>
   );
@@ -238,14 +238,14 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
       ref={cardRef}
       role="tooltip"
       style={{ transform: `translate3d(${Math.round(left)}px, ${Math.round(top)}px, 0)` }}
-      className="fixed top-0 left-0 z-[100] pointer-events-none max-w-[335px] min-w-[235px] rounded-[9px] bg-[#0a0f18]/[0.97] border border-[rgba(210,173,104,0.42)] shadow-[0_18px_46px_rgba(0,0,0,0.85),inset_0_1px_0_rgba(255,255,255,0.08)] p-3 backdrop-blur-md"
+      className="fixed top-0 left-0 z-[100] pointer-events-none max-w-[335px] min-w-[235px] rounded-[9px] bg-[#0d0b09]/[0.97] border border-[rgba(214,177,120,0.34)] shadow-[0_18px_46px_rgba(0,0,0,0.88),inset_0_1px_0_rgba(243,201,95,0.10)] p-3 backdrop-blur-md"
     >
       <div className="flex items-start gap-2.5">
         {iconUrl && (
           <img
             src={iconUrl}
             alt=""
-            className="w-8 h-8 rounded-[5px] border border-[rgba(210,173,104,0.45)] shrink-0 mt-0.5 object-cover"
+            className="w-8 h-8 rounded-[5px] border border-[rgba(214,177,120,0.40)] shrink-0 mt-0.5 object-cover"
           />
         )}
         <div className="min-w-0 flex-1 space-y-0.5">
@@ -254,7 +254,7 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
               <div className={`font-ui text-[13px] font-bold ${rarityTextClass(hover.quality)}`}>
                 {hover.name || `Item #${hover.id}`}
               </div>
-              <div className="text-[11px] text-[#8c95a4]">Loading WoW tooltip…</div>
+              <div className="text-[11px] text-[#978a73]">Loading WoW tooltip…</div>
             </>
           ) : hover.tooltip ? (
             hover.tooltip.lines.map((line, i) => renderLine(line, i))
@@ -263,40 +263,40 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
       </div>
 
       {/* Live EU PvP Horde & Blackwater (BW) Price + Separate Volume Reality Footer */}
-      <div className="mt-2.5 pt-2 border-t border-[rgba(168,186,206,0.15)] space-y-1.5 text-[11px]">
+      <div className="mt-2.5 pt-2 border-t border-[rgba(214,177,120,0.16)] space-y-1.5 text-[11px]">
         <div className="grid grid-cols-2 gap-1.5">
-          <div className="px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 border-l-[#b85249]/75">
+          <div className="px-2 py-1 rounded-[5px] bg-[#14100d] border border-[rgba(214,177,120,0.16)] border-l-2 border-l-[#e0503f]/75">
             <div className="flex items-center justify-between gap-1.5">
-              <span className="font-bold text-[#b88985] uppercase text-[9.5px] tracking-wider">H</span>
+              <span className="font-bold text-[#d69890] uppercase text-[9.5px] tracking-wider">H</span>
               {hordeLive !== null ? (
                 <Money value={hordeLive} size="xs" tone="gold" />
               ) : (
-                <span className="text-[#667080]">—</span>
+                <span className="text-[#6e6354]">—</span>
               )}
             </div>
             {hordeHist && (
-              <div className="text-[9.5px] text-[#7c8696] mt-0.5 tabular">
+              <div className="text-[9.5px] text-[#978a73] mt-0.5 tabular">
                 ~{hordeHist.avgDailyDrop14d >= 10 ? Math.round(hordeHist.avgDailyDrop14d) : hordeHist.avgDailyDrop14d.toFixed(1)}/d churn · {hordeHist.daysListed14d}/14d
               </div>
             )}
           </div>
           <div
-            className={`px-2 py-1 rounded-[5px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] border-l-2 ${
+            className={`px-2 py-1 rounded-[5px] bg-[#14100d] border border-[rgba(214,177,120,0.16)] border-l-2 ${
               bwMeta?.hasRealBuyers
-                ? "border-l-[#7cc984]/80"
+                ? "border-l-[#7fd693]/80"
                 : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead")
-                  ? "border-l-[#f07a62]/65"
-                  : "border-l-[#c59a4f]/65"
+                  ? "border-l-[#e06253]/70"
+                  : "border-l-[#e0ad4a]/65"
             }`}
           >
             <div className="flex items-center justify-between gap-1.5">
               <span
                 className={`font-bold uppercase text-[9.5px] tracking-wider ${
                   bwMeta?.hasRealBuyers
-                    ? "text-[#8fd494]"
+                    ? "text-[#7fd693]"
                     : bwMeta && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead")
-                      ? "text-[#f09b8a]"
-                      : "text-[#a89572]"
+                      ? "text-[#f6a595]"
+                      : "text-[#c9a36b]"
                 }`}
               >
                 BW
@@ -308,17 +308,17 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
                   tone={hordeLive !== null && bwLive < hordeLive ? "positive" : "muted"}
                 />
               ) : (
-                <span className="text-[#667080]">—</span>
+                <span className="text-[#6e6354]">—</span>
               )}
             </div>
             {bwMeta && bwLive !== null && (
               <div
                 className={`text-[9.5px] mt-0.5 tabular truncate ${
                   bwMeta.hasRealBuyers
-                    ? "text-[#8fd494]"
+                    ? "text-[#7fd693]"
                     : bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead"
-                      ? "text-[#f09b8a]"
-                      : "text-[#c59a4f]"
+                      ? "text-[#f6a595]"
+                      : "text-[#e0ad4a]"
                 }`}
               >
                 {bwMeta.shortTag}
@@ -328,7 +328,7 @@ export function ItemTooltipLayer(ctx: ItemTooltipLayerProps) {
           </div>
         </div>
         {bwMeta && bwLive !== null && (bwMeta.overpricedVsAlliance || bwMeta.isBwSpikeWall || bwMeta.tier === "dead") && (
-          <div className="text-[10px] text-[#d99789] leading-snug">
+          <div className="text-[10px] text-[#d98a7a] leading-snug">
             {bwMeta.reason}
           </div>
         )}

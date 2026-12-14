@@ -28,16 +28,16 @@ export function ProfitCell({
       {roi !== null ? (
         <span
           title="Return on cost: net profit ÷ buy/material cost"
-          className="mt-1 inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[4px] bg-[#0d121a] border border-[rgba(168,186,206,0.15)] text-[10px] leading-[14px] font-medium text-[#7e8897] tabular"
+          className="mt-1 inline-flex items-center gap-1 px-1.5 py-[1px] rounded-[4px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[10px] leading-[14px] font-medium text-[#978a73] tabular"
         >
           <span>ROI</span>
-          <b className={pos ? "text-[#b6d9be] font-semibold" : neg ? "text-[#dea094] font-semibold" : "text-[#909aa8] font-semibold"}>
+          <b className={pos ? "text-[#b6d9be] font-semibold" : neg ? "text-[#dea094] font-semibold" : "text-[#978a73] font-semibold"}>
             {pos ? "+" : ""}
             {roiPercent(roi)}
           </b>
         </span>
       ) : emptyRoiText ? (
-        <span className="mt-1 text-[10.5px] text-[#667080]">{emptyRoiText}</span>
+        <span className="mt-1 text-[10.5px] text-[#6e6354]">{emptyRoiText}</span>
       ) : null}
     </div>
   );

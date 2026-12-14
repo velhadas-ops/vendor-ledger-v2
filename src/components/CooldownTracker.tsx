@@ -60,12 +60,12 @@ export function CooldownTracker({
               {readyTracked} ready
             </span>
           ) : activeTracked.length > 0 ? (
-            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0c0f15] text-[#c5cbd6] border border-white/[0.08]">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[5px] text-[11px] font-medium bg-[#0d0b09] text-[#cdbfa7] border border-[rgba(214,177,120,0.16)]">
               <Clock className="w-3 h-3 text-[#e5be67]" />
               {activeTracked.length} running
             </span>
           ) : (
-            <span className="text-xs text-[#7d8796]">
+            <span className="text-xs text-[#978a73]">
               Track 24h–96h profession cooldowns and cheapest mat source.
             </span>
           )}
@@ -85,7 +85,7 @@ export function CooldownTracker({
       </div>
 
       {!visible.length ? (
-        <div className="py-6 text-center text-xs text-[#7d8796]">
+        <div className="py-6 text-center text-xs text-[#978a73]">
           None of your selected professions have Classic cooldown crafts.
         </div>
       ) : (
@@ -104,10 +104,10 @@ export function CooldownTracker({
                   trackedAndReady
                     ? "bg-[#7fd693]/[0.06] border-[#7fd693]/35"
                     : onCooldown
-                      ? "bg-[#0c0f15] border-white/[0.07] opacity-80"
+                      ? "bg-[#0d0b09] border-[rgba(214,177,120,0.12)] opacity-80"
                       : matchesChar
-                        ? "bg-[#0c0f15] border-[#e5be67]/30"
-                        : "bg-[#0c0f15] border-white/[0.08]"
+                        ? "bg-[#0d0b09] border-[#e5be67]/30"
+                        : "bg-[#0d0b09] border-[rgba(214,177,120,0.16)]"
                 }`}
               >
                 <div className="flex items-start justify-between gap-2.5">
@@ -123,7 +123,7 @@ export function CooldownTracker({
                       <div className="text-[13px] font-semibold text-[#f1efe9] truncate">
                         {cd.def.name}
                       </div>
-                      <div className="flex items-center gap-1.5 text-[11px] text-[#7d8796] mt-0.5">
+                      <div className="flex items-center gap-1.5 text-[11px] text-[#978a73] mt-0.5">
                         <span>{CRAFTING_PROFESSIONS[cd.def.profession]}</span>
                         <span>·</span>
                         <span>{cd.def.hours % 24 === 0 ? `${cd.def.hours / 24}d CD` : `${cd.def.hours}h CD`}</span>
@@ -144,21 +144,21 @@ export function CooldownTracker({
                           {hasBwSavings ? (
                             <span className="text-[#e5be67] font-medium">Best w/ BW</span>
                           ) : (
-                            <span className="text-[#667080]">Horde mats</span>
+                            <span className="text-[#6e6354]">Horde mats</span>
                           )}
                           {cd.dailyProfit !== null && cd.dailyProfit > 0 && (
-                            <span className="text-[#667080]"> · +{copper(cd.dailyProfit)}/d</span>
+                            <span className="text-[#6e6354]"> · +{copper(cd.dailyProfit)}/d</span>
                           )}
                         </div>
                         {hasBwSavings && cd.profitHorde !== null && (
-                          <div className="text-[10px] text-[#7d8796] tabular">
+                          <div className="text-[10px] text-[#978a73] tabular">
                             Horde: {cd.profitHorde >= 0 ? "+" : "−"}
                             {copper(Math.abs(cd.profitHorde))}
                           </div>
                         )}
                       </>
                     ) : (
-                      <span className="text-xs text-[#667080]">—</span>
+                      <span className="text-xs text-[#6e6354]">—</span>
                     )}
                   </div>
                 </div>
@@ -176,14 +176,14 @@ export function CooldownTracker({
                   </div>
                 )}
 
-                <div className="flex items-center justify-between gap-2 pt-2 border-t border-white/[0.06]">
+                <div className="flex items-center justify-between gap-2 pt-2 border-t border-[rgba(214,177,120,0.10)]">
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-medium tabular ${
                       trackedAndReady
                         ? "text-[#7fd693]"
                         : onCooldown
                           ? "text-[#e5be67]"
-                          : "text-[#7d8796]"
+                          : "text-[#978a73]"
                     }`}
                   >
                     <Clock className="w-3.5 h-3.5" />
@@ -197,7 +197,7 @@ export function CooldownTracker({
                       <button
                         type="button"
                         onClick={() => onSetCooldownUsed(cd.def.key, null)}
-                        className="fv-btn-ghost h-8 w-8 rounded-[6px] inline-flex items-center justify-center text-[#7d8796] hover:text-[#f1efe9] cursor-pointer"
+                        className="fv-btn-ghost h-8 w-8 rounded-[6px] inline-flex items-center justify-center text-[#978a73] hover:text-[#f1efe9] cursor-pointer"
                         title="Reset timer"
                         aria-label="Reset cooldown timer"
                       >

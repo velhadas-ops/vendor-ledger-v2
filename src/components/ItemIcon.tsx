@@ -19,9 +19,18 @@ const RARITY_BORDER: Record<number, string> = {
   7: "#00ccff"
 };
 
+const RARITY_AURA: Record<number, string> = {
+  2: "0 0 0 1px #060504, 0 0 10px -2px rgba(30,255,0,0.34), inset 0 0 0 1px rgba(30,255,0,0.22)",
+  3: "0 0 0 1px #060504, 0 0 10px -2px rgba(42,134,238,0.40), inset 0 0 0 1px rgba(42,134,238,0.25)",
+  4: "0 0 0 1px #060504, 0 0 12px -2px rgba(181,75,247,0.46), inset 0 0 0 1px rgba(181,75,247,0.28)",
+  5: "0 0 0 1px #060504, 0 0 14px -1px rgba(255,128,0,0.52), inset 0 0 0 1px rgba(255,128,0,0.32)",
+  6: "0 0 0 1px #060504, 0 0 10px -2px rgba(230,204,128,0.36), inset 0 0 0 1px rgba(230,204,128,0.24)",
+  7: "0 0 0 1px #060504, 0 0 10px -2px rgba(0,204,255,0.36), inset 0 0 0 1px rgba(0,204,255,0.24)"
+};
+
 export function rarityTextClass(quality?: number | null): string {
   if (quality == null || !Number.isInteger(quality) || quality < 0 || quality > 7) {
-    return "text-[#f1efe9]";
+    return "text-[#f3e9d7]";
   }
   return `rarity-${quality}`;
 }
@@ -32,7 +41,10 @@ export function ItemIcon({ icon, quality = 1, category, size = "md", badge }: It
   const dims =
     size === "lg" ? "w-12 h-12 rounded-[7px]" : size === "sm" ? "w-[26px] h-[26px] rounded-[5px]" : "w-10 h-10 rounded-[6px]";
 
-  const borderColor = RARITY_BORDER[Number(quality) || 1] || "#8f7f67";
+  const q = quality == null ? 1 : Number(quality);
+  const borderColor = RARITY_BORDER[q] || "#8f7f67";
+  const boxShadow =
+    RARITY_AURA[q] || "0 0 0 1px #060504, inset 0 1px 0 rgba(255,255,255,0.12)";
   const fallbackGlyph =
     category === "recipes" ? "✧" : category === "manuals" ? "≡" : category === "potions" ? "◈" : "✦";
 
@@ -46,10 +58,10 @@ export function ItemIcon({ icon, quality = 1, category, size = "md", badge }: It
   return (
     <span
       aria-hidden="true"
-      className={`relative inline-grid place-items-center shrink-0 overflow-hidden bg-[#141922] text-[#c9a36b] select-none ${dims}`}
+      className={`relative inline-grid place-items-center shrink-0 overflow-hidden bg-[#14100d] text-[#c9a36b] select-none ${dims}`}
       style={{
         border: `1px solid ${borderColor}`,
-        boxShadow: "0 0 0 1px #000, inset 0 1px 0 rgba(255,255,255,0.12)"
+        boxShadow
       }}
     >
       {src ? (
@@ -64,7 +76,7 @@ export function ItemIcon({ icon, quality = 1, category, size = "md", badge }: It
         <span className={size === "sm" ? "text-xs" : "text-base"}>{fallbackGlyph}</span>
       )}
       {badge != null && Number(badge) > 1 && (
-        <span className="absolute right-0.5 bottom-0.5 px-1 py-0 text-[10px] font-bold leading-[13px] rounded bg-black/85 text-[#f1efe9] border border-white/15">
+        <span className="absolute right-0.5 bottom-0.5 px-1 py-0 text-[10px] font-bold leading-[13px] rounded bg-black/85 text-[#f3e9d7] border border-[rgba(214,177,120,0.3)]">
           {badge}
         </span>
       )}

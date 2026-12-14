@@ -548,7 +548,7 @@ export function SniperView({
 
           {!isLocalLiveScan && (mode === "gear" || mode === "de") && (
             <div className="px-3 py-1.5 rounded-[6px] bg-[#e5be67]/[0.07] border border-[#e5be67]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
-              <span className="text-[#c2c8d2]">
+              <span className="text-[#cdbfa7]">
                 <strong className="text-[#e5be67]">Hourly snapshot:</strong> fast snipes sell quickly — load <code className="text-[#e5be67]">Auctionator.lua</code> for live prices.
               </span>
               {onLoadAuctionatorFile && (
@@ -609,7 +609,7 @@ export function SniperView({
                 <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
                   Hub /way Loops
                 </h2>
-                <span className="text-xs text-[#656e7d]">
+                <span className="text-xs text-[#6e6354]">
                   Click a hub to filter or copy all pins
                 </span>
               </div>
@@ -630,7 +630,7 @@ export function SniperView({
                     className={`p-2.5 rounded-[6px] border transition-colors flex flex-col justify-between gap-2 ${
                       selected
                         ? "bg-[#e5be67]/[0.07] border-[#e5be67]/40"
-                        : "bg-[#0c0f15] border-white/[0.08] hover:border-white/[0.16]"
+                        : "bg-[#0d0b09] border-[rgba(214,177,120,0.16)] hover:border-[rgba(214,177,120,0.24)]"
                     }`}
                   >
                     <div className="space-y-0.5">
@@ -643,25 +643,25 @@ export function SniperView({
                         >
                           {loop.hub}
                         </button>
-                        <span className="text-[10.5px] text-[#8c95a4] whitespace-nowrap tabular">
+                        <span className="text-[10.5px] text-[#978a73] whitespace-nowrap tabular">
                           {loop.vendorCount}v
                         </span>
                       </div>
                       <div
-                        className="text-[11px] text-[#656e7d] truncate"
+                        className="text-[11px] text-[#6e6354] truncate"
                         title={loop.vendorNames.join(", ")}
                       >
                         {loop.vendorNames.join(", ")}
                       </div>
                       {loop.bestProfit !== null && loop.bestProfit > 0 && (
-                        <div className="text-[11px] text-[#8c95a4] inline-flex items-center gap-1">
+                        <div className="text-[11px] text-[#978a73] inline-flex items-center gap-1">
                           <span>Top</span>
                           <Money value={loop.bestProfit} sign="+" tone="positive" size="sm" />
                         </div>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-[rgba(214,177,120,0.10)]">
                       <span
                         className={`text-[10.5px] font-medium ${
                           loop.coolingCount > 0 ? "text-[#e5be67]" : "text-[#7fd693]"
@@ -710,15 +710,15 @@ export function SniperView({
 
           {/* Rare Vendor Spawns Table */}
           <section className="fv-panel overflow-hidden">
-            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+            <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
               <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
-                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
                 <input
                   type="search"
                   value={rareQuery}
                   onChange={e => setRareQuery(e.target.value)}
                   placeholder="Search recipe, vendor, zone, or profession…"
-                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
                 />
               </div>
               <label className="inline-flex items-center gap-1.5">
@@ -745,7 +745,7 @@ export function SniperView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[1040px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-2 text-left">
                       <button
                         type="button"
@@ -808,7 +808,7 @@ export function SniperView({
                 <tbody>
                   {!filteredRare.length ? (
                     <tr>
-                      <td colSpan={9} className="py-10 px-4 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={9} className="py-10 px-4 text-center text-xs text-[#978a73]">
                         No rare vendor spawns match these filters. Lower Min profit or switch to All hubs.
                       </td>
                     </tr>
@@ -848,7 +848,7 @@ export function SniperView({
                                       {row.stockNote}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-[#656e7d]">
+                                  <div className="text-[11px] text-[#6e6354]">
                                     {row.profession}
                                     {row.demand > 0 ? ` · ≈${row.demand.toFixed(1)}/d` : ""}
                                   </div>
@@ -897,7 +897,7 @@ export function SniperView({
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-xs text-[#656e7d]">Open market</span>
+                                <span className="text-xs text-[#6e6354]">Open market</span>
                               )}
                             </td>
 
@@ -922,7 +922,7 @@ export function SniperView({
                                       ? "text-[#7fd693]"
                                       : timer.phase === "cooling"
                                         ? "text-[#e5be67]"
-                                        : "text-[#656e7d]"
+                                        : "text-[#6e6354]"
                                   }`}
                                 >
                                   {timer.label}
@@ -939,7 +939,7 @@ export function SniperView({
                                   <button
                                     type="button"
                                     onClick={() => onSetRareVendorCheck(row.id, "empty", Date.now())}
-                                    className="px-1.5 h-6 rounded-[4px] text-[10.5px] font-medium bg-[#0c0f15] text-[#8c95a4] border border-white/[0.12] hover:text-[#f1efe9] cursor-pointer"
+                                    className="px-1.5 h-6 rounded-[4px] text-[10.5px] font-medium bg-[#0d0b09] text-[#978a73] border border-[rgba(214,177,120,0.20)] hover:text-[#f1efe9] cursor-pointer"
                                     title="Mark checked empty"
                                   >
                                     Empty
@@ -948,7 +948,7 @@ export function SniperView({
                                     <button
                                       type="button"
                                       onClick={() => onSetRareVendorCheck(row.id, null)}
-                                      className="p-0.5 text-[#656e7d] hover:text-[#e5be67] cursor-pointer"
+                                      className="p-0.5 text-[#6e6354] hover:text-[#e5be67] cursor-pointer"
                                       title="Clear timer"
                                       aria-label={`Reset timer for ${row.name}`}
                                     >
@@ -971,7 +971,7 @@ export function SniperView({
                                   className={`p-1.5 rounded-[5px] cursor-pointer ${
                                     watched
                                       ? "text-[#e5be67] bg-[#e5be67]/12"
-                                      : "text-[#656e7d] hover:text-[#e5be67] hover:bg-white/5"
+                                      : "text-[#6e6354] hover:text-[#e5be67] hover:bg-[rgba(214,177,120,0.06)]"
                                   }`}
                                 >
                                   <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#e5be67]" : ""}`} />
@@ -989,7 +989,7 @@ export function SniperView({
                                   type="button"
                                   onClick={() => onToggleIgnored(row.id)}
                                   title="Hide this item"
-                                  className="p-1.5 rounded-[5px] text-[#656e7d] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                  className="p-1.5 rounded-[5px] text-[#6e6354] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
                                 >
                                   <EyeOff className="w-3.5 h-3.5" />
                                 </button>
@@ -998,7 +998,7 @@ export function SniperView({
 
                             <td className="py-2 pl-1 pr-3 text-right align-middle">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""
                                 }`}
                               />
@@ -1010,53 +1010,53 @@ export function SniperView({
                               <td colSpan={9} className="p-0">
                                 <div className="fv-det px-4 py-3 space-y-2.5 text-xs">
                                   <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                    <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                         Vendor Spawn
                                       </div>
                                       <div className="mt-0.5 font-semibold text-[#e5be67]">
                                         {row.vendorName}
                                       </div>
-                                      <div className="text-[10.5px] text-[#656e7d]">
+                                      <div className="text-[10.5px] text-[#6e6354]">
                                         {row.zone} ({row.x.toFixed(1)}, {row.y.toFixed(1)}) ·{" "}
                                         {row.stockNote}
                                       </div>
                                     </div>
-                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                    <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                         Vendor Cost
                                       </div>
                                       <div className="mt-0.5">
                                         <Money value={row.vendorCost} size="sm" />
                                       </div>
-                                      <div className="text-[10.5px] text-[#656e7d]">
+                                      <div className="text-[10.5px] text-[#6e6354]">
                                         {row.baseCost !== row.vendorCost ? "−10% Honored" : "NPC price"}
                                       </div>
                                     </div>
-                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                    <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                         Horde Resale (−5%)
                                       </div>
                                       <div className="mt-0.5">
                                         <Money value={row.netResale} size="sm" tone="gold" />
                                       </div>
-                                      <div className="text-[10.5px] text-[#656e7d]">
+                                      <div className="text-[10.5px] text-[#6e6354]">
                                         {row.listed ? `${row.qty} listed · ${row.profession}` : "0 listed"}
                                       </div>
                                     </div>
-                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                    <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
                                       <div className="text-[10px] uppercase tracking-wider text-[#7fd693]">
                                         Respawn Status
                                       </div>
                                       <div className="mt-0.5 font-semibold text-[#f1efe9]">
                                         {timer.label}
                                       </div>
-                                      <div className="text-[10.5px] text-[#656e7d]">{timer.detail}</div>
+                                      <div className="text-[10.5px] text-[#6e6354]">{timer.detail}</div>
                                     </div>
                                   </div>
 
                                   <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                                    <code className="px-2.5 py-1 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-[11px] text-[#e5be67] font-mono">
+                                    <code className="px-2.5 py-1 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] text-[11px] text-[#e5be67] font-mono">
                                       {row.waypoint}
                                     </code>
                                     <div className="flex flex-wrap items-center gap-1.5">
@@ -1100,7 +1100,7 @@ export function SniperView({
               </table>
             </div>
 
-            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
               <span>
                 Showing {filteredRare.length} of {rareVendorSpawns.length} limited-supply vendor spawns
               </span>
@@ -1149,15 +1149,15 @@ export function SniperView({
 
           {/* Filter Bar & Sniper Table */}
           <section className="fv-panel overflow-hidden">
-            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+            <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
               <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
-                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
                 <input
                   type="search"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   placeholder="Search weapons, epics, armor by name or ID…"
-                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
                 />
               </div>
               <label className="inline-flex items-center gap-1.5">
@@ -1202,7 +1202,7 @@ export function SniperView({
                   value={maxBuyoutGold}
                   onChange={e => setMaxBuyoutGold(e.target.value)}
                   placeholder="Any"
-                  className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+                  className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] tabular focus:outline-none"
                 />
               </label>
               <button
@@ -1218,7 +1218,7 @@ export function SniperView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[840px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-2 text-left">
                       <button
                         type="button"
@@ -1271,13 +1271,13 @@ export function SniperView({
                 <tbody>
                   {loading && !deals.length ? (
                     <tr>
-                      <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                         Scanning live EU PvP Horde weapons, epics, and gear…
                       </td>
                     </tr>
                   ) : !visible.length ? (
                     <tr>
-                      <td colSpan={7} className="py-10 px-4 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={7} className="py-10 px-4 text-center text-xs text-[#978a73]">
                         <div className="space-y-2.5">
                           <div>
                             {stats.poolTotalCount > 0
@@ -1320,7 +1320,7 @@ export function SniperView({
                                   >
                                     {deal.name}
                                   </div>
-                                  <div className="text-[11px] text-[#656e7d]">
+                                  <div className="text-[11px] text-[#6e6354]">
                                     {deal.category === "weapon" ? "Weapon" : "Armor"}
                                     {deal.itemLevel > 0 && ` · iLvl ${deal.itemLevel}`}
                                     {` · #${deal.id}`}
@@ -1358,7 +1358,7 @@ export function SniperView({
                                 <span>{deal.tier === "hot" ? "Hot snipe" : "Value dip"}</span>
                               </span>
                               <div
-                                className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate max-w-[200px]"
+                                className="text-[10.5px] text-[#978a73] mt-0.5 truncate max-w-[200px]"
                                 title={deal.reason}
                               >
                                 {deal.reason}
@@ -1381,7 +1381,7 @@ export function SniperView({
 
                             <td className="py-2 pl-1 pr-3 text-right">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""
                                 }`}
                               />
@@ -1407,7 +1407,7 @@ export function SniperView({
                                   <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div className="flex flex-wrap items-center gap-5">
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Buy (Horde)
                                         </div>
                                         <div className="mt-0.5">
@@ -1415,7 +1415,7 @@ export function SniperView({
                                         </div>
                                       </div>
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Target (−5%)
                                         </div>
                                         <div className="mt-0.5">
@@ -1430,13 +1430,13 @@ export function SniperView({
                                           <Money value={deal.profit} size="sm" sign="+" tone="positive" />
                                         </div>
                                         {deal.estDepositDrag ? (
-                                          <div className="text-[10px] text-[#656e7d]">
+                                          <div className="text-[10px] text-[#6e6354]">
                                             −<Money value={deal.estDepositDrag} size="sm" tone="muted" /> deposit
                                           </div>
                                         ) : null}
                                       </div>
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           14d Med
                                         </div>
                                         <div className="mt-0.5">
@@ -1524,7 +1524,7 @@ export function SniperView({
               </table>
             </div>
 
-            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
               <span>
                 Showing {visible.length} of {filtered.length} gear snipes
               </span>

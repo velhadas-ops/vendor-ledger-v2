@@ -496,15 +496,15 @@ export function CrossHouseView({
               </div>
             )}
 
-            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+            <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
               <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
-                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
                 <input
                   type="search"
                   value={query}
                   onChange={e => setQuery(e.target.value)}
                   placeholder="Search items by name or ID…"
-                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
                 />
               </div>
               <label className="inline-flex items-center gap-1.5">
@@ -564,7 +564,7 @@ export function CrossHouseView({
             <div className="overflow-x-auto">
               <table className="w-full border-collapse min-w-[840px]">
                 <thead>
-                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                     <th className="py-2.5 pl-3.5 pr-2 text-left">
                       <button
                         type="button"
@@ -634,16 +634,16 @@ export function CrossHouseView({
                 <tbody>
                   {loading && !deals.length ? (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={8} className="py-10 text-center text-xs text-[#978a73]">
                         Loading Alliance, Horde, and Blackwater snapshots…
                       </td>
                     </tr>
                   ) : !visible.length ? (
                     <tr>
-                      <td colSpan={8} className="py-10 text-center text-xs text-[#8c95a4]">
+                      <td colSpan={8} className="py-10 text-center text-xs text-[#978a73]">
                         <div>No realistic cross-house routes match these filters.</div>
                         {hideGhostListings && routeStats.ghost > 0 && (
-                          <div className="text-[11px] text-[#656e7d] mt-1">
+                          <div className="text-[11px] text-[#6e6354] mt-1">
                             {routeStats.ghost} overpriced Blackwater ghost{" "}
                             {routeStats.ghost === 1 ? "trap" : "traps"} hidden.
                           </div>
@@ -680,7 +680,7 @@ export function CrossHouseView({
                                   >
                                     {deal.name}
                                   </div>
-                                  <div className="text-[10.5px] text-[#656e7d] flex items-center gap-1.5">
+                                  <div className="text-[10.5px] text-[#6e6354] flex items-center gap-1.5">
                                     <span>#{deal.id}</span>
                                     {deal.isGear && (
                                       <span className="text-[#c67df7]">· BoE Gear</span>
@@ -709,7 +709,7 @@ export function CrossHouseView({
                                   {deal.prices[h] !== null ? (
                                     <Money value={deal.prices[h]} size="sm" />
                                   ) : (
-                                    <span className="text-[11px] text-[#656e7d]">—</span>
+                                    <span className="text-[11px] text-[#6e6354]">—</span>
                                   )}
                                 </div>
                               </td>
@@ -721,7 +721,7 @@ export function CrossHouseView({
                                   <span className={HOUSE_COLORS[deal.buyHouse]}>
                                     {CROSS_HOUSES[deal.buyHouse]}
                                   </span>
-                                  <ArrowRight className="w-3 h-3 text-[#656e7d]" />
+                                  <ArrowRight className="w-3 h-3 text-[#6e6354]" />
                                   <span className={HOUSE_COLORS[deal.sellHouse]}>
                                     {CROSS_HOUSES[deal.sellHouse]}
                                   </span>
@@ -743,7 +743,7 @@ export function CrossHouseView({
                                 </span>
                               </div>
                               <div
-                                className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate max-w-[190px]"
+                                className="text-[10.5px] text-[#978a73] mt-0.5 truncate max-w-[190px]"
                                 title={deal.sellabilityReason}
                               >
                                 {shortSellabilityHint(deal)} · {deal.cutPercent}% cut
@@ -765,13 +765,13 @@ export function CrossHouseView({
                                         ? "text-[#e5be67]"
                                         : bm.sellTone === "dead"
                                           ? "text-[#f07a62]"
-                                          : "text-[#656e7d]";
+                                          : "text-[#6e6354]";
                                   return (
                                     <div className="inline-flex flex-col items-end" title={bm.reason}>
                                       <span className={`text-[11px] font-semibold tabular ${toneCls}`}>
                                         {bm.sellLabel}
                                       </span>
-                                      <span className="text-[10px] text-[#656e7d] tabular">
+                                      <span className="text-[10px] text-[#6e6354] tabular">
                                         {deal.stockQty.toLocaleString()} BW · {bm.daysListed14d}/14d
                                       </span>
                                     </div>
@@ -789,7 +789,7 @@ export function CrossHouseView({
 
                             <td className="py-2 pl-1 pr-3 text-right">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""
                                 }`}
                               />
@@ -821,7 +821,7 @@ export function CrossHouseView({
                                   <div className="flex flex-wrap items-center justify-between gap-3">
                                     <div className="flex flex-wrap items-center gap-5">
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Buy ({CROSS_HOUSES[deal.buyHouse]})
                                         </div>
                                         <div className="mt-0.5">
@@ -829,7 +829,7 @@ export function CrossHouseView({
                                         </div>
                                       </div>
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Sell ({CROSS_HOUSES[deal.sellHouse]} −{deal.cutPercent}%)
                                         </div>
                                         <div className="mt-0.5">
@@ -845,7 +845,7 @@ export function CrossHouseView({
                                         </div>
                                       </div>
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Buy depth
                                         </div>
                                         <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
@@ -853,7 +853,7 @@ export function CrossHouseView({
                                         </div>
                                       </div>
                                       <div>
-                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                           Dest depth
                                         </div>
                                         <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
@@ -862,7 +862,7 @@ export function CrossHouseView({
                                       </div>
                                       {deal.saleRate !== null && (
                                         <div>
-                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                             Sell rate
                                           </div>
                                           <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
@@ -872,7 +872,7 @@ export function CrossHouseView({
                                       )}
                                       {deal.med14d && (
                                         <div>
-                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                             Horde 14d
                                           </div>
                                           <div className="mt-0.5">
@@ -903,7 +903,7 @@ export function CrossHouseView({
                                       )}
                                       {deal.deposit24h && (
                                         <div>
-                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          <div className="text-[10px] uppercase tracking-wider text-[#978a73]">
                                             24h dep{deal.sellHouse === "neutral" ? " (3×)" : ""}
                                           </div>
                                           <div className="mt-0.5">
@@ -985,7 +985,7 @@ export function CrossHouseView({
               </table>
             </div>
 
-            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
               <span>
                 Showing {visible.length} of {filtered.length} routes
               </span>

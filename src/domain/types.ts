@@ -14,6 +14,36 @@ export type CraftingProfession =
   | "first-aid"
   | "mining";
 
+export type CraftingCategory =
+  | "armor"
+  | "weapon"
+  | "bag"
+  | "consumable"
+  | "trade-goods"
+  | "enchant"
+  | "other";
+
+export type CraftingSlot =
+  | "head"
+  | "shoulder"
+  | "chest"
+  | "wrist"
+  | "hands"
+  | "waist"
+  | "legs"
+  | "feet"
+  | "back"
+  | "offhand"
+  | "weapon-1h"
+  | "weapon-2h"
+  | "ranged"
+  | "jewelry"
+  | "bag"
+  | "consumable"
+  | "trade-goods"
+  | "enchant"
+  | "other";
+
 export type SpeedBand = "fast" | "steady" | "slow" | "rare" | "unknown";
 export type AnomalyLevel = "ok" | "elevated" | "spike";
 
@@ -234,7 +264,8 @@ export interface CraftingDeal {
   id: number;
   productId: number | null;
   name: string;
-  category: "crafted";
+  category: CraftingCategory | "crafted";
+  slot?: CraftingSlot;
   icon: string;
   quality: number | null;
   recipeName: string;

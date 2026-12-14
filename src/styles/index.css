@@ -1,47 +1,49 @@
 @import "tailwindcss";
 
 :root {
-  --fv-bg: #0a0c10;
-  --fv-sidebar: #0e1117;
-  --fv-panel: #11141b;
-  --fv-panel-2: #151922;
-  --fv-raise: #1a1f2b;
-  --fv-solid: #11141b;
-  --fv-inset: #0c0f15;
+  --fv-bg: #0b0908;
+  --fv-sidebar: #110e0b;
+  --fv-panel: #14100d;
+  --fv-panel-2: #1b1612;
+  --fv-raise: #231c16;
+  --fv-solid: #191410;
+  --fv-inset: #0d0b09;
 
-  --fv-line: rgba(255, 255, 255, 0.08);
-  --fv-line-2: rgba(255, 255, 255, 0.14);
-  --fv-line-3: rgba(229, 190, 103, 0.42);
-  --fv-row-line: rgba(255, 255, 255, 0.06);
+  --fv-line: rgba(214, 177, 120, 0.14);
+  --fv-line-2: rgba(214, 177, 120, 0.26);
+  --fv-line-3: rgba(243, 201, 95, 0.48);
+  --fv-row-line: rgba(214, 177, 120, 0.08);
 
-  --fv-ink: #f1efe9;
-  --fv-ink-2: #c2c8d2;
-  --fv-ink-3: #8c95a4;
-  --fv-ink-4: #656e7d;
+  --fv-ink: #f3e9d7;
+  --fv-ink-2: #cdbfa7;
+  --fv-ink-3: #978a73;
+  --fv-ink-4: #6e6354;
 
-  --fv-bronze: #c2a05a;
+  --fv-bronze: #c9a36b;
   --fv-bronze-2: #947843;
   --fv-bronze-3: #594729;
-  --fv-gold: #e5be67;
-  --fv-gold-2: #f3d58d;
+  --fv-gold: #f3c95f;
+  --fv-gold-2: #ffdf8e;
   --fv-azure: #5fb9ee;
+  --fv-teal: #5fb9ee;
+  --fv-teal-deep: #144c70;
 
-  --fv-horde: #f07a62;
-  --fv-alliance: #569bf0;
-  --fv-neutral: #e5be67;
+  --fv-horde: #e0503f;
+  --fv-alliance: #4f93ea;
+  --fv-neutral: #e0ad4a;
 
   --fv-up: #7fd693;
   --fv-up-sub: #8fc79c;
-  --fv-down: #f07a62;
+  --fv-down: #e06253;
   --fv-down-sub: #d98a7a;
 
-  --fv-f-display: "Outfit", system-ui, -apple-system, sans-serif;
-  --fv-f-ui: "Outfit", system-ui, -apple-system, sans-serif;
-  --fv-f-body: "Outfit", system-ui, -apple-system, "Segoe UI", sans-serif;
-  --fv-f-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+  --fv-f-display: "Cinzel", Georgia, serif;
+  --fv-f-ui: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
+  --fv-f-body: "Inter", system-ui, -apple-system, sans-serif;
+  --fv-f-mono: "JetBrains Mono", ui-monospace, monospace;
 
   --fvq-0: #9d9d9d;
-  --fvq-1: #f1efe9;
+  --fvq-1: #f3e9d7;
   --fvq-2: #4ce358;
   --fvq-3: #4ea3f7;
   --fvq-4: #c67df7;
@@ -67,17 +69,23 @@ body {
   margin: 0;
   min-height: 100dvh;
   background-color: var(--fv-bg);
+  background-image:
+    radial-gradient(ellipse 85% 42% at 52% -8%, rgba(45, 155, 220, 0.08), transparent 60%),
+    radial-gradient(ellipse 75% 44% at 48% -4%, rgba(201, 163, 107, 0.09), transparent 64%),
+    radial-gradient(ellipse 55% 36% at 14% 2%, rgba(224, 80, 63, 0.045), transparent 58%),
+    radial-gradient(ellipse 100% 75% at 50% 106%, rgba(0, 0, 0, 0.58), transparent 72%);
+  background-attachment: fixed;
   font-variant-numeric: tabular-nums;
 }
 
 .font-display {
   font-family: var(--fv-f-display);
-  letter-spacing: -0.02em;
+  letter-spacing: 0.02em;
 }
 
 .font-ui {
   font-family: var(--fv-f-ui);
-  letter-spacing: -0.01em;
+  letter-spacing: -0.005em;
 }
 
 .font-mono-num {
@@ -89,23 +97,106 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Flat Minimalist Obsidian Surfaces */
+/* Umbral Market Blue-Teal Navigation Capsule, CTAs & Painted Hero */
+.fv-teal-capsule {
+  background: linear-gradient(180deg, rgba(20, 76, 112, 0.84) 0%, rgba(10, 38, 60, 0.94) 100%);
+  border: 1px solid rgba(95, 185, 238, 0.44);
+  box-shadow:
+    0 0 28px -8px rgba(45, 155, 220, 0.5),
+    inset 0 1px 0 rgba(175, 230, 255, 0.22);
+}
+
+.fv-teal-nav-item {
+  position: relative;
+  color: #c2dff2;
+  border: 1px solid transparent;
+  transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
+}
+
+.fv-teal-nav-item:hover {
+  color: #f4faff;
+  background: rgba(95, 185, 238, 0.14);
+}
+
+.fv-teal-nav-active {
+  background: linear-gradient(180deg, rgba(66, 168, 228, 0.38) 0%, rgba(24, 92, 138, 0.62) 100%);
+  border-color: rgba(130, 214, 255, 0.52);
+  color: #ffffff;
+  box-shadow:
+    inset 0 1px 0 rgba(215, 244, 255, 0.34),
+    0 2px 12px -2px rgba(45, 155, 220, 0.48);
+}
+
+.fv-teal-cta {
+  background: linear-gradient(180deg, rgba(32, 116, 166, 0.92) 0%, rgba(15, 58, 90, 0.98) 100%);
+  border: 1px solid rgba(118, 204, 252, 0.56);
+  color: #eef8ff;
+  box-shadow:
+    0 0 22px -6px rgba(95, 185, 238, 0.55),
+    inset 0 1px 0 rgba(196, 238, 255, 0.32),
+    inset 0 -1px 0 rgba(243, 201, 95, 0.25);
+  transition: filter 140ms ease, border-color 140ms ease, box-shadow 140ms ease;
+}
+
+.fv-teal-cta:hover {
+  background: linear-gradient(180deg, rgba(44, 136, 190, 0.96) 0%, rgba(20, 76, 112, 0.98) 100%);
+  border-color: rgba(243, 201, 95, 0.65);
+  color: #ffffff;
+  box-shadow:
+    0 0 26px -4px rgba(95, 185, 238, 0.65),
+    0 0 14px -4px rgba(243, 201, 95, 0.32),
+    inset 0 1px 0 rgba(220, 246, 255, 0.4);
+}
+
+.fv-hero-overlay {
+  background:
+    linear-gradient(
+      90deg,
+      rgba(11, 9, 8, 0.94) 0%,
+      rgba(11, 9, 8, 0.8) 38%,
+      rgba(11, 9, 8, 0.42) 72%,
+      rgba(11, 9, 8, 0.68) 100%
+    ),
+    linear-gradient(
+      180deg,
+      rgba(16, 44, 66, 0.34) 0%,
+      rgba(11, 9, 8, 0.14) 42%,
+      rgba(11, 9, 8, 0.92) 92%,
+      #0b0908 100%
+    );
+}
+
+.fv-hero-title {
+  font-family: var(--fv-f-display);
+  background: linear-gradient(180deg, #fff6df 0%, #f3c95f 65%, #c7993c 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.85));
+}
+
+/* Warm Black Stone & Oak Surfaces */
 .fv-panel,
 .fv-card {
-  background: var(--fv-panel);
+  background: linear-gradient(180deg, rgba(27, 22, 18, 0.96) 0%, var(--fv-panel) 100%);
   border: 1px solid var(--fv-line);
   border-radius: 8px;
+  box-shadow:
+    inset 0 1px 0 rgba(243, 201, 95, 0.08),
+    0 18px 40px -24px rgba(0, 0, 0, 0.9);
 }
 
 .fv-inset {
   background: var(--fv-inset);
   border: 1px solid var(--fv-line);
   border-radius: 6px;
-  transition: border-color 140ms ease;
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .fv-inset:focus-within {
-  border-color: rgba(229, 190, 103, 0.55);
+  border-color: var(--fv-line-3);
+  box-shadow: inset 0 1px 3px rgba(0, 0, 0, 0.45), 0 0 0 1px rgba(243, 201, 95, 0.16);
 }
 
 .fv-input {
@@ -116,7 +207,8 @@ body {
   border-radius: 6px;
   font-size: 12px;
   color: var(--fv-ink);
-  transition: border-color 140ms ease;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4);
+  transition: border-color 140ms ease, box-shadow 140ms ease;
 }
 
 .fv-input::placeholder {
@@ -129,7 +221,8 @@ body {
 
 .fv-input:focus {
   outline: none;
-  border-color: rgba(229, 190, 103, 0.55);
+  border-color: var(--fv-line-3);
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(243, 201, 95, 0.16);
 }
 
 /* Unified Segmented Tabs */
@@ -139,49 +232,54 @@ body {
   gap: 2px;
   padding: 2px;
   background: var(--fv-inset);
-  border: 1px solid var(--fv-line);
+  border: 1px solid rgba(214, 177, 120, 0.2);
   border-radius: 6px;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
 .fv-tab {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  height: 28px;
+  height: 26px;
   padding: 0 10px;
   border: 1px solid transparent;
   border-radius: 4px;
+  font-family: var(--fv-f-ui);
   font-size: 12px;
-  font-weight: 500;
+  font-weight: 600;
   color: var(--fv-ink-3);
   white-space: nowrap;
   cursor: pointer;
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .fv-tab:hover {
   color: var(--fv-ink);
-  background: rgba(255, 255, 255, 0.04);
+  background: rgba(214, 177, 120, 0.07);
 }
 
 .fv-tab-active {
-  background: rgba(229, 190, 103, 0.14);
-  border-color: rgba(229, 190, 103, 0.36);
-  color: var(--fv-gold);
-  font-weight: 600;
+  background: linear-gradient(180deg, rgba(38, 124, 176, 0.24) 0%, rgba(243, 201, 95, 0.14) 100%);
+  border-color: rgba(243, 201, 95, 0.46);
+  color: var(--fv-gold-2);
+  box-shadow:
+    inset 0 1px 0 rgba(175, 230, 255, 0.2),
+    0 0 12px -4px rgba(95, 185, 238, 0.28),
+    0 1px 4px rgba(0, 0, 0, 0.35);
 }
 
 .fv-tab-active:hover {
-  background: rgba(229, 190, 103, 0.18);
+  background: linear-gradient(180deg, rgba(46, 140, 196, 0.3) 0%, rgba(243, 201, 95, 0.18) 100%);
   color: var(--fv-gold-2);
 }
 
-/* Inline Metric Strip & Compact KPIs */
+/* Tactile Bronze Metric Strip & Compact KPIs */
 .fv-metrics {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 0;
+  align-items: stretch;
+  gap: 8px;
   font-size: 12px;
   color: var(--fv-ink-3);
 }
@@ -190,19 +288,19 @@ body {
   display: inline-flex;
   align-items: baseline;
   gap: 6px;
-}
-
-.fv-metric + .fv-metric {
-  margin-left: 12px;
-  padding-left: 12px;
-  border-left: 1px solid var(--fv-line);
+  padding: 5px 10px;
+  background: linear-gradient(180deg, rgba(27, 22, 18, 0.88) 0%, rgba(13, 11, 9, 0.94) 100%);
+  border: 1px solid var(--fv-line);
+  border-radius: 6px;
+  box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.06), 0 4px 10px -6px rgba(0, 0, 0, 0.8);
 }
 
 .fv-kpi {
-  background: var(--fv-inset);
+  background: linear-gradient(180deg, rgba(27, 22, 18, 0.9) 0%, var(--fv-inset) 100%);
   border: 1px solid var(--fv-line);
   border-radius: 6px;
   padding: 10px 12px;
+  box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.06);
 }
 
 .fv-stat-strip {
@@ -223,55 +321,62 @@ body {
   width: 3px;
   height: 3px;
   border-radius: 999px;
-  background: #555f70;
+  background: var(--fv-ink-4);
   vertical-align: middle;
   margin: 0 6px;
   flex: none;
 }
 
-/* Flat Filter Chips & Buttons (32px / h-8 standard) */
+/* Warm Stone Filter Chips & Gilded Buttons */
 .fv-pill {
-  background: var(--fv-panel);
+  background: var(--fv-panel-2);
   border: 1px solid var(--fv-line);
   border-radius: 6px;
   color: var(--fv-ink-2);
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .fv-pill:hover {
   border-color: var(--fv-line-2);
   color: var(--fv-ink);
-  background: var(--fv-panel-2);
+  background: var(--fv-raise);
 }
 
 .fv-pill-active {
-  background: rgba(229, 190, 103, 0.13);
-  border: 1px solid rgba(229, 190, 103, 0.42);
+  background: linear-gradient(180deg, rgba(243, 201, 95, 0.16) 0%, rgba(201, 163, 107, 0.09) 100%);
+  border: 1px solid var(--fv-line-3);
   border-radius: 6px;
-  color: var(--fv-gold);
+  color: var(--fv-gold-2);
+  box-shadow: inset 0 1px 0 rgba(255, 223, 142, 0.14);
 }
 
 .fv-horde-pill {
-  background: rgba(240, 122, 98, 0.14);
-  border: 1px solid rgba(240, 122, 98, 0.38);
+  background: rgba(224, 80, 63, 0.14);
+  border: 1px solid rgba(224, 80, 63, 0.38);
   border-radius: 6px;
   color: #f6b0a1;
 }
 
 .fv-btn-primary,
 .fv-btn-gold {
-  background: var(--fv-gold);
-  border: 1px solid var(--fv-gold);
+  background: linear-gradient(180deg, #ffdf8e 0%, #f3c95f 52%, #c99432 100%);
+  border: 1px solid rgba(255, 223, 142, 0.72);
   border-radius: 6px;
-  color: #0a0c10;
+  color: #140e06;
   font-weight: 600;
-  transition: background-color 120ms ease, border-color 120ms ease;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.42),
+    0 4px 12px -4px rgba(243, 201, 95, 0.35);
+  transition: filter 120ms ease, box-shadow 120ms ease, transform 120ms ease;
 }
 
 .fv-btn-primary:hover:not(:disabled),
 .fv-btn-gold:hover:not(:disabled) {
-  background: var(--fv-gold-2);
+  background: linear-gradient(180deg, #ffe8a8 0%, #f7d374 55%, #d6a23e 100%);
   border-color: var(--fv-gold-2);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.5),
+    0 6px 16px -4px rgba(243, 201, 95, 0.45);
 }
 
 .fv-btn-primary:disabled,
@@ -285,18 +390,19 @@ body {
   border: 1px solid var(--fv-line-2);
   border-radius: 6px;
   color: var(--fv-ink-2);
-  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .fv-btn-ghost:hover:not(:disabled) {
-  border-color: rgba(229, 190, 103, 0.42);
+  border-color: var(--fv-line-3);
   background: var(--fv-raise);
   color: var(--fv-ink);
+  box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.08);
 }
 
-/* Table & Inline Accordion Expansion */
+/* Warm Oak Table & Inline Accordion Expansion */
 .fv-table-head {
-  background: var(--fv-sidebar);
+  background: linear-gradient(180deg, #18130f 0%, var(--fv-sidebar) 100%);
   border-bottom: 1px solid var(--fv-line-2);
 }
 
@@ -304,10 +410,11 @@ body {
   white-space: nowrap;
   padding-top: 10px;
   padding-bottom: 10px;
+  font-family: var(--fv-f-ui);
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
-  color: #7d8796;
+  color: var(--fv-ink-3);
 }
 
 .fv-row {
@@ -316,17 +423,17 @@ body {
 }
 
 .fv-row:hover {
-  background: rgba(255, 255, 255, 0.03);
+  background: rgba(214, 177, 120, 0.055);
 }
 
 .fv-row-open {
-  background: rgba(229, 190, 103, 0.05) !important;
+  background: rgba(243, 201, 95, 0.065) !important;
   box-shadow: inset 2px 0 0 var(--fv-gold) !important;
 }
 
 .fv-det {
   background: var(--fv-inset);
-  box-shadow: inset 2px 0 0 var(--fv-gold);
+  box-shadow: inset 2px 0 0 var(--fv-gold), inset 0 1px 0 rgba(214, 177, 120, 0.08);
   border-bottom: 1px solid var(--fv-line-2);
   animation: fvFadeIn 130ms ease-out;
 }
@@ -343,7 +450,7 @@ body {
 }
 
 .fv-group-head {
-  background: var(--fv-sidebar);
+  background: linear-gradient(90deg, rgba(243, 201, 95, 0.065) 0%, var(--fv-sidebar) 55%);
   border-bottom: 1px solid var(--fv-line);
   border-top: 1px solid var(--fv-line-2);
 }
@@ -358,7 +465,7 @@ body {
 .rarity-6 { color: var(--fvq-6); --qc: var(--fvq-6); }
 .rarity-7 { color: var(--fvq-7); --qc: var(--fvq-7); }
 
-/* Minimalist scrollbar */
+/* Warm oak & bronze scrollbar */
 ::-webkit-scrollbar {
   width: 8px;
   height: 8px;
@@ -369,20 +476,20 @@ body {
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #232936;
+  background: #2c231b;
   border-radius: 4px;
   border: 2px solid var(--fv-bg);
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #364053;
+  background: #463729;
 }
 
 button:focus-visible,
 input:focus-visible,
 select:focus-visible,
 a:focus-visible {
-  outline: 2px solid rgba(229, 190, 103, 0.7);
+  outline: 2px solid rgba(243, 201, 95, 0.72);
   outline-offset: 2px;
 }
 

@@ -87,13 +87,13 @@ export function DualHousePrice({
         align === "right" ? "ml-auto" : ""
       }`}
     >
-      <div className="rounded-[6px] bg-[#0c1017]/90 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)] overflow-hidden">
+      <div className="rounded-[6px] bg-[#0d0b09]/95 border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
         {/* Row 1: Horde AH */}
         <div
           title="EU PvP Horde AH lowest buyout (5% AH cut)"
-          className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#b85249]/75"
+          className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#e0503f]/75"
         >
-          <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#b88985] leading-none shrink-0">
+          <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#d69890] leading-none shrink-0">
             {hordeLabel}
           </span>
           <Money value={hasHorde ? hordeFloor : null} size="xs" tone="gold" />
@@ -104,21 +104,21 @@ export function DualHousePrice({
           title={bwTitle}
           className={`flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 ${
             bwIsWin
-              ? "border-l-[#7cc984]/80 bg-[#8fd494]/[0.05]"
+              ? "border-l-[#7fd693]/80 bg-[#7fd693]/[0.06]"
               : !hasBw || (mode === "sell" && bwNoRealBuyers)
-                ? "border-l-[rgba(168,186,206,0.18)]"
+                ? "border-l-[rgba(214,177,120,0.20)]"
                 : bwActiveBuyers
-                  ? "border-l-[#7cc984]/55"
-                  : "border-l-[#c59a4f]/60"
+                  ? "border-l-[#7fd693]/55"
+                  : "border-l-[#e0ad4a]/65"
           }`}
         >
           <span
             className={`inline-flex items-center gap-1 text-[9.5px] font-bold tracking-wider uppercase leading-none shrink-0 ${
               bwIsWin
-                ? "text-[#8fd494]"
+                ? "text-[#7fd693]"
                 : !hasBw || (mode === "sell" && bwNoRealBuyers)
-                  ? "text-[#5f6978]"
-                  : "text-[#a89572]"
+                  ? "text-[#6e6354]"
+                  : "text-[#c9a36b]"
             }`}
           >
             <span>BW</span>
@@ -127,10 +127,10 @@ export function DualHousePrice({
                 aria-label={bwMeta.shortTag}
                 className={`w-[5px] h-[5px] rounded-full shrink-0 ${
                   bwActiveBuyers
-                    ? "bg-[#7cc984]"
+                    ? "bg-[#7fd693]"
                     : bwThin
-                      ? "bg-[#c59a4f]"
-                      : "border border-[#6a7484] bg-transparent"
+                      ? "bg-[#e0ad4a]"
+                      : "border border-[#6e6354] bg-transparent"
                 }`}
               />
             )}
@@ -146,7 +146,7 @@ export function DualHousePrice({
       </div>
 
       {subNote && (
-        <div className="text-[9.5px] text-[#788290] text-right leading-none mt-1 pr-0.5">
+        <div className="text-[9.5px] text-[#978a73] text-right leading-none mt-1 pr-0.5">
           {subNote}
         </div>
       )}

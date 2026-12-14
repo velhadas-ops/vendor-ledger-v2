@@ -72,14 +72,14 @@ function OpportunityExpandedDetail({
               <span className="font-semibold uppercase tracking-wider text-[11px] text-[#e5be67]">
                 Trade Planner
               </span>
-              <span className="text-[#7d8796]">5% Horde AH cut deducted</span>
+              <span className="text-[#978a73]">5% Horde AH cut deducted</span>
             </div>
             <div className="flex items-center gap-1.5">
               <div className="inline-flex items-center h-8 rounded-[6px] fv-inset px-1">
                 <button
                   type="button"
                   onClick={() => setQty(q => Math.max(1, q - 1))}
-                  className="p-1 text-[#9ca5b4] hover:text-[#f1efe9] cursor-pointer"
+                  className="p-1 text-[#cdbfa7] hover:text-[#f1efe9] cursor-pointer"
                   aria-label="Decrease quantity"
                 >
                   <Minus className="w-3.5 h-3.5" />
@@ -95,7 +95,7 @@ function OpportunityExpandedDetail({
                 <button
                   type="button"
                   onClick={() => setQty(q => Math.min(200, q + 1))}
-                  className="p-1 text-[#9ca5b4] hover:text-[#f1efe9] cursor-pointer"
+                  className="p-1 text-[#cdbfa7] hover:text-[#f1efe9] cursor-pointer"
                   aria-label="Increase quantity"
                 >
                   <Plus className="w-3.5 h-3.5" />
@@ -117,27 +117,27 @@ function OpportunityExpandedDetail({
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#7d8796]">
+            <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#978a73]">
                 Buy vendor ({qty}×)
               </div>
               <div className="mt-1">
                 <Money value={spend} size="sm" />
               </div>
-              <div className="text-[11px] text-[#667080] mt-0.5">
+              <div className="text-[11px] text-[#6e6354] mt-0.5">
                 {item.cost < item.baseCost ? "Honored −10%" : "Base price"}
               </div>
             </div>
-            <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
-              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#7d8796]">
+            <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)]">
+              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#978a73]">
                 Net after 5% cut
               </div>
               <div className="mt-1">
                 <Money value={item.listed === false ? null : netReturn} size="sm" />
               </div>
-              <div className="text-[11px] text-[#667080] mt-0.5">Before deposit</div>
+              <div className="text-[11px] text-[#6e6354] mt-0.5">Before deposit</div>
             </div>
-            <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-[#7fd693]/25">
+            <div className="p-2.5 rounded-[6px] bg-[#0d0b09] border border-[#7fd693]/25">
               <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#7fd693]">
                 Net profit
               </div>
@@ -149,15 +149,15 @@ function OpportunityExpandedDetail({
                   size="sm"
                 />
               </div>
-              <div className="text-[11px] text-[#7d8796] mt-0.5">
+              <div className="text-[11px] text-[#978a73] mt-0.5">
                 {item.roi !== null ? `${roiPercent(item.roi)} ROI` : "Unlisted"}
               </div>
             </div>
           </div>
 
-          <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+          <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex flex-wrap items-center justify-between gap-2">
             <div className="min-w-0">
-              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#7d8796] mb-0.5">
+              <div className="text-[10.5px] font-medium uppercase tracking-wider text-[#978a73] mb-0.5">
                 Vendor ({item.vendorCount ?? 1} known)
               </div>
               <VendorBadge item={item} vendors={vendors} />
@@ -166,11 +166,11 @@ function OpportunityExpandedDetail({
           </div>
         </div>
 
-        <div className="lg:col-span-5 lg:border-l lg:border-white/[0.08] lg:pl-5 space-y-2.5">
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+        <div className="lg:col-span-5 lg:border-l lg:border-[rgba(214,177,120,0.16)] lg:pl-5 space-y-2.5">
+          <div className="text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
             EU PvP Market Signals
           </div>
-          <dl className="divide-y divide-white/[0.06] text-xs">
+          <dl className="divide-y divide-[rgba(214,177,120,0.10)] text-xs">
             <div className="flex justify-between py-1.5">
               <dt className="text-[#f07a62]">Horde AH floor</dt>
               <dd><Money value={floors?.horde ?? (item.listed === false ? null : item.floor)} size="sm" /></dd>
@@ -184,11 +184,11 @@ function OpportunityExpandedDetail({
               <dd><Money value={floors?.neutral} size="sm" tone="muted" /></dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#7d8796]">Market value (TSM)</dt>
+              <dt className="text-[#978a73]">Market value (TSM)</dt>
               <dd><Money value={item.market || null} size="sm" tone="muted" /></dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#7d8796]">Stock · Speed</dt>
+              <dt className="text-[#978a73]">Stock · Speed</dt>
               <dd className="text-[#f1efe9] tabular">
                 {item.stockQty.toLocaleString()} listed ·{" "}
                 {item.stockDays !== null ? `${stockDaysText(item.stockDays)}d (${speedLabel(item.stockDays)})` : "—"}
@@ -353,28 +353,28 @@ export function TradeNowView({
   const metricsBar = (
     <div className="fv-metrics">
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Fast flips</span>
+        <span className="text-[#978a73]">Fast flips</span>
         <strong className="text-[#7fd693] font-semibold tabular">{picks.length.toLocaleString()}</strong>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Median ROI</span>
+        <span className="text-[#978a73]">Median ROI</span>
         <strong className="text-[#e5be67] font-semibold tabular">
           {medianRoi !== null ? roiPercent(medianRoi) : "—"}
         </strong>
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5 min-w-0">
-        <span className="text-[#7d8796]">Top</span>
+        <span className="text-[#978a73]">Top</span>
         {topPick ? (
           <>
             <Money value={topPick.profit} sign="+" tone="positive" size="xs" />
-            <span className="text-[#9ca5b4] truncate max-w-[160px]">{topPick.name}</span>
+            <span className="text-[#cdbfa7] truncate max-w-[160px]">{topPick.name}</span>
           </>
         ) : (
-          <span className="text-[#667080]">—</span>
+          <span className="text-[#6e6354]">—</span>
         )}
       </span>
       <span className="fv-metric inline-flex items-center gap-1.5">
-        <span className="text-[#7d8796]">Stock ceiling</span>
+        <span className="text-[#978a73]">Stock ceiling</span>
         <strong className="text-[#f1efe9] font-semibold tabular">
           {maxStockDays ? `≤${maxStockDays}d` : "Any"}
         </strong>
@@ -398,7 +398,7 @@ export function TradeNowView({
           description="High-velocity Horde vendor flips (≥5 daily sales, ≥5s net profit after 5% cut, ≤7d stock)."
           actions={actionsBar}
         >
-          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">{metricsBar}</div>
+          <div className="mt-2.5 pt-2.5 border-t border-[rgba(214,177,120,0.10)]">{metricsBar}</div>
         </DeskHero>
       )}
 
@@ -456,15 +456,15 @@ export function TradeNowView({
 
       {/* Table Panel */}
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#7d8796]">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[200px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Filter shortlist by name or ID…"
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -526,7 +526,7 @@ export function TradeNowView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[780px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-4 pr-3 text-left">Item &amp; Vendor</th>
                 <th className="py-2.5 px-3 text-right w-[130px]">
                   <button type="button" onClick={() => toggleSort("cost")} className="hover:text-[#e5be67] cursor-pointer">
@@ -559,7 +559,7 @@ export function TradeNowView({
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-xs text-[#7d8796]">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                     No fast-selling flips match these filters right now.
                   </td>
                 </tr>
@@ -580,7 +580,7 @@ export function TradeNowView({
                             data-item-icon={item.icon}
                             className="flex items-center gap-2.5 min-w-0"
                           >
-                            <span className="text-[11px] font-medium text-[#667080] w-5 tabular shrink-0">
+                            <span className="text-[11px] font-medium text-[#6e6354] w-5 tabular shrink-0">
                               {String(idx + 1).padStart(2, "0")}
                             </span>
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
@@ -632,7 +632,7 @@ export function TradeNowView({
                         </td>
                         <td className="py-2 pl-1 pr-3 text-right">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -661,7 +661,7 @@ export function TradeNowView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.08] text-xs text-[#7d8796]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
           <span>
             Showing {visible.length} of {picks.length} fast flips
           </span>

@@ -181,11 +181,11 @@ export function CommandPalette({
       onClick={onClose}
     >
       <div
-        className="fv-panel w-full max-w-xl overflow-hidden border-[rgba(255,255,255,0.14)]"
+        className="fv-panel w-full max-w-xl overflow-hidden border-[rgba(214,177,120,0.26)] shadow-[0_24px_54px_-12px_rgba(0,0,0,0.95),0_0_28px_-10px_rgba(95,185,238,0.28)]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2.5 px-3.5 h-11 border-b border-[rgba(255,255,255,0.08)] bg-[#0c0f15]">
-          <Search className="w-4 h-4 text-[#e5be67] shrink-0" />
+        <div className="flex items-center gap-2.5 px-3.5 h-11 border-b border-[rgba(214,177,120,0.16)] bg-[#0d0b09]">
+          <Search className="w-4 h-4 text-[#f3c95f] shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -198,22 +198,22 @@ export function CommandPalette({
               }
             }}
             placeholder="Search any item, ID, or jump to a desk…"
-            className="flex-1 bg-transparent text-xs text-[#f1efe9] placeholder:text-[#656e7d] focus:outline-none"
+            className="flex-1 bg-transparent text-xs text-[#f3e9d7] placeholder:text-[#6e6354] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[#8c95a4] hover:text-[#f1efe9] rounded cursor-pointer"
+            className="p-1 text-[#978a73] hover:text-[#f3e9d7] rounded cursor-pointer"
             aria-label="Close command palette"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto divide-y divide-[rgba(255,255,255,0.06)]">
+        <div className="max-h-[65vh] overflow-y-auto divide-y divide-[rgba(214,177,120,0.10)] bg-[#14100d]">
           {itemMatches.length > 0 && (
             <div className="p-1.5">
-              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
+              <div className="font-ui px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#6e6354]">
                 Items on EU PvP ({itemMatches.length})
               </div>
               {itemMatches.map(item => (
@@ -224,7 +224,7 @@ export function CommandPalette({
                     onInspectLookupQuery(item.name);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-[rgba(214,177,120,0.07)] text-left transition-colors cursor-pointer"
                 >
                   <div
                     data-item-id={item.id}
@@ -238,18 +238,18 @@ export function CommandPalette({
                       <div className={`font-ui text-xs font-semibold truncate ${rarityTextClass(item.quality)}`}>
                         {item.name}
                       </div>
-                      <div className="text-[11px] text-[#8c95a4]">
+                      <div className="text-[11px] text-[#978a73]">
                         #{item.id} · {item.category}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 text-right">
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-[#f07a62]">Horde</div>
+                      <div className="font-ui text-[10px] uppercase tracking-wider text-[#e0503f]">Horde</div>
                       <Money value={item.prices.horde?.floor} size="sm" />
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">BW</div>
+                      <div className="font-ui text-[10px] uppercase tracking-wider text-[#f3c95f]">BW</div>
                       <Money value={item.prices.neutral?.floor} size="sm" />
                     </div>
                   </div>
@@ -260,7 +260,7 @@ export function CommandPalette({
 
           {primaryMatches.length > 0 && (
             <div className="p-1.5">
-              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
+              <div className="font-ui px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#6e6354]">
                 Trading Desks
               </div>
               {primaryMatches.map(view => (
@@ -271,13 +271,13 @@ export function CommandPalette({
                     onSelectView(view.id);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-[rgba(214,177,120,0.07)] text-left transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#f1efe9]">{view.label}</div>
-                    <div className="text-[11px] text-[#8c95a4] truncate">{view.desc}</div>
+                    <div className="font-ui text-xs font-semibold text-[#f3e9d7]">{view.label}</div>
+                    <div className="text-[11px] text-[#978a73] truncate">{view.desc}</div>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#656e7d] shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#6e6354] shrink-0" />
                 </button>
               ))}
             </div>
@@ -285,7 +285,7 @@ export function CommandPalette({
 
           {utilityMatches.length > 0 && (
             <div className="p-1.5">
-              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
+              <div className="font-ui px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#6e6354]">
                 Tools & Ledger
               </div>
               {utilityMatches.map(view => (
@@ -296,13 +296,13 @@ export function CommandPalette({
                     onSelectView(view.id);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-[rgba(214,177,120,0.07)] text-left transition-colors cursor-pointer"
                 >
                   <div className="min-w-0">
-                    <div className="text-xs font-semibold text-[#f1efe9]">{view.label}</div>
-                    <div className="text-[11px] text-[#8c95a4] truncate">{view.desc}</div>
+                    <div className="font-ui text-xs font-semibold text-[#f3e9d7]">{view.label}</div>
+                    <div className="text-[11px] text-[#978a73] truncate">{view.desc}</div>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#656e7d] shrink-0" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#6e6354] shrink-0" />
                 </button>
               ))}
             </div>
@@ -315,13 +315,13 @@ export function CommandPalette({
                 onInspectLookupQuery(query.trim());
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs text-[#e5be67] hover:bg-[#e5be67]/10 cursor-pointer"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs text-[#f3c95f] hover:bg-[#f3c95f]/10 cursor-pointer"
             >
-              <span className="inline-flex items-center gap-2">
+              <span className="inline-flex items-center gap-2 font-ui font-medium">
                 <Sparkles className="w-3.5 h-3.5" />
                 Open Item Lookup for “{query.trim()}”
               </span>
-              <kbd className="px-1.5 py-0.5 rounded bg-[#0c0f15] border border-[rgba(255,255,255,0.14)] text-[10px] text-[#8c95a4]">
+              <kbd className="px-1.5 py-0.5 rounded bg-[#0d0b09] border border-[rgba(214,177,120,0.22)] text-[10px] text-[#978a73] font-mono-num">
                 Enter
               </kbd>
             </button>

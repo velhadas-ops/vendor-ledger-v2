@@ -163,15 +163,15 @@ export function MarketDipsSection({
       </div>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] flex flex-wrap items-center gap-2 text-xs text-[#978a73]">
           <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
-            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search herbs, flasks, mats, potions, or recipes…"
-              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -217,7 +217,7 @@ export function MarketDipsSection({
               value={maxBuyGold}
               onChange={e => setMaxBuyGold(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#6e6354] tabular focus:outline-none"
             />
           </label>
           <button
@@ -233,7 +233,7 @@ export function MarketDipsSection({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[840px]">
             <thead>
-              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#978a73]">
                 <th className="py-2.5 pl-3.5 pr-3 text-left">ITEM</th>
                 <th className="py-2.5 px-3 text-right w-[116px]">
                   <button
@@ -278,13 +278,13 @@ export function MarketDipsSection({
             <tbody>
               {(loading || historyLoading) && !deals.length ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                     Loading 30-day EU PvP Horde price history…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#978a73]">
                     No historical dips match these filters. Lower Min dip % or Min /day.
                   </td>
                 </tr>
@@ -319,7 +319,7 @@ export function MarketDipsSection({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#667080]">
+                              <div className="text-[11px] text-[#6e6354]">
                                 {deal.qty.toLocaleString()} listed
                                 {deal.bhFloor !== null ? " · BW" : ""}
                                 {deal.history.daysCovered ? ` · ${deal.history.daysCovered}d` : ""}
@@ -364,7 +364,7 @@ export function MarketDipsSection({
 
                         <td className="py-2 pl-1 pr-3 text-right align-middle">
                           <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
+                            className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
@@ -378,30 +378,30 @@ export function MarketDipsSection({
                               <OrderBookStrip itemId={deal.id} house="horde" />
 
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#f07a62]">
                                     Horde AH
                                   </span>
                                   <Money value={deal.floor} size="sm" />
                                 </div>
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#e5be67]">
                                     Blackwater (BW)
                                   </span>
                                   {deal.bhFloor !== null ? (
                                     <Money value={deal.bhFloor} size="sm" tone="gold" />
                                   ) : (
-                                    <span className="text-[#667080]">Unlisted</span>
+                                    <span className="text-[#6e6354]">Unlisted</span>
                                   )}
                                 </div>
-                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-center justify-between gap-2">
                                   <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#569bf0]">
                                     Alliance AH
                                   </span>
                                   {deal.allianceFloor !== null ? (
                                     <Money value={deal.allianceFloor} size="sm" tone="muted" />
                                   ) : (
-                                    <span className="text-[#667080]">Unlisted</span>
+                                    <span className="text-[#6e6354]">Unlisted</span>
                                   )}
                                 </div>
                               </div>
@@ -417,7 +417,7 @@ export function MarketDipsSection({
                               />
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <span className="text-[11px] text-[#8c95a4]">
+                                <span className="text-[11px] text-[#978a73]">
                                   Target: <Money value={deal.med14d} size="sm" tone="gold" /> (+
                                   {roiPercent(deal.roi)} ROI after 5% cut)
                                 </span>
@@ -467,7 +467,7 @@ export function MarketDipsSection({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-[rgba(214,177,120,0.10)] text-xs text-[#978a73]">
           <span>
             Showing {visible.length} of {filtered.length} historical 14d dips
           </span>

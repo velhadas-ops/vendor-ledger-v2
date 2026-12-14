@@ -112,7 +112,7 @@ function meanOf(values: number[]): number | null {
 
 /**
  * Parses Umbral Market's bulk daily `/history?region=eu&house=X` payload into a fast O(1) map
- * of 7d/14d/30d price medians, lows, highs, supply drain trends, and chart points.
+ * of 7d/14d/30d price medians, lows, highs, supply drain trends, and full archived chart points.
  */
 export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<number, ItemHistorySummary> {
   const out = new Map<number, ItemHistorySummary>();
@@ -126,31 +126,39 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
   const iQty = fields.indexOf("qty");
   if (iMinp < 0) return out;
 
-  const startIdx = Math.max(0, days.length - 30);
+  const startIdx30 = Math.max(0, days.length - 30);
 
   for (const [idStr, series] of Object.entries(feed.items)) {
     const id = Number(idStr);
     if (!Number.isSafeInteger(id) || id <= 0 || !Array.isArray(series)) continue;
 
+    // Preserve ALL available days on `points` so the chart's "All" tab shows full archived history,
+    // while slicing the last 30 feed days for all 7d/14d/30d rolling metrics so calculations stay exact.
     const points: HistoryPoint[] = [];
-    for (let i = startIdx; i < Math.min(days.length, series.length); i++) {
+    const last30: HistoryPoint[] = [];
+    for (let i = 0; i < Math.min(days.length, series.length); i++) {
       const entry = series[i];
       if (!Array.isArray(entry)) continue;
       const minp = Number(entry[iMinp]);
       if (!Number.isFinite(minp) || minp <= 0) continue;
-      const mkt = iMkt >= 0 && Number.isFinite(Number(entry[iMkt])) ? Number(entry[iMkt]) : minp;
-      const med = iMed >= 0 && Number.isFinite(Number(entry[iMed])) ? Number(entry[iMed]) : mkt;
-      const qty = iQty >= 0 && Number.isFinite(Number(entry[iQty])) ? Math.max(0, Number(entry[iQty])) : 0;
-      points.push({ ts: days[i], minp, mkt, med, qty });
+      const rawMkt = iMkt >= 0 && entry[iMkt] != null ? Number(entry[iMkt]) : NaN;
+      const mkt = Number.isFinite(rawMkt) && rawMkt > 0 ? rawMkt : minp;
+      const rawMed = iMed >= 0 && entry[iMed] != null ? Number(entry[iMed]) : NaN;
+      const med = Number.isFinite(rawMed) && rawMed > 0 ? rawMed : mkt;
+      const rawQty = iQty >= 0 && entry[iQty] != null ? Number(entry[iQty]) : 0;
+      const qty = Number.isFinite(rawQty) ? Math.max(0, rawQty) : 0;
+      const pt: HistoryPoint = { ts: days[i], minp, mkt, med, qty };
+      points.push(pt);
+      if (i >= startIdx30) last30.push(pt);
     }
 
     if (!points.length) continue;
 
-    const last7 = points.slice(-7);
-    const last14 = points.slice(-14);
+    const last7 = last30.slice(-7);
+    const last14 = last30.slice(-14);
     const minp7 = last7.map(p => p.minp);
     const minp14 = last14.map(p => p.minp);
-    const minp30 = points.map(p => p.minp);
+    const minp30 = last30.map(p => p.minp);
 
     // Exclude today (last point) from prior baseline when we have >= 4 days so a 1-day spike doesn't pollute med14d
     const baseline14 = minp14.length >= 4 ? minp14.slice(0, -1) : minp14;
@@ -159,10 +167,10 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
     const avg7d = meanOf(minp7);
     const med14d = medianOf(baseline14);
     const med30d = medianOf(baseline30);
-    const low14d = Math.min(...minp14);
-    const high14d = Math.max(...minp14);
-    const low30d = Math.min(...minp30);
-    const high30d = Math.max(...minp30);
+    const low14d = minp14.length ? Math.min(...minp14) : null;
+    const high14d = minp14.length ? Math.max(...minp14) : null;
+    const low30d = minp30.length ? Math.min(...minp30) : null;
+    const high30d = minp30.length ? Math.max(...minp30) : null;
 
     const first7 = last7[0]?.minp ?? 0;
     const latest = last7[last7.length - 1]?.minp ?? 0;
@@ -215,7 +223,7 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
     out.set(id, {
       id,
       points,
-      daysCovered: points.length,
+      daysCovered: last30.length,
       daysListed14d,
       avgDailyDrop14d,
       priceChanges14d,
@@ -622,8 +630,9 @@ export function filterHistoricalDipDeals(
   });
 }
 
-// On-demand hourly 7d history cache (per item+house, 10m TTL)
+// On-demand hourly history cache (per houseId:itemId:period, 10m TTL)
 const hourlyCache = new Map<string, { at: number; points: HistoryPoint[] }>();
+const hourlyInflight = new Map<string, Promise<HistoryPoint[]>>();
 const HOURLY_TTL_MS = 10 * 60_000;
 
 export async function fetchItemHourlyHistory(
@@ -635,32 +644,47 @@ export async function fetchItemHourlyHistory(
   const hit = hourlyCache.get(key);
   if (hit && Date.now() - hit.at < HOURLY_TTL_MS) return hit.points;
 
-  const res = await fetch(
-    `${API}/history/${itemId}?region=eu&house=${houseId}&period=${period}`,
-    { cache: "default" }
-  );
-  if (!res.ok) throw new Error(`HTTP ${res.status}`);
-  const data = (await res.json()) as HourlyHistoryFeed;
-  const fields = Array.isArray(data.fields) ? data.fields : ["ts", "minp", "mkt", "med", "qty"];
-  const iTs = fields.indexOf("ts");
-  const iMinp = fields.indexOf("minp");
-  const iMkt = fields.indexOf("mkt");
-  const iMed = fields.indexOf("med");
-  const iQty = fields.indexOf("qty");
+  const existing = hourlyInflight.get(key);
+  if (existing) return existing;
 
-  const points: HistoryPoint[] = [];
-  for (const row of data.points || []) {
-    const ts = Number(row[iTs]);
-    const minp = Number(row[iMinp]);
-    if (!Number.isFinite(ts) || !Number.isFinite(minp) || minp <= 0) continue;
-    points.push({
-      ts,
-      minp,
-      mkt: iMkt >= 0 && Number.isFinite(Number(row[iMkt])) ? Number(row[iMkt]) : minp,
-      med: iMed >= 0 && Number.isFinite(Number(row[iMed])) ? Number(row[iMed]) : minp,
-      qty: iQty >= 0 && Number.isFinite(Number(row[iQty])) ? Math.max(0, Number(row[iQty])) : 0
-    });
+  const req = (async (): Promise<HistoryPoint[]> => {
+    const res = await fetch(
+      `${API}/history/${itemId}?region=eu&house=${houseId}&period=${period}`,
+      { cache: "default" }
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const data = (await res.json()) as HourlyHistoryFeed;
+    const fields = Array.isArray(data.fields) ? data.fields : ["ts", "minp", "mkt", "med", "qty"];
+    const iTs = fields.indexOf("ts");
+    const iMinp = fields.indexOf("minp");
+    const iMkt = fields.indexOf("mkt");
+    const iMed = fields.indexOf("med");
+    const iQty = fields.indexOf("qty");
+    if (iTs < 0 || iMinp < 0) return [];
+
+    const points: HistoryPoint[] = [];
+    for (const row of data.points || []) {
+      if (!Array.isArray(row)) continue;
+      const ts = Number(row[iTs]);
+      const minp = Number(row[iMinp]);
+      if (!Number.isFinite(ts) || !Number.isFinite(minp) || minp <= 0) continue;
+      const rawMkt = iMkt >= 0 && row[iMkt] != null ? Number(row[iMkt]) : NaN;
+      const mkt = Number.isFinite(rawMkt) && rawMkt > 0 ? rawMkt : minp;
+      const rawMed = iMed >= 0 && row[iMed] != null ? Number(row[iMed]) : NaN;
+      const med = Number.isFinite(rawMed) && rawMed > 0 ? rawMed : mkt;
+      const rawQty = iQty >= 0 && row[iQty] != null ? Number(row[iQty]) : 0;
+      const qty = Number.isFinite(rawQty) ? Math.max(0, rawQty) : 0;
+      points.push({ ts, minp, mkt, med, qty });
+    }
+    points.sort((a, b) => a.ts - b.ts);
+    hourlyCache.set(key, { at: Date.now(), points });
+    return points;
+  })();
+
+  hourlyInflight.set(key, req);
+  try {
+    return await req;
+  } finally {
+    hourlyInflight.delete(key);
   }
-  hourlyCache.set(key, { at: Date.now(), points });
-  return points;
 }

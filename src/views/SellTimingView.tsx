@@ -67,9 +67,9 @@ const ACTION_META: Record<
     dot: "bg-[#569bf0]"
   },
   fair: {
-    badge: "bg-white/[0.04] text-[#8c95a4] border-white/[0.1]",
+    badge: "bg-[rgba(214,177,120,0.06)] text-[#978a73] border-[rgba(214,177,120,0.18)]",
     label: "Fair",
-    dot: "bg-[#656e7d]"
+    dot: "bg-[#6e6354]"
   }
 };
 
@@ -103,7 +103,7 @@ function heatCellClass(deltaPct: number, isBest: boolean, isBuy: boolean): strin
   if (deltaPct <= -0.8) {
     return "bg-[#569bf0]/10 border-[#569bf0]/24 text-[#9fd0f5]";
   }
-  return "bg-[#0c0f15] border-white/[0.08] text-[#8c95a4]";
+  return "bg-[#0d0b09] border-[rgba(214,177,120,0.16)] text-[#978a73]";
 }
 
 export function SellTimingView({
@@ -371,7 +371,7 @@ export function SellTimingView({
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <CalendarClock className="w-3.5 h-3.5 text-[#e5be67] shrink-0" />
           <span className="font-semibold text-[#f1efe9] shrink-0">{report.verdictTitle}</span>
-          <span className="text-[#8c95a4] truncate">
+          <span className="text-[#978a73] truncate">
             {report.verdictSubtitle}
             {clock ? ` · Peak ${clock.bestWindowLabel} ${clock.tzLabel}` : ""}
           </span>
@@ -408,7 +408,7 @@ export function SellTimingView({
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
                 Weekly Cycle by Category
               </h2>
-              <span className="text-[11px] text-[#656e7d] hidden sm:inline">
+              <span className="text-[11px] text-[#6e6354] hidden sm:inline">
                 · % vs 7d rolling median
               </span>
             </div>
@@ -418,14 +418,14 @@ export function SellTimingView({
           </div>
 
           {historyLoading && report.analyzedItems === 0 ? (
-            <div className="h-[180px] grid place-items-center text-xs text-[#8c95a4]">
+            <div className="h-[180px] grid place-items-center text-xs text-[#978a73]">
               Analyzing 28 days of EU PvP Horde history…
             </div>
           ) : (
             <div className="overflow-x-auto">
               <table className="w-full border-separate border-spacing-y-1 text-[11px]">
                 <thead>
-                  <tr className="text-[10px] uppercase tracking-wider text-[#7d8796]">
+                  <tr className="text-[10px] uppercase tracking-wider text-[#978a73]">
                     <th className="text-left font-semibold pb-1 pr-2 whitespace-nowrap">Category</th>
                     {WEEKDAY_ORDER.map(dow => (
                       <th
@@ -450,24 +450,24 @@ export function SellTimingView({
                         key={row.category}
                         onClick={() => setCategory(row.category)}
                         className={`cursor-pointer transition-colors ${
-                          selected ? "bg-[#e5be67]/[0.06]" : "hover:bg-white/[0.03]"
+                          selected ? "bg-[#e5be67]/[0.06]" : "hover:bg-[rgba(214,177,120,0.04)]"
                         }`}
                       >
                         <td className="py-1 pr-2 rounded-l-[6px] whitespace-nowrap">
                           <div className="flex items-center gap-1.5">
                             <span
                               className={`w-1.5 h-1.5 rounded-full shrink-0 ${
-                                selected ? "bg-[#e5be67]" : "bg-[#3a4454]"
+                                selected ? "bg-[#e5be67]" : "bg-[#2c231b]"
                               }`}
                             />
                             <span
                               className={`font-medium ${
-                                selected ? "text-[#e5be67]" : "text-[#e4e8ef]"
+                                selected ? "text-[#e5be67]" : "text-[#f3e9d7]"
                               }`}
                             >
                               {row.label}
                             </span>
-                            <span className="text-[10px] text-[#656e7d] tabular">
+                            <span className="text-[10px] text-[#6e6354] tabular">
                               ({row.itemCount})
                             </span>
                           </div>
@@ -497,7 +497,7 @@ export function SellTimingView({
                           {row.bestSellDay && row.bestBuyDay ? (
                             <span className="text-[10.5px]">
                               <strong className="text-[#7fd693]">{row.bestSellDay.label}</strong>
-                              <span className="text-[#656e7d] mx-1">/</span>
+                              <span className="text-[#6e6354] mx-1">/</span>
                               <strong className="text-[#569bf0]">{row.bestBuyDay.label}</strong>
                             </span>
                           ) : (
@@ -521,7 +521,7 @@ export function SellTimingView({
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
                 24h Intraday Clock
               </h2>
-              <span className="text-[11px] text-[#656e7d]">
+              <span className="text-[11px] text-[#6e6354]">
                 · {INTRADAY_BENCHMARK_ITEMS.length} benchmarks ({clock?.tzLabel ?? "Local"})
               </span>
             </div>
@@ -533,7 +533,7 @@ export function SellTimingView({
           </div>
 
           {clockLoading ? (
-            <div className="h-[150px] grid place-items-center text-xs text-[#8c95a4]">
+            <div className="h-[150px] grid place-items-center text-xs text-[#978a73]">
               Loading 7-day hourly benchmarks…
             </div>
           ) : clockErr ? (
@@ -543,10 +543,10 @@ export function SellTimingView({
           ) : clock ? (
             <div className="space-y-2">
               <div
-                className="relative h-[112px] px-1 pt-2 pb-1 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-end gap-[2px]"
+                className="relative h-[112px] px-1 pt-2 pb-1 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex items-end gap-[2px]"
                 onMouseLeave={() => setHoverHour(null)}
               >
-                <div className="pointer-events-none absolute left-1 right-1 top-1/2 border-t border-dashed border-white/[0.14]" />
+                <div className="pointer-events-none absolute left-1 right-1 top-1/2 border-t border-dashed border-[rgba(214,177,120,0.24)]" />
                 {clock.hours.map(h => {
                   const pct = h.deltaPct;
                   const mag = Math.min(1, Math.abs(pct) / maxAbsHourDelta);
@@ -563,7 +563,7 @@ export function SellTimingView({
                       ? "bg-[#569bf0]"
                       : positive
                         ? "bg-[#7fd693]/50"
-                        : "bg-[#656e7d]/50";
+                        : "bg-[#6e6354]/50";
 
                   return (
                     <div
@@ -596,7 +596,7 @@ export function SellTimingView({
                 })}
               </div>
 
-              <div className="flex justify-between text-[10px] text-[#656e7d] tabular px-1">
+              <div className="flex justify-between text-[10px] text-[#6e6354] tabular px-1">
                 <span>00:00</span>
                 <span>06:00</span>
                 <span>12:00</span>
@@ -605,7 +605,7 @@ export function SellTimingView({
               </div>
 
               {activeHourStat && (
-                <div className="px-2.5 py-1.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular">
+                <div className="px-2.5 py-1.5 rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] flex flex-wrap items-center justify-between gap-2 text-[11px] tabular">
                   <span className="font-semibold text-[#f1efe9]">
                     {activeHourStat.label} {clock.tzLabel}
                     {activeHourStat.hour === clock.currentHour && (
@@ -615,7 +615,7 @@ export function SellTimingView({
                     )}
                   </span>
                   <div className="flex items-center gap-3">
-                    <span className="text-[#8c95a4]">
+                    <span className="text-[#978a73]">
                       Price{" "}
                       <strong
                         className={
@@ -630,7 +630,7 @@ export function SellTimingView({
                         {activeHourStat.deltaPct.toFixed(1)}%
                       </strong>
                     </span>
-                    <span className="text-[#8c95a4]">
+                    <span className="text-[#978a73]">
                       Supply{" "}
                       <strong className="text-[#f1efe9]">
                         {activeHourStat.qtyDeltaPct >= 0 ? "+" : ""}
@@ -641,7 +641,7 @@ export function SellTimingView({
                 </div>
               )}
 
-              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#8c95a4]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#978a73]">
                 <span className="inline-flex items-center gap-1.5">
                   <span className="w-2 h-2 rounded-[2px] bg-[#7fd693]" />
                   Peak <strong className="text-[#f1efe9]">{clock.bestWindowLabel}</strong>
@@ -661,27 +661,27 @@ export function SellTimingView({
 
       {/* Filter Bar + Weekly Swing Plays Table */}
       <section className="fv-panel overflow-hidden">
-        <div className="p-3 border-b border-white/[0.08] space-y-2.5">
+        <div className="p-3 border-b border-[rgba(214,177,120,0.10)] space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
                 Item Weekly Timing ({filtered.length.toLocaleString()})
               </h2>
               {query.trim() && (
-                <span className="text-[11px] text-[#8c95a4]">
+                <span className="text-[11px] text-[#978a73]">
                   Searching all {report.allItems.length.toLocaleString()} items
                 </span>
               )}
             </div>
 
             <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 w-full sm:w-[240px]">
-              <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+              <Search className="w-3.5 h-3.5 text-[#978a73] shrink-0" />
               <input
                 type="search"
                 value={query}
                 onChange={e => setQuery(e.target.value)}
                 placeholder="Filter item name or ID…"
-                className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#6e6354] focus:outline-none"
               />
             </div>
           </div>
@@ -710,7 +710,7 @@ export function SellTimingView({
               ]}
             />
 
-            <label className="inline-flex items-center gap-1.5 text-[#8c95a4]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Peak</span>
               <select
                 value={peakDayFilter}
@@ -728,7 +728,7 @@ export function SellTimingView({
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[#8c95a4]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Min /d</span>
               <select
                 value={minDemand}
@@ -743,7 +743,7 @@ export function SellTimingView({
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[#8c95a4]">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73]">
               <span>Spread</span>
               <select
                 value={minSpread}
@@ -758,7 +758,7 @@ export function SellTimingView({
               </select>
             </label>
 
-            <label className="inline-flex items-center gap-1.5 text-[#8c95a4] ml-auto">
+            <label className="inline-flex items-center gap-1.5 text-[#978a73] ml-auto">
               <span>Sort</span>
               <select
                 value={sort}
@@ -809,7 +809,7 @@ export function SellTimingView({
             <tbody className="text-xs">
               {visible.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="py-10 text-center text-[#8c95a4]">
+                  <td colSpan={7} className="py-10 text-center text-[#978a73]">
                     {historyLoading
                       ? "Loading 28-day EU PvP Horde price history…"
                       : "No items match these filters. Lower Min Spread or Min Sold/d."}
@@ -828,7 +828,7 @@ export function SellTimingView({
                       >
                         <td className="py-2 pl-3.5 pr-2">
                           <div className="flex items-center gap-2 min-w-0">
-                            <span className="text-[#656e7d] shrink-0">
+                            <span className="text-[#6e6354] shrink-0">
                               {open ? (
                                 <ChevronDown className="w-3.5 h-3.5 text-[#e5be67]" />
                               ) : (
@@ -845,7 +845,7 @@ export function SellTimingView({
                               className={`shrink-0 cursor-pointer ${
                                 starred
                                   ? "text-[#e5be67]"
-                                  : "text-[#495364] hover:text-[#e5be67]"
+                                  : "text-[#6e6354] hover:text-[#e5be67]"
                               }`}
                             >
                               <Star className={`w-3.5 h-3.5 ${starred ? "fill-current" : ""}`} />
@@ -861,7 +861,7 @@ export function SellTimingView({
                               >
                                 {item.name}
                               </div>
-                              <div className="text-[10.5px] text-[#656e7d] flex items-center gap-1.5">
+                              <div className="text-[10.5px] text-[#6e6354] flex items-center gap-1.5">
                                 <span>{CAT_BADGES[item.category]}</span>
                                 {item.timing.confidence === "high" && (
                                   <span className="text-[#7fd693]">· High conf</span>
@@ -896,12 +896,12 @@ export function SellTimingView({
                         <td className="py-2 px-2 text-right whitespace-nowrap tabular">
                           <div className="text-[11px] font-semibold text-[#569bf0]">
                             {item.buyDay.label}{" "}
-                            <span className="font-normal text-[#656e7d]">
+                            <span className="font-normal text-[#6e6354]">
                               ({item.buyDay.deltaPct >= 0 ? "+" : ""}
                               {item.buyDay.deltaPct.toFixed(0)}%)
                             </span>
                           </div>
-                          <div className="text-[10.5px] text-[#8c95a4]">
+                          <div className="text-[10.5px] text-[#978a73]">
                             <Money value={item.buyDayMed} size="sm" tone="muted" />
                           </div>
                         </td>
@@ -909,12 +909,12 @@ export function SellTimingView({
                         <td className="py-2 px-2 text-right whitespace-nowrap tabular">
                           <div className="text-[11px] font-semibold text-[#7fd693]">
                             {item.sellDay.label}{" "}
-                            <span className="font-normal text-[#656e7d]">
+                            <span className="font-normal text-[#6e6354]">
                               ({item.sellDay.deltaPct >= 0 ? "+" : ""}
                               {item.sellDay.deltaPct.toFixed(0)}%)
                             </span>
                           </div>
-                          <div className="text-[10.5px] text-[#8c95a4]">
+                          <div className="text-[10.5px] text-[#978a73]">
                             <Money value={item.sellDayMed} size="sm" tone="muted" />
                           </div>
                         </td>
@@ -925,7 +925,7 @@ export function SellTimingView({
                               <Money value={item.estExtraProfit} size="sm" tone="positive" sign="+" />
                               <div className="text-[10.5px] font-medium text-[#7fd693]/85 mt-0.5">
                                 +{item.weeklySpreadPct.toFixed(1)}%{" "}
-                                <span className="font-normal text-[#656e7d]">(−5%)</span>
+                                <span className="font-normal text-[#6e6354]">(−5%)</span>
                               </div>
                             </>
                           ) : (
@@ -933,7 +933,7 @@ export function SellTimingView({
                               <Money value={item.sellerHoldGain} size="sm" tone="muted" sign="+" />
                               <div className="text-[10.5px] font-medium text-[#569bf0]/85 mt-0.5">
                                 +{item.weeklySpreadPct.toFixed(1)}%{" "}
-                                <span className="font-normal text-[#656e7d]">(hold)</span>
+                                <span className="font-normal text-[#6e6354]">(hold)</span>
                               </div>
                             </>
                           )}
@@ -943,7 +943,7 @@ export function SellTimingView({
                           <div className="font-semibold text-[#f1efe9]">
                             {item.demand >= 10 ? Math.round(item.demand) : item.demand.toFixed(1)}/d
                           </div>
-                          <div className="text-[10px] text-[#656e7d]">
+                          <div className="text-[10px] text-[#6e6354]">
                             {formatStockDaysLabel(item.stockDays)}
                           </div>
                           {bwMetaMap?.get(item.id) && (
@@ -957,7 +957,7 @@ export function SellTimingView({
                                     ? "text-[#e5be67]"
                                     : bwMetaMap.get(item.id)!.sellTone === "dead"
                                       ? "text-[#f07a62]"
-                                      : "text-[#656e7d]"
+                                      : "text-[#6e6354]"
                               }`}
                             >
                               {bwMetaMap.get(item.id)!.sellLabel}
@@ -971,7 +971,7 @@ export function SellTimingView({
                           <td colSpan={7} className="p-0">
                             <div className="fv-det px-4 py-3 space-y-2.5">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-                                <p className="text-[#c2c8d2]">{item.timing.actionDetail}</p>
+                                <p className="text-[#cdbfa7]">{item.timing.actionDetail}</p>
                                 <div className="flex items-center gap-1.5">
                                   <button
                                     type="button"
@@ -988,7 +988,7 @@ export function SellTimingView({
                                   <button
                                     type="button"
                                     onClick={() => onToggleIgnore(item.id)}
-                                    className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#8c95a4] hover:text-[#f07a62] cursor-pointer"
+                                    className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#978a73] hover:text-[#f07a62] cursor-pointer"
                                   >
                                     <EyeOff className="w-3 h-3" />
                                     Hide
@@ -1018,7 +1018,7 @@ export function SellTimingView({
         </div>
 
         {filtered.length > visible.length && (
-          <div className="p-3 border-t border-white/[0.08] text-center">
+          <div className="p-3 border-t border-[rgba(214,177,120,0.10)] text-center">
             <button
               type="button"
               onClick={() => setPageSize(s => s + 60)}
