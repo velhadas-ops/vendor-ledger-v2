@@ -69,49 +69,49 @@ function AlertEditor({
   return (
     <form
       onSubmit={submit}
-      className="mt-2.5 p-2.5 rounded-[8px] bg-[#0c0f14] border border-[rgba(243,201,95,0.28)] flex flex-wrap items-center gap-2 text-xs"
+      className="mt-2.5 p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.12] flex flex-wrap items-center gap-2 text-xs"
     >
-      <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#c9a36b]">
+      <span className="text-[11px] font-semibold uppercase tracking-wider text-[#e5be67]">
         Alert when
       </span>
       <select
         value={house}
         onChange={e => setHouse(e.target.value as HouseKey)}
-        className="fv-inset h-7 px-2 rounded-[6px] text-[#f1efe9] focus:outline-none"
+        className="fv-inset h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] focus:outline-none"
       >
-        <option value="horde" className="bg-[#12161d]">Horde AH</option>
-        <option value="neutral" className="bg-[#12161d]">Blackwater</option>
-        <option value="alliance" className="bg-[#12161d]">Alliance AH</option>
+        <option value="horde" className="bg-[#11141b]">Horde AH</option>
+        <option value="neutral" className="bg-[#11141b]">Blackwater</option>
+        <option value="alliance" className="bg-[#11141b]">Alliance AH</option>
       </select>
       <select
         value={direction}
         onChange={e => setDirection(e.target.value as AlertDirection)}
-        className="fv-inset h-7 px-2 rounded-[6px] text-[#f1efe9] focus:outline-none"
+        className="fv-inset h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] focus:outline-none"
       >
-        <option value="below" className="bg-[#12161d]">≤ Below</option>
-        <option value="above" className="bg-[#12161d]">≥ Above</option>
+        <option value="below" className="bg-[#11141b]">≤ Below</option>
+        <option value="above" className="bg-[#11141b]">≥ Above</option>
       </select>
-      <div className="fv-inset h-7 px-2 rounded-[6px] inline-flex items-center gap-1">
+      <div className="fv-inset h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1">
         <input
           type="number"
           min={0}
           step="any"
           value={goldInput}
           onChange={e => setGoldInput(e.target.value)}
-          className="w-16 bg-transparent text-[#ffdf8e] font-bold tabular focus:outline-none"
+          className="w-16 bg-transparent text-xs text-[#e5be67] font-semibold tabular focus:outline-none"
         />
-        <span className="text-[#f3c95f] font-bold">g</span>
+        <span className="text-[#e5be67] font-semibold">g</span>
       </div>
       <button
         type="submit"
-        className="fv-pill-active h-7 px-2.5 rounded-[6px] text-[11px] font-semibold cursor-pointer"
+        className="fv-btn-primary h-8 px-3 rounded-[6px] text-xs font-semibold cursor-pointer"
       >
         Save alert
       </button>
       <button
         type="button"
         onClick={onCancel}
-        className="text-[#909aa8] hover:text-[#f1efe9] p-1 cursor-pointer"
+        className="fv-btn-ghost h-8 w-8 rounded-[6px] inline-flex items-center justify-center text-[#7d8796] hover:text-[#f1efe9] cursor-pointer"
         aria-label="Cancel alert"
       >
         <X className="w-3.5 h-3.5" />
@@ -171,55 +171,55 @@ export function WatchlistView({
   }, [watchlistIds, byId]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <DeskHero
         icon={DESK_ICONS.watchlist}
-        eyebrow="PERSONAL DESK"
-        eyebrowRight="HOURLY AH PRICE ALERTS"
-        title="Watchlist & Price Alerts"
-        description="Compare all three EU PvP houses, live Horde ↔ Blackwater arbitrage, and set target-price alerts checked on each hourly AH publish."
-        accentRgba="rgba(243,201,95,0.12)"
+        eyebrow="WATCHLIST"
+        eyebrowRight="HOURLY PRICE ALERTS"
+        title="Watchlist"
+        description="Track prices across all three EU PvP houses and set hourly buyout alerts."
         actions={
           shoppingList ? (
-            <CopyButton text={shoppingList} label="Copy Watchlist for Auctionator" size="sm" />
+            <CopyButton
+              text={shoppingList}
+              label="Copy Auctionator list"
+              size="sm"
+              className="rounded-[6px]!"
+            />
           ) : undefined
         }
       >
         {triggeredAlerts.length > 0 && (
-          <div className="mt-4 p-3.5 rounded-[9px] bg-[#8fd494]/10 border border-[#8fd494]/35 flex flex-wrap items-center justify-between gap-2 text-xs">
-            <div className="flex items-center gap-2 text-[#9ee0ad] font-semibold">
-              <BellRing className="w-4 h-4 shrink-0 animate-pulse" />
-              <span>
-                {triggeredAlerts.length} price {triggeredAlerts.length === 1 ? "alert" : "alerts"} triggered right now:{" "}
-                {triggeredAlerts
-                  .map(
-                    a =>
-                      `${a.itemName} (${HOUSE_LABELS[a.rule.house]} ${copper(a.currentCopper ?? 0)})`
-                  )
-                  .join(" · ")}
-              </span>
-            </div>
+          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08] flex items-center gap-2 text-xs text-[#7fd693]">
+            <BellRing className="w-3.5 h-3.5 shrink-0" />
+            <span className="font-medium">
+              {triggeredAlerts.length} alert{triggeredAlerts.length === 1 ? "" : "s"} triggered:{" "}
+              {triggeredAlerts
+                .map(
+                  a => `${a.itemName} (${HOUSE_LABELS[a.rule.house]} ${copper(a.currentCopper ?? 0)})`
+                )
+                .join(" · ")}
+            </span>
           </div>
         )}
       </DeskHero>
 
-      {/* Watchlist */}
+      {/* Starred Watchlist */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex items-center justify-between">
-          <span className="fv-diamond-head font-ui text-base font-bold text-[#ffdf8e]">
-            Starred Watchlist ({watchlistIds.length})
-          </span>
-          <span className="text-xs text-[#667080]">
-            {evaluatedAlerts.length} active {evaluatedAlerts.length === 1 ? "alert" : "alerts"}
+        <div className="px-4 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
+            Starred Items ({watchlistIds.length})
+          </h2>
+          <span className="text-xs text-[#7d8796] tabular">
+            {evaluatedAlerts.length} active alert{evaluatedAlerts.length === 1 ? "" : "s"}
           </span>
         </div>
         {!sortedWatchlistIds.length ? (
-          <div className="py-12 px-4 text-center text-sm text-[#909aa8]">
-            No starred items yet. Expand any row in Trade Now, Crafting, Opportunities, Cross-house, Sniper, Gold Goal, or Lookup and click{" "}
-            <strong className="text-[#ffdf8e]">Watch</strong>.
+          <div className="py-10 px-4 text-center text-xs text-[#7d8796]">
+            No starred items yet — expand any row across the app and click <strong className="text-[#e5be67]">Watch</strong>.
           </div>
         ) : (
-          <div className="divide-y divide-[rgba(168,186,206,0.09)]">
+          <div className="divide-y divide-white/[0.06]">
             {sortedWatchlistIds.map(id => {
               const item = byId.get(id);
               const vendorPrice = vendors?.[id]?.price
@@ -267,46 +267,46 @@ export function WatchlistView({
               return (
                 <div
                   key={id}
-                  className={`px-4 py-3.5 transition-colors ${
+                  className={`px-4 py-2.5 transition-colors ${
                     alertEval?.triggered
-                      ? "bg-[#8fd494]/[0.07] hover:bg-[#8fd494]/[0.1]"
-                      : "hover:bg-[#f3c95f]/5"
+                      ? "bg-[#7fd693]/[0.06] hover:bg-[#7fd693]/[0.09]"
+                      : "hover:bg-white/[0.02]"
                   }`}
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
                     <div
                       data-item-id={id}
                       data-item-name={item?.name || `Item #${id}`}
                       data-item-quality={item?.quality ?? 1}
                       data-item-icon={item?.icon || ""}
-                      className="flex items-center gap-3 min-w-0"
+                      className="flex items-center gap-2.5 min-w-0"
                     >
                       <ItemIcon icon={item?.icon} quality={item?.quality ?? 1} />
                       <div className="min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          <span className={`font-ui text-[13.5px] font-semibold ${rarityTextClass(item?.quality)}`}>
+                        <div className="flex items-center gap-1.5 flex-wrap">
+                          <span className={`font-ui text-[13px] font-semibold ${rarityTextClass(item?.quality)}`}>
                             {item?.name || `Item #${id}`}
                           </span>
                           {chg24 !== null && chg24 !== 0 && (
                             <span
-                              className={`text-[10.5px] font-mono-num font-semibold ${
-                                chg24 > 0 ? "text-[#8fd494]" : "text-[#f07a62]"
+                              className={`text-[11px] font-mono-num font-medium ${
+                                chg24 > 0 ? "text-[#7fd693]" : "text-[#f07a62]"
                               }`}
                             >
                               {chg24 > 0 ? "+" : ""}{Math.round(chg24)}% 24h
                             </span>
                           )}
                           {bestArb && (
-                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[#569bf0]/15 text-[#8cc0fb] border border-[#569bf0]/35">
+                            <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium bg-[#569bf0]/12 text-[#8cc0fb] border border-[#569bf0]/30">
                               {bestArb.label} +{copper(bestArb.profit)}
                             </span>
                           )}
                           {alertEval && (
                             <span
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold border ${
+                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-medium border ${
                                 alertEval.triggered
-                                  ? "bg-[#8fd494]/18 text-[#9ee0ad] border-[#8fd494]/45"
-                                  : "bg-[#1a222f] text-[#c5cbd6] border-[rgba(168,186,206,0.2)]"
+                                  ? "bg-[#7fd693]/14 text-[#7fd693] border-[#7fd693]/35"
+                                  : "bg-[#0c0f15] text-[#c5cbd6] border-white/[0.12]"
                               }`}
                             >
                               {alertEval.triggered ? <BellRing className="w-2.5 h-2.5" /> : <Bell className="w-2.5 h-2.5" />}
@@ -331,25 +331,25 @@ export function WatchlistView({
                     <div className="flex flex-wrap items-center gap-4 text-right">
                       {vendorPrice !== null && (
                         <div>
-                          <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Vendor</div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#7d8796]">Vendor</div>
                           <Money value={vendorPrice} size="sm" />
                         </div>
                       )}
                       <div>
-                        <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                        <div className="text-[10px] uppercase tracking-wider text-[#f07a62]">Horde</div>
                         <Money value={hordeFloor} size="sm" />
                       </div>
                       <div>
-                        <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater</div>
+                        <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">Blackwater</div>
                         <Money value={bhFloor} size="sm" tone="muted" />
                       </div>
                       <div className="hidden sm:block">
-                        <div className="text-[10px] uppercase tracking-wider text-[#4f93ea]">Alliance</div>
+                        <div className="text-[10px] uppercase tracking-wider text-[#6ba5ec]">Alliance</div>
                         <Money value={allyFloor} size="sm" tone="muted" />
                       </div>
                       {flipProfit !== null && (
                         <div>
-                          <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Flip Net</div>
+                          <div className="text-[10px] uppercase tracking-wider text-[#7d8796]">Flip Net</div>
                           <Money
                             value={flipProfit}
                             sign={flipProfit > 0 ? "+" : flipProfit < 0 ? "−" : ""}
@@ -358,26 +358,28 @@ export function WatchlistView({
                           />
                         </div>
                       )}
-                      <button
-                        type="button"
-                        onClick={() => setEditingAlertId(isEditing ? null : id)}
-                        className={`p-1.5 rounded-[6px] cursor-pointer ${
-                          alertEval
-                            ? "text-[#8fd494] bg-[#8fd494]/12 hover:bg-[#8fd494]/20"
-                            : "text-[#909aa8] hover:text-[#ffdf8e] hover:bg-[#f3c95f]/10"
-                        }`}
-                        title={alertEval ? "Edit price alert" : "Set target price alert"}
-                      >
-                        {alertEval?.triggered ? <BellRing className="w-4 h-4" /> : <Bell className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => onToggleWatchlist(id)}
-                        className="p-1.5 rounded-[6px] text-[#f3c95f] hover:bg-[#f07a62]/15 hover:text-[#f07a62] cursor-pointer"
-                        title="Remove from watchlist"
-                      >
-                        <Star className="w-4 h-4 fill-current" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => setEditingAlertId(isEditing ? null : id)}
+                          className={`h-8 w-8 rounded-[6px] inline-flex items-center justify-center cursor-pointer border ${
+                            alertEval
+                              ? "text-[#7fd693] bg-[#7fd693]/12 border-[#7fd693]/30 hover:bg-[#7fd693]/20"
+                              : "fv-btn-ghost text-[#7d8796] hover:text-[#e5be67]"
+                          }`}
+                          title={alertEval ? "Edit price alert" : "Set target price alert"}
+                        >
+                          {alertEval?.triggered ? <BellRing className="w-3.5 h-3.5" /> : <Bell className="w-3.5 h-3.5" />}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => onToggleWatchlist(id)}
+                          className="fv-btn-ghost h-8 w-8 rounded-[6px] inline-flex items-center justify-center text-[#e5be67] hover:text-[#f07a62] cursor-pointer"
+                          title="Remove from watchlist"
+                        >
+                          <Star className="w-3.5 h-3.5 fill-current" />
+                        </button>
+                      </div>
                     </div>
                   </div>
 
@@ -402,15 +404,15 @@ export function WatchlistView({
 
       {/* Hidden / Ignored items */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)] flex items-center justify-between">
-          <span className="fv-diamond-head font-ui text-base font-bold text-[#c5cbd6]">
+        <div className="px-4 py-2.5 border-b border-white/[0.08] flex items-center justify-between">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#9ca5b4]">
             Hidden Items ({ignoredIds.length})
-          </span>
+          </h2>
           {ignoredIds.length > 0 && (
             <button
               type="button"
               onClick={onClearIgnored}
-              className="fv-btn-ghost px-2.5 py-1 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
               Restore all
@@ -418,15 +420,15 @@ export function WatchlistView({
           )}
         </div>
         {!ignoredIds.length ? (
-          <div className="py-8 px-4 text-center text-xs text-[#667080]">
-            No hidden items. Hide Alliance-only or permanently camped vendors from any item detail panel to keep your tables clean.
+          <div className="py-7 px-4 text-center text-xs text-[#667080]">
+            No hidden items.
           </div>
         ) : (
-          <div className="divide-y divide-[rgba(168,186,206,0.09)]">
+          <div className="divide-y divide-white/[0.06]">
             {ignoredIds.map(id => {
               const item = byId.get(id);
               return (
-                <div key={id} className="flex items-center justify-between px-4 py-2.5 text-sm">
+                <div key={id} className="flex items-center justify-between px-4 py-2 text-xs">
                   <div
                     data-item-id={id}
                     data-item-name={item?.name || `Item #${id}`}
@@ -435,13 +437,13 @@ export function WatchlistView({
                     className="flex items-center gap-2.5"
                   >
                     <ItemIcon icon={item?.icon} quality={item?.quality ?? 1} size="sm" />
-                    <span className="font-ui font-bold text-[#c5cbd6]">{item?.name || `Item #${id}`}</span>
-                    <span className="text-xs text-[#667080]">#{id}</span>
+                    <span className="font-semibold text-[#c5cbd6]">{item?.name || `Item #${id}`}</span>
+                    <span className="text-[#667080]">#{id}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => onToggleIgnored(id)}
-                    className="fv-btn-ghost px-2.5 py-1 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                   >
                     <Eye className="w-3.5 h-3.5" />
                     Restore

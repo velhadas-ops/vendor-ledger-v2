@@ -1,7 +1,6 @@
 import { Fragment, useDeferredValue, useMemo, useState } from "react";
 import {
   ChevronDown,
-  Clock,
   Crosshair,
   Download,
   ExternalLink,
@@ -10,9 +9,7 @@ import {
   MapPin,
   RotateCcw,
   Search,
-  Sparkles,
-  Star,
-  TrendingDown
+  Star
 } from "lucide-react";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import type { DeMatPriceSummary, DisenchantDeal } from "../domain/disenchant.ts";
@@ -35,13 +32,14 @@ import {
 import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
-import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
-import { DeskHero } from "../components/DeskHero.tsx";
+import { DeskHero, DeskTabs, MetricStrip } from "../components/DeskHero.tsx";
 import { DisenchantSniperSection } from "../components/DisenchantSniperSection.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { MarketDipsSection } from "../components/MarketDipsSection.tsx";
 import { Money } from "../components/Money.tsx";
+import { OrderBookStrip } from "../components/OrderBookStrip.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
@@ -70,6 +68,8 @@ interface SniperViewProps {
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
   onSetRareVendorCheck: (itemId: number, status: RareVendorCheckStatus | null, atMs?: number) => void;
+  arcaneSalvager?: boolean;
+  onToggleArcaneSalvager?: () => void;
   isLocalLiveScan?: boolean;
   onLoadAuctionatorFile?: (file: File) => Promise<{ ok: boolean; count?: number; error?: string }>;
 }
@@ -112,6 +112,8 @@ export function SniperView({
   onToggleWatchlist,
   onToggleIgnored,
   onSetRareVendorCheck,
+  arcaneSalvager = false,
+  onToggleArcaneSalvager,
   isLocalLiveScan = false,
   onLoadAuctionatorFile
 }: SniperViewProps) {
@@ -290,42 +292,69 @@ export function SniperView({
 
   const deStats = useMemo(() => {
     const visibleAh = disenchantSnipes.filter(d => !ignoredSet.has(d.id));
-    const visibleCraft = craftDeShuffles.filter(d => !ignoredSet.has(d.id));
+    const visibleBw = bwDisenchantSnipes.filter(d => !ignoredSet.has(d.id));
     const actionableAh = visibleAh.filter(d => d.profit >= 200 && d.roi >= 0.05);
-    const actionableCraft = visibleCraft.filter(d => d.profit >= 200 && d.roi >= 0.05);
-    const bestAh = actionableAh[0] ?? visibleAh[0] ?? null;
-    const bestCraft = actionableCraft[0] ?? visibleCraft[0] ?? null;
+    const actionableBw = visibleBw.filter(d => d.profit >= 200 && d.roi >= 0.05);
     return {
       visibleAh,
       ahCount: actionableAh.length,
-      craftCount: actionableCraft.length,
-      bestAh,
-      bestCraft
+      bwCount: actionableBw.length,
+      bestAh: actionableAh[0] ?? visibleAh[0] ?? null,
+      bestBw: actionableBw[0] ?? visibleBw[0] ?? null
     };
-  }, [disenchantSnipes, craftDeShuffles, ignoredSet]);
+  }, [disenchantSnipes, bwDisenchantSnipes, ignoredSet]);
+
+  const metricItems = useMemo(() => {
+    if (mode === "dips") {
+      return [
+        { label: "Dips ≥20%", value: dipsStats.actionableCount.toLocaleString(), sub: `${dipsStats.totalCount} pool` },
+        {
+          label: "Top dip",
+          value: dipsStats.best ? <Money value={dipsStats.best.estProfit} size="sm" sign="+" tone="positive" /> : "—",
+          sub: dipsStats.best ? `${dipsStats.best.name} (−${dipsStats.best.discountVs14dPct}%)` : undefined
+        },
+        { label: "At 14d low", value: dipsStats.atLowCount }
+      ];
+    }
+    if (mode === "de") {
+      return [
+        { label: "Horde AH → DE", value: deStats.ahCount.toLocaleString() },
+        { label: "BW → DE", value: deStats.bwCount.toLocaleString() },
+        {
+          label: "Top AH DE",
+          value: deStats.bestAh ? <Money value={deStats.bestAh.profit} size="sm" sign="+" tone="positive" /> : "—",
+          sub: deStats.bestAh?.name
+        },
+        { label: "Mats", value: arcaneSalvager ? "Arcane Salvager · −5% cut" : "3:1 Essence · −5% cut" }
+      ];
+    }
+    if (mode === "vendors") {
+      return [
+        { label: "Matching", value: filteredRare.length, sub: `${rareStats.profitableAll} ≥50s` },
+        {
+          label: "Top spawn",
+          value: rareStats.best ? <Money value={rareStats.best.profit} size="sm" sign="+" tone="positive" /> : "—",
+          sub: rareStats.best?.name
+        },
+        { label: "Vendors", value: rareStats.uniqueVendorCount },
+        { label: "Unlisted AH", value: rareStats.unlisted }
+      ];
+    }
+    return [
+      { label: "Live snipes", value: filtered.length.toLocaleString(), sub: `${stats.hotCount} hot · ${stats.epics} epics` },
+      {
+        label: "Top profit",
+        value: stats.best ? <Money value={stats.best.profit} size="sm" sign="+" tone="positive" /> : "—",
+        sub: stats.best?.name
+      },
+      { label: "Avg discount", value: stats.avgDiscount > 0 ? `−${stats.avgDiscount}%` : "—" }
+    ];
+  }, [mode, dipsStats, deStats, arcaneSalvager, filteredRare.length, rareStats, filtered.length, stats]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <DeskHero
         icon={DESK_ICONS.sniper}
-        eyebrow={
-          mode === "vendors"
-            ? "LIMITED-SUPPLY VENDOR SNIPES"
-            : mode === "de"
-              ? "CLASSIC DISENCHANT ARBITRAGE"
-              : mode === "dips"
-                ? "14-DAY HISTORICAL DIPS"
-                : "LIVE HORDE AH SNIPER"
-        }
-        eyebrowRight={
-          mode === "vendors"
-            ? "RESPAWN TIMERS"
-            : mode === "de"
-              ? "DUST · ESSENCE · SHARDS"
-              : mode === "dips"
-                ? "MATS, CONSUMABLES & RECIPES"
-                : "BOE WEAPONS, EPICS & GEAR"
-        }
         title={
           mode === "vendors"
             ? "Rare Vendor Spawns"
@@ -337,21 +366,12 @@ export function SniperView({
         }
         description={
           mode === "vendors"
-            ? "Horde & Neutral vendors that only stock rare recipes periodically (1 in stock on a respawn timer). Check them when passing through capitals or run a /way snipe loop."
+            ? "Limited-supply Horde & neutral vendor recipes with respawn timers and /way loops."
             : mode === "de"
-              ? "Finds Horde AH gear and craftable greens/blues whose expected Disenchant value (dust, essences, shards −5% AH cut) beats buyout or craft cost."
+              ? "Horde & Blackwater AH gear priced below expected Disenchant mat value (−5% cut)."
               : mode === "dips"
-                ? "Finds fast-moving trade goods, consumables, and recipes trading well below their 14-day Horde median — with falling-knife protection."
-                : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
-        }
-        accentRgba={
-          mode === "vendors"
-            ? "rgba(243,201,95,0.13)"
-            : mode === "de"
-              ? "rgba(181,137,247,0.16)"
-              : mode === "dips"
-                ? "rgba(143,212,148,0.13)"
-                : "rgba(198,125,247,0.13)"
+                ? "Liquid trade goods, consumables, and recipes trading well below 14-day Horde median."
+                : "Underpriced Horde BoE weapons, epics, and gear cross-checked against 14d median and Alliance."
         }
         actions={
           mode === "dips" ? (
@@ -374,7 +394,7 @@ export function SniperView({
                   ])
                 )
               }
-              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
@@ -402,7 +422,7 @@ export function SniperView({
                   ])
                 )
               }
-              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5" />
               Export CSV
@@ -410,7 +430,7 @@ export function SniperView({
           ) : mode === "gear" ? (
             <>
               {filtered.length > 0 && (
-                <CopyButton text={shoppingString} label="Copy top 20 for Auctionator" size="sm" />
+                <CopyButton text={shoppingString} label="Copy top 20 (AH)" size="sm" />
               )}
               <button
                 type="button"
@@ -452,7 +472,7 @@ export function SniperView({
                     ])
                   )
                 }
-                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export CSV
@@ -463,7 +483,7 @@ export function SniperView({
               {rareStats.waypointMacro && (
                 <CopyButton
                   text={rareStats.waypointMacro}
-                  label={`Copy /way route (${rareStats.uniqueVendorCount} vendors)`}
+                  label={`Copy /way (${rareStats.uniqueVendorCount})`}
                   size="sm"
                 />
               )}
@@ -501,7 +521,7 @@ export function SniperView({
                     ])
                   )
                 }
-                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
                 <Download className="w-3.5 h-3.5" />
                 Export CSV
@@ -510,227 +530,45 @@ export function SniperView({
           )
         }
       >
-
-        {/* Desk Mode Switcher */}
-        <div className="mt-4 flex flex-wrap items-center gap-2">
-          <div className="fv-inset rounded-[9px] p-1 inline-flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => setMode("gear")}
-              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                mode === "gear" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-              }`}
-            >
-              <Crosshair className="w-3.5 h-3.5 text-[#c67df7]" />
-              <span>AH Gear Snipes</span>
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
-                {filtered.length}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("dips")}
-              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                mode === "dips" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-              }`}
-            >
-              <TrendingDown className="w-3.5 h-3.5 text-[#8fd494]" />
-              <span>14d Market Dips</span>
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#8fd494]/20 text-[#9ee0ad] tabular">
-                {dipsStats.actionableCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("de")}
-              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                mode === "de" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-              }`}
-            >
-              <Sparkles className="w-3.5 h-3.5 text-[#b589f7]" />
-              <span>Disenchant Sniper</span>
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#b589f7]/20 text-[#e4c2ff] tabular">
-                {deStats.ahCount}
-              </span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("vendors")}
-              className={`h-8 px-3 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer transition-colors ${
-                mode === "vendors" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-              }`}
-            >
-              <Clock className="w-3.5 h-3.5 text-[#f3c95f]" />
-              <span>Rare Vendor Spawns</span>
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#f3c95f]/20 text-[#ffdf8e] tabular">
-                {rareStats.profitableAll}
-              </span>
-            </button>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <DeskTabs
+              active={mode}
+              onChange={id => setMode(id as SniperMode)}
+              tabs={[
+                { id: "gear", label: "Gear Snipes", count: filtered.length },
+                { id: "dips", label: "14d Dips", count: dipsStats.actionableCount },
+                { id: "de", label: "AH → DE", count: deStats.ahCount + deStats.bwCount },
+                { id: "vendors", label: "Rare Vendors", count: rareStats.profitableAll }
+              ]}
+            />
           </div>
+
+          <MetricStrip items={metricItems} />
+
+          {!isLocalLiveScan && (mode === "gear" || mode === "de") && (
+            <div className="px-3 py-1.5 rounded-[6px] bg-[#e5be67]/[0.07] border border-[#e5be67]/25 flex flex-wrap items-center justify-between gap-2 text-xs">
+              <span className="text-[#c2c8d2]">
+                <strong className="text-[#e5be67]">Hourly snapshot:</strong> fast snipes sell quickly — load <code className="text-[#e5be67]">Auctionator.lua</code> for live prices.
+              </span>
+              {onLoadAuctionatorFile && (
+                <label className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center cursor-pointer shrink-0">
+                  Load Auctionator.lua
+                  <input
+                    type="file"
+                    accept=".lua"
+                    className="hidden"
+                    onChange={e => {
+                      const f = e.target.files?.[0];
+                      if (f) void onLoadAuctionatorFile(f);
+                      e.target.value = "";
+                    }}
+                  />
+                </label>
+              )}
+            </div>
+          )}
         </div>
-
-        {/* Honest Live-Scan Guard for fast BoE / DE snipes */}
-        {!isLocalLiveScan && (mode === "gear" || mode === "de") && (
-          <div className="mt-3 px-3 py-2 rounded-[7px] bg-[#f3c95f]/[0.07] border border-[#f3c95f]/28 flex flex-wrap items-center justify-between gap-2 text-[11.5px]">
-            <span className="text-[#d6ccb4]">
-              <strong className="text-[#ffdf8e]">Hourly web snapshot active:</strong> fast BoE &amp; DE snipes often sell in minutes. Load your fresh <code className="text-[#ffdf8e]">Auctionator.lua</code> for live prices or copy the Auctionator Shopping List to scan live in-game.
-            </span>
-            {onLoadAuctionatorFile && (
-              <label className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-[6px] text-[11px] font-semibold bg-[#f3c95f]/18 text-[#ffdf8e] border border-[#f3c95f]/45 hover:bg-[#f3c95f]/28 transition-colors cursor-pointer shrink-0">
-                Load Auctionator.lua
-                <input
-                  type="file"
-                  accept=".lua"
-                  className="hidden"
-                  onChange={e => {
-                    const f = e.target.files?.[0];
-                    if (f) void onLoadAuctionatorFile(f);
-                    e.target.value = "";
-                  }}
-                />
-              </label>
-            )}
-          </div>
-        )}
-
-        {mode === "dips" ? (
-          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">14D MARKET DIPS</div>
-              <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{dipsStats.actionableCount.toLocaleString()}</div>
-              <div className="text-[11px] text-[#667080]">
-                Fast ≥20% dips ({dipsStats.totalCount.toLocaleString()} in 15%+ pool)
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP DIP PROFIT</div>
-              <div className="mt-1">
-                {dipsStats.best ? (
-                  <Money value={dipsStats.best.estProfit} sign="+" tone="positive" />
-                ) : (
-                  <span className="text-[#667080]">—</span>
-                )}
-              </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">
-                {dipsStats.best ? `${dipsStats.best.name} (−${dipsStats.best.discountVs14dPct}%)` : "Loading 30d history"}
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AT 14D LOW</div>
-              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">
-                {dipsStats.atLowCount}
-              </div>
-              <div className="text-[11px] text-[#667080]">Trading within 8% of 2-week bottom</div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">HISTORY DEPTH</div>
-              <div className="text-[16px] font-bold text-[#c67df7] mt-1">30d Daily + 7d Hourly</div>
-              <div className="text-[11px] text-[#667080]">Click any item for live price chart</div>
-            </div>
-          </div>
-        ) : mode === "de" ? (
-          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AH DE SNIPES</div>
-              <div className="text-[21px] font-bold text-[#c67df7] mt-0.5 tabular">{deStats.ahCount.toLocaleString()}</div>
-              <div className="text-[11px] text-[#667080]">Gear priced below net DE value</div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP AH DE PROFIT</div>
-              <div className="mt-1">
-                {deStats.bestAh ? (
-                  <Money value={deStats.bestAh.profit} sign="+" tone="positive" />
-                ) : (
-                  <span className="text-[#667080]">—</span>
-                )}
-              </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">
-                {deStats.bestAh?.name || (loading ? "Scanning live gear…" : "No AH DE snipes right now")}
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">CRAFT → DE SHUFFLES</div>
-              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">{deStats.craftCount.toLocaleString()}</div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">
-                {deStats.bestCraft ? `Top: ${deStats.bestCraft.name}` : "Tailoring / LW / BS / Eng"}
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">MAT CONVERSION</div>
-              <div className="text-[16px] font-bold text-[#8fd494] mt-1">3:1 Essence + 5% cut</div>
-              <div className="text-[11px] text-[#667080]">Classic Era exact DE brackets</div>
-            </div>
-          </div>
-        ) : mode === "gear" ? (
-          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">LIVE SNIPES</div>
-              <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-              <div className="text-[11px] text-[#667080]">
-                {stats.hotCount} hot · {stats.epics} epics · {stats.weapons} weapons
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP SNIPE PROFIT</div>
-              <div className="mt-1">
-                {stats.best ? <Money value={stats.best.profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
-              </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">
-                {stats.best?.name ||
-                  (loading && !deals.length
-                    ? "Scanning live listings…"
-                    : stats.poolTotalCount > 0
-                      ? `${stats.poolTotalCount} deals hidden by filters`
-                      : "No mispriced gear in current scan")}
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AVG DISCOUNT</div>
-              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">
-                {stats.avgDiscount > 0 ? `−${stats.avgDiscount}%` : "—"}
-              </div>
-              <div className="text-[11px] text-[#667080]">Below conservative fair value</div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">ANTI-TRAP GUARD</div>
-              <div className="text-[16px] font-bold text-[#c67df7] mt-1">14d Med + Ally</div>
-              <div className="text-[11px] text-[#667080]">Deposit drag · 5% Horde cut</div>
-            </div>
-          </div>
-        ) : (
-          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">MATCHING SPAWNS</div>
-              <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">{filteredRare.length}</div>
-              <div className="text-[11px] text-[#667080]">
-                {rareStats.profitableAll} paying ≥50s on Horde AH
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP VENDOR SNIPE</div>
-              <div className="mt-1">
-                {rareStats.best ? (
-                  <Money value={rareStats.best.profit} sign="+" tone="positive" />
-                ) : (
-                  <span className="text-[#667080]">—</span>
-                )}
-              </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">
-                {rareStats.best ? `${rareStats.best.name} (${rareStats.best.vendorName})` : "Adjust filters"}
-              </div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">VENDORS IN ROUTE</div>
-              <div className="text-[21px] font-bold text-[#8cc0fb] mt-0.5 tabular">{rareStats.uniqueVendorCount}</div>
-              <div className="text-[11px] text-[#667080]">All with verified /way pins</div>
-            </div>
-            <div className="fv-stat-cell px-4 py-3">
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">NOT ON HORDE AH</div>
-              <div className="text-[21px] font-bold text-[#9ee0ad] mt-0.5 tabular">{rareStats.unlisted}</div>
-              <div className="text-[11px] text-[#667080]">0 listings — set your own price</div>
-            </div>
-          </div>
-        )}
       </DeskHero>
 
       {mode === "dips" ? (
@@ -753,6 +591,9 @@ export function SniperView({
           bwDeals={bwDisenchantSnipes}
           craftDeals={craftDeShuffles}
           keyMatPrices={deKeyMatPrices}
+          allowedSources={["ah", "bw"]}
+          arcaneSalvager={arcaneSalvager}
+          onToggleArcaneSalvager={onToggleArcaneSalvager}
           loading={loading}
           watchlistSet={watchlistSet}
           ignoredSet={ignoredSet}
@@ -762,78 +603,75 @@ export function SniperView({
       ) : mode === "vendors" ? (
         <>
           {/* Quick Hub /way Snipe Loops */}
-          <section className="fv-panel p-4 space-y-3">
+          <section className="fv-panel p-3.5 space-y-2.5">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="fv-diamond-head font-ui text-[13.5px] font-semibold text-[#ffdf8e]">
-                  Quick Hub /way Loops
-                </span>
-                <span className="text-xs text-[#667080]">
-                  Paste once in-game whenever you arrive at a hub to pin every rare vendor there
+              <div className="flex items-center gap-2">
+                <h2 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
+                  Hub /way Loops
+                </h2>
+                <span className="text-xs text-[#656e7d]">
+                  Click a hub to filter or copy all pins
                 </span>
               </div>
               {Object.keys(rareVendorChecks).length > 0 && (
-                <span className="text-[11px] font-semibold text-[#9ee0ad]">
-                  {Object.keys(rareVendorChecks).length} timer{Object.keys(rareVendorChecks).length === 1 ? "" : "s"} tracked
+                <span className="text-xs font-medium text-[#7fd693]">
+                  {Object.keys(rareVendorChecks).length} active{" "}
+                  {Object.keys(rareVendorChecks).length === 1 ? "timer" : "timers"}
                 </span>
               )}
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2.5">
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-2">
               {hubLoops.map(loop => {
                 const selected = rareHub === loop.hub;
                 return (
                   <div
                     key={loop.hub}
-                    className={`p-3 rounded-[9px] border transition-colors flex flex-col justify-between gap-2 ${
+                    className={`p-2.5 rounded-[6px] border transition-colors flex flex-col justify-between gap-2 ${
                       selected
-                        ? "bg-[#1a2634] border-[rgba(243,201,95,0.48)]"
-                        : "bg-[#0e1218] border-[rgba(168,186,206,0.13)] hover:border-[rgba(168,186,206,0.28)]"
+                        ? "bg-[#e5be67]/[0.07] border-[#e5be67]/40"
+                        : "bg-[#0c0f15] border-white/[0.08] hover:border-white/[0.16]"
                     }`}
                   >
-                    <div className="space-y-1">
+                    <div className="space-y-0.5">
                       <div className="flex items-center justify-between gap-1.5">
                         <button
                           type="button"
                           onClick={() => setRareHub(selected ? "all" : loop.hub)}
-                          className="font-ui text-[13px] font-bold text-[#f3f1eb] hover:text-[#ffdf8e] cursor-pointer text-left truncate"
+                          className="text-xs font-semibold text-[#f1efe9] hover:text-[#e5be67] cursor-pointer text-left truncate"
                           title={`Filter table to ${loop.hub}`}
                         >
                           {loop.hub}
                         </button>
-                        <span className="px-1.5 py-[1px] rounded text-[10px] font-semibold bg-[#171d27] text-[#c9a36b] border border-[rgba(210,173,104,0.28)] whitespace-nowrap">
-                          {loop.vendorCount} {loop.vendorCount === 1 ? "vendor" : "vendors"}
+                        <span className="text-[10.5px] text-[#8c95a4] whitespace-nowrap tabular">
+                          {loop.vendorCount}v
                         </span>
                       </div>
                       <div
-                        className="text-[11px] text-[#909aa8] truncate"
+                        className="text-[11px] text-[#656e7d] truncate"
                         title={loop.vendorNames.join(", ")}
                       >
                         {loop.vendorNames.join(", ")}
                       </div>
                       {loop.bestProfit !== null && loop.bestProfit > 0 && (
-                        <div className="text-[10.5px] text-[#667080] inline-flex items-center gap-1">
+                        <div className="text-[11px] text-[#8c95a4] inline-flex items-center gap-1">
                           <span>Top</span>
                           <Money value={loop.bestProfit} sign="+" tone="positive" size="sm" />
                         </div>
                       )}
                     </div>
 
-                    <div className="flex items-center justify-between gap-2 pt-2 border-t border-[rgba(168,186,206,0.1)]">
+                    <div className="flex items-center justify-between gap-2 pt-1.5 border-t border-white/[0.06]">
                       <span
-                        className={`text-[10.5px] font-semibold ${
-                          loop.coolingCount > 0 ? "text-[#ffdf8e]" : "text-[#8fd494]"
+                        className={`text-[10.5px] font-medium ${
+                          loop.coolingCount > 0 ? "text-[#e5be67]" : "text-[#7fd693]"
                         }`}
                       >
                         {loop.coolingCount > 0
-                          ? `${loop.coolingCount} on timer`
-                          : `${loop.recipeCount} to check`}
+                          ? `${loop.coolingCount} cooling`
+                          : `${loop.recipeCount} ready`}
                       </span>
-                      <CopyButton
-                        text={loop.waypointMacro}
-                        label="/way loop"
-                        title={loop.waypointMacro}
-                      />
+                      <CopyButton text={loop.waypointMacro} label="/way" title={loop.waypointMacro} />
                     </div>
                   </div>
                 );
@@ -849,7 +687,7 @@ export function SniperView({
                   key={hub}
                   type="button"
                   onClick={() => setRareHub(hub)}
-                  className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
                     rareHub === hub ? "fv-pill-active" : "fv-pill"
                   }`}
                 >
@@ -861,28 +699,26 @@ export function SniperView({
             <button
               type="button"
               onClick={() => setRareIncludeUnlisted(v => !v)}
-              title="Show rare vendor recipes that currently have 0 listings on the Horde AH (open market)."
-              className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-                rareIncludeUnlisted
-                  ? "bg-[#f3c95f]/14 text-[#ffdf8e] border-[#f3c95f]/35"
-                  : "fv-pill text-[#909aa8]"
+              title="Show rare vendor recipes with 0 Horde AH listings"
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
+                rareIncludeUnlisted ? "fv-pill-active" : "fv-pill"
               }`}
             >
-              <span>Include unlisted (0 on AH)</span>
+              Include unlisted (0 AH)
             </button>
           </div>
 
           {/* Rare Vendor Spawns Table */}
           <section className="fv-panel overflow-hidden">
-            <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
-              <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-                <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
+            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+              <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
+                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
                 <input
                   type="search"
                   value={rareQuery}
                   onChange={e => setRareQuery(e.target.value)}
                   placeholder="Search recipe, vendor, zone, or profession…"
-                  className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
                 />
               </div>
               <label className="inline-flex items-center gap-1.5">
@@ -893,13 +729,13 @@ export function SniperView({
                   step="0.5"
                   value={rareMinProfit}
                   onChange={e => setRareMinProfit(e.target.value)}
-                  className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
                 />
               </label>
               <button
                 type="button"
                 onClick={resetRare}
-                className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ml-auto"
               >
                 <RotateCcw className="w-3 h-3" />
                 Reset
@@ -907,49 +743,73 @@ export function SniperView({
             </div>
 
             <div className="overflow-x-auto">
-              <table className="w-full border-collapse min-w-[1080px]">
+              <table className="w-full border-collapse min-w-[1040px]">
                 <thead>
-                  <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                    <th className="py-3 pl-4 pr-2 text-left">
-                      <button type="button" onClick={() => toggleRareSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        RARE RECIPE / ITEM {rareSort === "name" ? (rareDir === "asc" ? "↑" : "↓") : ""}
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                    <th className="py-2.5 pl-3.5 pr-2 text-left">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("name")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "name" ? "text-[#e5be67]" : ""}`}
+                      >
+                        RARE RECIPE {rareSort === "name" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-left w-[220px]">
-                      <button type="button" onClick={() => toggleRareSort("zone")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    <th className="py-2.5 px-2.5 text-left w-[215px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("zone")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "zone" ? "text-[#e5be67]" : ""}`}
+                      >
                         VENDOR &amp; /WAY {rareSort === "zone" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[96px]">
-                      <button type="button" onClick={() => toggleRareSort("vendorCost")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    <th className="py-2.5 px-2.5 text-right w-[90px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("vendorCost")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "vendorCost" ? "text-[#e5be67]" : ""}`}
+                      >
                         BUY {rareSort === "vendorCost" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[112px]">
-                      <button type="button" onClick={() => toggleRareSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    <th className="py-2.5 px-2.5 text-right w-[112px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("floor")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "floor" ? "text-[#e5be67]" : ""}`}
+                      >
                         HORDE AH {rareSort === "floor" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[124px]">
-                      <button type="button" onClick={() => toggleRareSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                        NET PROFIT {rareSort === "profit" ? (rareDir === "asc" ? "↑" : "↓") : ""}
+                    <th className="py-2.5 px-2.5 text-right w-[120px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("profit")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "profit" ? "text-[#e5be67]" : ""}`}
+                      >
+                        PROFIT {rareSort === "profit" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[120px]">
-                      <button type="button" onClick={() => toggleRareSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
+                    <th className="py-2.5 px-2.5 text-right w-[116px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleRareSort("demand")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${rareSort === "demand" ? "text-[#e5be67]" : ""}`}
+                      >
                         SELLS {rareSort === "demand" ? (rareDir === "asc" ? "↑" : "↓") : ""}
                       </button>
                     </th>
-                    <th className="py-3 px-2.5 text-right w-[148px]">RESPAWN / CHECK</th>
-                    <th className="py-3 pl-2 pr-2 text-right w-[104px]">TOOLS</th>
-                    <th className="py-3 pl-1 pr-3 w-8" />
+                    <th className="py-2.5 px-2.5 text-right w-[144px]">RESPAWN</th>
+                    <th className="py-2.5 pl-2 pr-2 text-right w-[100px]">TOOLS</th>
+                    <th className="py-2.5 pl-1 pr-3 w-7" />
                   </tr>
                 </thead>
                 <tbody>
                   {!filteredRare.length ? (
                     <tr>
-                      <td colSpan={9} className="py-12 px-4 text-center text-sm text-[#909aa8]">
-                        No rare vendor spawns match your current filters. Lower Min profit or switch to All hubs.
+                      <td colSpan={9} className="py-10 px-4 text-center text-xs text-[#8c95a4]">
+                        No rare vendor spawns match these filters. Lower Min profit or switch to All hubs.
                       </td>
                     </tr>
                   ) : (
@@ -963,31 +823,32 @@ export function SniperView({
                           <tr
                             onClick={() => setExpandedRareId(open ? null : row.id)}
                             className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${
-                              timer.phase === "cooling" || timer.phase === "checked-recently" ? "opacity-75" : ""
+                              timer.phase === "cooling" || timer.phase === "checked-recently"
+                                ? "opacity-75"
+                                : ""
                             }`}
                           >
-                            <td className="py-2.5 pl-4 pr-2 align-middle">
+                            <td className="py-2 pl-3.5 pr-2 align-middle">
                               <div
                                 data-item-id={row.id}
                                 data-item-name={row.name}
                                 data-item-quality={row.quality}
                                 data-item-icon={row.icon}
-                                className="flex items-center gap-3 min-w-0"
+                                className="flex items-center gap-2.5 min-w-0"
                               >
                                 <ItemIcon icon={row.icon} quality={row.quality} category="recipes" />
                                 <div className="min-w-0">
                                   <div className="flex items-center gap-1.5 flex-wrap">
-                                    <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(row.quality)}`}>
+                                    <span
+                                      className={`font-ui text-[13px] font-semibold leading-snug ${rarityTextClass(row.quality)}`}
+                                    >
                                       {row.name}
                                     </span>
-                                    <span
-                                      title="Limited-supply vendor item on a respawn timer — buy immediately whenever you see it in stock"
-                                      className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#e8a25a]/15 text-[#f3bd7e] border border-[#e8a25a]/35"
-                                    >
+                                    <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30">
                                       {row.stockNote}
                                     </span>
                                   </div>
-                                  <div className="text-[11px] text-[#667080] mt-0.5">
+                                  <div className="text-[11px] text-[#656e7d]">
                                     {row.profession}
                                     {row.demand > 0 ? ` · ≈${row.demand.toFixed(1)}/d` : ""}
                                   </div>
@@ -995,26 +856,25 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-2.5 align-middle">
-                              <div className="flex flex-col items-start gap-1 text-[12px]">
+                            <td className="py-2 px-2.5 align-middle">
+                              <div className="flex flex-col items-start gap-1 text-xs">
                                 <a
                                   href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   onClick={e => e.stopPropagation()}
-                                  className="inline-flex items-center gap-1 text-[#c9a36b] hover:text-[#ffdf8e] hover:underline font-medium"
+                                  className="inline-flex items-center gap-1 text-[#c2a05a] hover:text-[#e5be67] hover:underline font-medium"
                                 >
-                                  <MapPin className="w-3 h-3 shrink-0 text-[#8f6a3d]" />
+                                  <MapPin className="w-3 h-3 shrink-0" />
                                   <span>
                                     {row.vendorName} · {row.zone}
                                   </span>
-                                  <ExternalLink className="w-2.5 h-2.5 opacity-70" />
                                 </a>
                                 <CopyButton text={row.waypoint} label="/way" title={row.waypoint} />
                               </div>
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle">
+                            <td className="py-2 px-2.5 text-right align-middle">
                               <Money value={row.vendorCost} size="sm" />
                             </td>
 
@@ -1024,11 +884,11 @@ export function SniperView({
                                 bwFloor={houseFloors?.get(row.id)?.neutral}
                                 bwMeta={bwMetaMap?.get(row.id) ?? null}
                                 mode="sell"
-                                subNote={row.listed ? `${row.qty} on Horde` : "0 on Horde · open market"}
+                                subNote={row.listed ? `${row.qty} listed` : "Unlisted"}
                               />
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle">
+                            <td className="py-2 px-2.5 text-right align-middle">
                               {row.profit !== null ? (
                                 <div className="inline-flex flex-col items-end gap-0.5">
                                   <ProfitCell profit={row.profit} roi={row.roi} />
@@ -1037,11 +897,11 @@ export function SniperView({
                                   )}
                                 </div>
                               ) : (
-                                <span className="text-xs text-[#667080]">Open market</span>
+                                <span className="text-xs text-[#656e7d]">Open market</span>
                               )}
                             </td>
 
-                            <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
+                            <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
                               <StockSpeed
                                 demand={row.demand}
                                 stockDays={row.stockDays}
@@ -1052,19 +912,17 @@ export function SniperView({
                             </td>
 
                             <td
-                              className="py-2.5 px-2.5 text-right align-middle"
+                              className="py-2 px-2.5 text-right align-middle"
                               onClick={e => e.stopPropagation()}
                             >
                               <div className="flex flex-col items-end gap-1" title={timer.detail}>
                                 <span
-                                  className={`text-[11px] font-semibold tabular ${
+                                  className={`text-[11px] font-medium tabular ${
                                     timer.phase === "window-open"
-                                      ? "text-[#8fd494]"
+                                      ? "text-[#7fd693]"
                                       : timer.phase === "cooling"
-                                        ? "text-[#ffdf8e]"
-                                        : timer.phase === "checked-recently"
-                                          ? "text-[#909aa8]"
-                                          : "text-[#667080]"
+                                        ? "text-[#e5be67]"
+                                        : "text-[#656e7d]"
                                   }`}
                                 >
                                   {timer.label}
@@ -1073,16 +931,16 @@ export function SniperView({
                                   <button
                                     type="button"
                                     onClick={() => onSetRareVendorCheck(row.id, "bought", Date.now())}
-                                    className="px-1.5 h-[22px] rounded-[5px] text-[10.5px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35 hover:bg-[#8fd494]/24 cursor-pointer"
-                                    title={`Mark bought now — starts ~${timer.minMinutes}–${timer.maxMinutes}m respawn timer`}
+                                    className="px-1.5 h-6 rounded-[4px] text-[10.5px] font-medium bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/30 hover:bg-[#7fd693]/20 cursor-pointer"
+                                    title={`Mark bought now (~${timer.minMinutes}–${timer.maxMinutes}m respawn)`}
                                   >
                                     Bought
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => onSetRareVendorCheck(row.id, "empty", Date.now())}
-                                    className="px-1.5 h-[22px] rounded-[5px] text-[10.5px] font-semibold bg-[#171c24] text-[#909aa8] border border-[rgba(168,186,206,0.2)] hover:text-[#f1efe9] cursor-pointer"
-                                    title="Mark checked empty — reminds you to recheck in ~20m"
+                                    className="px-1.5 h-6 rounded-[4px] text-[10.5px] font-medium bg-[#0c0f15] text-[#8c95a4] border border-white/[0.12] hover:text-[#f1efe9] cursor-pointer"
+                                    title="Mark checked empty"
                                   >
                                     Empty
                                   </button>
@@ -1090,7 +948,7 @@ export function SniperView({
                                     <button
                                       type="button"
                                       onClick={() => onSetRareVendorCheck(row.id, null)}
-                                      className="p-0.5 text-[#667080] hover:text-[#ffdf8e] cursor-pointer"
+                                      className="p-0.5 text-[#656e7d] hover:text-[#e5be67] cursor-pointer"
                                       title="Clear timer"
                                       aria-label={`Reset timer for ${row.name}`}
                                     >
@@ -1102,27 +960,27 @@ export function SniperView({
                             </td>
 
                             <td
-                              className="py-2.5 pl-2 pr-2 text-right align-middle"
+                              className="py-2 pl-2 pr-2 text-right align-middle"
                               onClick={e => e.stopPropagation()}
                             >
                               <div className="inline-flex items-center justify-end gap-1">
                                 <button
                                   type="button"
                                   onClick={() => onToggleWatchlist(row.id)}
-                                  title={watched ? "Remove from Watchlist" : "Add to Watchlist & set price alert"}
+                                  title={watched ? "Remove from Watchlist" : "Add to Watchlist"}
                                   className={`p-1.5 rounded-[5px] cursor-pointer ${
                                     watched
-                                      ? "text-[#f3c95f] bg-[#f3c95f]/12"
-                                      : "text-[#667080] hover:text-[#ffdf8e] hover:bg-white/5"
+                                      ? "text-[#e5be67] bg-[#e5be67]/12"
+                                      : "text-[#656e7d] hover:text-[#e5be67] hover:bg-white/5"
                                   }`}
                                 >
-                                  <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#f3c95f]" : ""}`} />
+                                  <Star className={`w-3.5 h-3.5 ${watched ? "fill-[#e5be67]" : ""}`} />
                                 </button>
                                 <a
                                   href={`https://umbralmarket.com/forever/item/${row.id}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
-                                  className="fv-btn-ghost px-2 py-1 rounded-[5px] text-[11px] font-semibold inline-flex items-center gap-1"
+                                  className="fv-btn-ghost h-7 px-2 rounded-[5px] text-[11px] font-medium inline-flex items-center gap-1"
                                   title="Check on Umbral Market"
                                 >
                                   AH <ExternalLink className="w-2.5 h-2.5" />
@@ -1131,17 +989,17 @@ export function SniperView({
                                   type="button"
                                   onClick={() => onToggleIgnored(row.id)}
                                   title="Hide this item"
-                                  className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
+                                  className="p-1.5 rounded-[5px] text-[#656e7d] hover:text-[#f07a62] hover:bg-[#f07a62]/10 cursor-pointer"
                                 >
                                   <EyeOff className="w-3.5 h-3.5" />
                                 </button>
                               </div>
                             </td>
 
-                            <td className="py-2.5 pl-1 pr-3 text-right align-middle">
+                            <td className="py-2 pl-1 pr-3 text-right align-middle">
                               <ChevronDown
-                                className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                                  open ? "rotate-180 text-[#f3c95f]" : ""
+                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                  open ? "rotate-180 text-[#e5be67]" : ""
                                 }`}
                               />
                             </td>
@@ -1150,54 +1008,73 @@ export function SniperView({
                           {open && (
                             <tr>
                               <td colSpan={9} className="p-0">
-                                <div className="fv-det px-5 py-4 space-y-3 text-xs">
-                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
-                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Vendor Spawn</div>
-                                      <div className="mt-1 font-semibold text-[#ffdf8e]">{row.vendorName}</div>
-                                      <div className="text-[10.5px] text-[#667080] mt-0.5">
-                                        {row.zone} ({row.x.toFixed(1)}, {row.y.toFixed(1)}) · {row.stockNote}
+                                <div className="fv-det px-4 py-3 space-y-2.5 text-xs">
+                                  <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        Vendor Spawn
+                                      </div>
+                                      <div className="mt-0.5 font-semibold text-[#e5be67]">
+                                        {row.vendorName}
+                                      </div>
+                                      <div className="text-[10.5px] text-[#656e7d]">
+                                        {row.zone} ({row.x.toFixed(1)}, {row.y.toFixed(1)}) ·{" "}
+                                        {row.stockNote}
                                       </div>
                                     </div>
-                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Vendor Cost</div>
-                                      <div className="mt-1"><Money value={row.vendorCost} size="sm" /></div>
-                                      <div className="text-[10.5px] text-[#667080] mt-0.5">Base {row.baseCost !== row.vendorCost ? "−10% Honored" : "NPC price"}</div>
-                                    </div>
-                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Horde AH Resale (−5%)</div>
-                                      <div className="mt-1"><Money value={row.netResale} size="sm" tone="gold" /></div>
-                                      <div className="text-[10.5px] text-[#667080] mt-0.5">
-                                        {row.listed ? `${row.qty} listed · ${row.profession}` : "0 listed on Horde AH"}
+                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        Vendor Cost
+                                      </div>
+                                      <div className="mt-0.5">
+                                        <Money value={row.vendorCost} size="sm" />
+                                      </div>
+                                      <div className="text-[10.5px] text-[#656e7d]">
+                                        {row.baseCost !== row.vendorCost ? "−10% Honored" : "NPC price"}
                                       </div>
                                     </div>
-                                    <div className="p-2.5 rounded-[7px] bg-[#0c0f14] border border-[rgba(143,212,148,0.22)]">
-                                      <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Respawn Status</div>
-                                      <div className="mt-1 font-semibold text-[#f1efe9]">{timer.label}</div>
-                                      <div className="text-[10.5px] text-[#667080] mt-0.5">{timer.detail}</div>
+                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                        Horde Resale (−5%)
+                                      </div>
+                                      <div className="mt-0.5">
+                                        <Money value={row.netResale} size="sm" tone="gold" />
+                                      </div>
+                                      <div className="text-[10.5px] text-[#656e7d]">
+                                        {row.listed ? `${row.qty} listed · ${row.profession}` : "0 listed"}
+                                      </div>
+                                    </div>
+                                    <div className="p-2.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08]">
+                                      <div className="text-[10px] uppercase tracking-wider text-[#7fd693]">
+                                        Respawn Status
+                                      </div>
+                                      <div className="mt-0.5 font-semibold text-[#f1efe9]">
+                                        {timer.label}
+                                      </div>
+                                      <div className="text-[10.5px] text-[#656e7d]">{timer.detail}</div>
                                     </div>
                                   </div>
 
-                                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                                    <code className="px-2.5 py-1 rounded-[6px] bg-[#0c0f14] border border-[rgba(168,186,206,0.14)] text-[11px] text-[#ffdf8e] font-mono">
+                                  <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
+                                    <code className="px-2.5 py-1 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-[11px] text-[#e5be67] font-mono">
                                       {row.waypoint}
                                     </code>
-                                    <div className="flex flex-wrap items-center gap-2">
+                                    <div className="flex flex-wrap items-center gap-1.5">
                                       <CopyButton text={row.waypoint} label="Copy /way" size="sm" />
                                       <CopyButton text={row.name} label="Copy name" size="sm" />
                                       <a
                                         href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                                       >
-                                        Vendor Map <ExternalLink className="w-3 h-3" />
+                                        Vendor <ExternalLink className="w-3 h-3" />
                                       </a>
                                       <a
                                         href={`https://www.wowhead.com/forever/item=${row.id}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                                       >
                                         Wowhead <ExternalLink className="w-3 h-3" />
                                       </a>
@@ -1205,7 +1082,7 @@ export function SniperView({
                                         href={`https://umbralmarket.com/forever/item/${row.id}`}
                                         target="_blank"
                                         rel="noopener noreferrer"
-                                        className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                                       >
                                         Umbral <ExternalLink className="w-3 h-3" />
                                       </a>
@@ -1223,393 +1100,445 @@ export function SniperView({
               </table>
             </div>
 
-            <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
               <span>
-                Showing {filteredRare.length} of {rareVendorSpawns.length} curated limited-supply Horde &amp; neutral vendor spawns
-              </span>
-              <span className="text-[11px] text-[#667080]">
-                Tip: Park an alt at Everlook / Moonglade / Booty Bay or check Borya &amp; Kor&apos;geld in Orgrimmar between queues
+                Showing {filteredRare.length} of {rareVendorSpawns.length} limited-supply vendor spawns
               </span>
             </div>
           </section>
         </>
       ) : (
         <>
+          {/* Segment & Confidence Pills */}
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              {(
+                [
+                  ["all", "All gear"],
+                  ["epic", "Epics"],
+                  ["weapon", "Weapons"],
+                  ["armor", "Armor"],
+                  ["rare", "Rares (Blue)"]
+                ] as [SegmentKey, string][]
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  onClick={() => setSegment(key)}
+                  className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
+                    segment === key ? "fv-pill-active" : "fv-pill"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
 
-      {/* Segment & Confidence Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {(
-            [
-              ["all", "All gear"],
-              ["epic", "Epics"],
-              ["weapon", "Weapons"],
-              ["armor", "Armor"],
-              ["rare", "Rares (Blue)"]
-            ] as [SegmentKey, string][]
-          ).map(([key, label]) => (
             <button
-              key={key}
               type="button"
-              onClick={() => setSegment(key)}
-              className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold cursor-pointer ${
-                segment === key ? "fv-pill-active" : "fv-pill"
+              onClick={() => setHotOnly(v => !v)}
+              title="Only show confirmed snipes (active wall undercut, ≥18% 24h drop, or below Alliance)"
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                hotOnly ? "fv-pill-active" : "fv-pill"
               }`}
             >
-              {label}
+              <Flame className="w-3.5 h-3.5" />
+              <span>Hot snipes only</span>
             </button>
-          ))}
-        </div>
-
-        <button
-          type="button"
-          onClick={() => setHotOnly(v => !v)}
-          title="Only show confirmed snipes (active wall undercut, ≥18% 24h price crash, or well below Alliance AH)."
-          className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-            hotOnly
-              ? "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/40"
-              : "fv-pill text-[#909aa8]"
-          }`}
-        >
-          <Flame className="w-3.5 h-3.5" />
-          <span>Hot snipes only</span>
-        </button>
-      </div>
-
-      {/* Filter Bar & Sniper Table */}
-      <section className="fv-panel overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
-          <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search weapons, epics, armor by name or ID…"
-              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
-            />
           </div>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min profit (g)</span>
-            <input
-              type="number"
-              min={0.5}
-              step="0.5"
-              value={minProfitGold}
-              onChange={e => setMinProfitGold(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min discount %</span>
-            <input
-              type="number"
-              min={0}
-              step="5"
-              value={minDiscountPct}
-              onChange={e => setMinDiscountPct(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min sell %</span>
-            <input
-              type="number"
-              min={0}
-              step="5"
-              value={minSaleRatePct}
-              onChange={e => setMinSaleRatePct(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Max buyout (g)</span>
-            <input
-              type="number"
-              min={0}
-              step="10"
-              value={maxBuyoutGold}
-              onChange={e => setMaxBuyoutGold(e.target.value)}
-              placeholder="Any"
-              className="fv-inset w-20 h-8 px-2 rounded-[6px] text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={reset}
-            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
-          >
-            <RotateCcw className="w-3 h-3" />
-            Reset
-          </button>
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[840px]">
-            <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-2 text-left">
-                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[118px]">
-                  <button type="button" onClick={() => toggleSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    BUY NOW {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[112px]">FAIR VALUE</th>
-                <th className="py-3 px-2 text-left w-[190px]">
-                  <button type="button" onClick={() => toggleSort("discountPct")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    SNIPE SIGNAL {sort === "discountPct" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[124px]">
-                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    EST. PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[114px]">
-                  <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 pl-1 pr-3 w-7" />
-              </tr>
-            </thead>
-            <tbody>
-              {loading && !deals.length ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    Scanning live EU PvP Horde weapons, epics, and gear…
-                  </td>
-                </tr>
-              ) : !visible.length ? (
-                <tr>
-                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
-                    <div className="space-y-2.5">
-                      <div>
-                        {stats.poolTotalCount > 0
-                          ? `No gear snipes match your current filters — ${stats.poolTotalCount} live deal${stats.poolTotalCount === 1 ? "" : "s"} (${stats.poolHotCount} Hot) exist in the current scan.`
-                          : "No mispriced liquid BoE gear found in the latest hourly Horde snapshot. Try 14d Market Dips, Disenchant Sniper, or load a fresh Auctionator.lua scan."}
-                      </div>
-                      {stats.poolTotalCount > 0 && (
-                        <button
-                          type="button"
-                          onClick={showAllPoolDeals}
-                          className="fv-btn-primary h-8 px-3.5 rounded-[7px] text-xs font-semibold cursor-pointer"
-                        >
-                          Show all {stats.poolTotalCount} live gear deals
-                        </button>
-                      )}
-                    </div>
-                  </td>
-                </tr>
-              ) : (
-                visible.map(deal => {
-                  const open = expandedId === deal.id;
-                  return (
-                    <Fragment key={deal.id}>
-                      <tr
-                        onClick={() => setExpandedId(open ? null : deal.id)}
-                        className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+          {/* Filter Bar & Sniper Table */}
+          <section className="fv-panel overflow-hidden">
+            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+              <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
+                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search weapons, epics, armor by name or ID…"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                />
+              </div>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min profit (g)</span>
+                <input
+                  type="number"
+                  min={0.5}
+                  step="0.5"
+                  value={minProfitGold}
+                  onChange={e => setMinProfitGold(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min disc %</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="5"
+                  value={minDiscountPct}
+                  onChange={e => setMinDiscountPct(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min sell %</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="5"
+                  value={minSaleRatePct}
+                  onChange={e => setMinSaleRatePct(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Max buy (g)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="10"
+                  value={maxBuyoutGold}
+                  onChange={e => setMaxBuyoutGold(e.target.value)}
+                  placeholder="Any"
+                  className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={reset}
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ml-auto"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset
+              </button>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse min-w-[840px]">
+                <thead>
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                    <th className="py-2.5 pl-3.5 pr-2 text-left">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("name")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "name" ? "text-[#e5be67]" : ""}`}
                       >
-                        <td className="py-2.5 pl-4 pr-2 max-w-[270px]">
-                          <div
-                            data-item-id={deal.id}
-                            data-item-name={deal.name}
-                            data-item-quality={deal.quality}
-                            data-item-icon={deal.icon}
-                            className="flex items-center gap-2.5 min-w-0"
+                        ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[116px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("floor")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "floor" ? "text-[#e5be67]" : ""}`}
+                      >
+                        BUY NOW {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[110px]">FAIR VALUE</th>
+                    <th className="py-2.5 px-2 text-left w-[190px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("discountPct")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "discountPct" ? "text-[#e5be67]" : ""}`}
+                      >
+                        SIGNAL {sort === "discountPct" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[122px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("profit")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "profit" ? "text-[#e5be67]" : ""}`}
+                      >
+                        PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[112px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("demand")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "demand" ? "text-[#e5be67]" : ""}`}
+                      >
+                        SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 pl-1 pr-3 w-7" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading && !deals.length ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                        Scanning live EU PvP Horde weapons, epics, and gear…
+                      </td>
+                    </tr>
+                  ) : !visible.length ? (
+                    <tr>
+                      <td colSpan={7} className="py-10 px-4 text-center text-xs text-[#8c95a4]">
+                        <div className="space-y-2.5">
+                          <div>
+                            {stats.poolTotalCount > 0
+                              ? `No gear snipes match filters — ${stats.poolTotalCount} live deal${stats.poolTotalCount === 1 ? "" : "s"} (${stats.poolHotCount} Hot) in pool.`
+                              : "No mispriced liquid BoE gear in current scan. Try 14d Dips, AH → DE, or load Auctionator.lua."}
+                          </div>
+                          {stats.poolTotalCount > 0 && (
+                            <button
+                              type="button"
+                              onClick={showAllPoolDeals}
+                              className="fv-btn-primary h-8 px-3 rounded-[6px] text-xs font-semibold cursor-pointer"
+                            >
+                              Show all {stats.poolTotalCount} gear deals
+                            </button>
+                          )}
+                        </div>
+                      </td>
+                    </tr>
+                  ) : (
+                    visible.map(deal => {
+                      const open = expandedId === deal.id;
+                      return (
+                        <Fragment key={deal.id}>
+                          <tr
+                            onClick={() => setExpandedId(open ? null : deal.id)}
+                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                           >
-                            <ItemIcon icon={deal.icon} quality={deal.quality} category="gear" />
-                            <div className="min-w-0">
-                              <div className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
-                                {deal.name}
-                              </div>
-                              <div className="text-[11px] text-[#667080]">
-                                {deal.category === "weapon" ? "Weapon" : "Armor"}
-                                {deal.itemLevel > 0 && ` · iLvl ${deal.itemLevel}`}
-                                {` · #${deal.id}`}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
-                          <DualHousePrice
-                            hordeFloor={deal.floor}
-                            bwFloor={houseFloors?.get(deal.id)?.neutral}
-                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
-                            mode="buy"
-                            subNote={deal.change24 <= -10 ? `${Math.round(deal.change24)}% 24h` : undefined}
-                          />
-                        </td>
-
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <Money value={deal.targetResale} size="sm" tone="muted" />
-                          <div className="text-[10.5px] font-mono-num text-[#8fd494] mt-0.5">
-                            −{deal.discountPct}% off
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-2.5 align-middle">
-                          <span
-                            className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-semibold leading-none ${
-                              deal.tier === "hot"
-                                ? "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/40"
-                                : "bg-[#f3c95f]/12 text-[#ffdf8e] border-[#f3c95f]/35"
-                            }`}
-                          >
-                            <Crosshair className="w-3 h-3 shrink-0" />
-                            <span>{deal.tier === "hot" ? "Hot snipe" : "Value dip"}</span>
-                          </span>
-                          <div className="text-[10.5px] text-[#909aa8] mt-0.5 truncate max-w-[205px]" title={deal.reason}>
-                            {deal.reason}
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <ProfitCell profit={deal.profit} roi={deal.roi} />
-                        </td>
-
-                        <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">
-                          <StockSpeed
-                            demand={deal.demand}
-                            stockDays={deal.stockDays}
-                            stockQty={deal.qty}
-                            saleRate={deal.saleRate}
-                            bwMeta={bwMetaMap?.get(deal.id) ?? null}
-                          />
-                        </td>
-
-                        <td className="py-2.5 pl-1 pr-3 text-right">
-                          <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                              open ? "rotate-180 text-[#f3c95f]" : ""
-                            }`}
-                          />
-                        </td>
-                      </tr>
-
-                      {open && (
-                        <tr>
-                          <td colSpan={7} className="p-0">
-                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
-                              <PriceHistoryChart
-                                itemId={deal.id}
-                                houseId={hordeHouseId}
-                                summary={historyMap?.get(deal.id)}
-                                currentFloor={deal.floor}
-                                bwHouseId={bwHouseId}
-                                bwSummary={bwHistoryMap?.get(deal.id)}
-                                currentBwFloor={houseFloors?.get(deal.id)?.neutral ?? null}
-                              />
-                              <div className="flex flex-wrap items-center justify-between gap-4">
-                              <div className="flex flex-wrap items-center gap-6">
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Buy on Horde AH</div>
-                                  <div className="mt-1"><Money value={deal.floor} /></div>
-                                </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Target resale (−5%)</div>
-                                  <div className="mt-1"><Money value={deal.netResale} /></div>
-                                </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Est. net profit</div>
-                                  <div className="mt-1"><Money value={deal.profit} sign="+" tone="positive" /></div>
-                                  {deal.estDepositDrag ? (
-                                    <div className="text-[10px] text-[#667080] mt-0.5">
-                                      after −<Money value={deal.estDepositDrag} size="sm" tone="muted" /> relist deposit
-                                    </div>
-                                  ) : null}
-                                </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">14d Horde med</div>
-                                  <div className="mt-1"><Money value={deal.histMed14d ?? (deal.median || null)} size="sm" tone="muted" /></div>
-                                </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
-                                  <div className="mt-1">
-                                    <Money
-                                      value={houseFloors?.get(deal.id)?.neutral ?? null}
-                                      size="sm"
-                                      tone="gold"
-                                      emptyText="Not listed"
-                                    />
+                            <td className="py-2 pl-3.5 pr-2 max-w-[270px]">
+                              <div
+                                data-item-id={deal.id}
+                                data-item-name={deal.name}
+                                data-item-quality={deal.quality}
+                                data-item-icon={deal.icon}
+                                className="flex items-center gap-2.5 min-w-0"
+                              >
+                                <ItemIcon icon={deal.icon} quality={deal.quality} category="gear" />
+                                <div className="min-w-0">
+                                  <div
+                                    className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}
+                                  >
+                                    {deal.name}
+                                  </div>
+                                  <div className="text-[11px] text-[#656e7d]">
+                                    {deal.category === "weapon" ? "Weapon" : "Armor"}
+                                    {deal.itemLevel > 0 && ` · iLvl ${deal.itemLevel}`}
+                                    {` · #${deal.id}`}
                                   </div>
                                 </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#4f93ea]">Alliance floor</div>
-                                  <div className="mt-1"><Money value={deal.allianceFloor} size="sm" tone="muted" /></div>
+                              </div>
+                            </td>
+
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              <DualHousePrice
+                                hordeFloor={deal.floor}
+                                bwFloor={houseFloors?.get(deal.id)?.neutral}
+                                bwMeta={bwMetaMap?.get(deal.id) ?? null}
+                                mode="buy"
+                                subNote={deal.change24 <= -10 ? `${Math.round(deal.change24)}% 24h` : undefined}
+                              />
+                            </td>
+
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              <Money value={deal.targetResale} size="sm" tone="muted" />
+                              <div className="text-[10.5px] font-mono-num text-[#7fd693] mt-0.5">
+                                −{deal.discountPct}%
+                              </div>
+                            </td>
+
+                            <td className="py-2 px-2 align-middle">
+                              <span
+                                className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-semibold leading-none ${
+                                  deal.tier === "hot"
+                                    ? "bg-[#7fd693]/12 text-[#7fd693] border-[#7fd693]/35"
+                                    : "bg-[#e5be67]/12 text-[#e5be67] border-[#e5be67]/35"
+                                }`}
+                              >
+                                <Crosshair className="w-3 h-3 shrink-0" />
+                                <span>{deal.tier === "hot" ? "Hot snipe" : "Value dip"}</span>
+                              </span>
+                              <div
+                                className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate max-w-[200px]"
+                                title={deal.reason}
+                              >
+                                {deal.reason}
+                              </div>
+                            </td>
+
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              <ProfitCell profit={deal.profit} roi={deal.roi} />
+                            </td>
+
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              <StockSpeed
+                                demand={deal.demand}
+                                stockDays={deal.stockDays}
+                                stockQty={deal.qty}
+                                saleRate={deal.saleRate}
+                                bwMeta={bwMetaMap?.get(deal.id) ?? null}
+                              />
+                            </td>
+
+                            <td className="py-2 pl-1 pr-3 text-right">
+                              <ChevronDown
+                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                  open ? "rotate-180 text-[#e5be67]" : ""
+                                }`}
+                              />
+                            </td>
+                          </tr>
+
+                          {open && (
+                            <tr>
+                              <td colSpan={7} className="p-0">
+                                <div className="fv-det px-4 py-3 space-y-2.5 text-xs">
+                                  <OrderBookStrip itemId={deal.id} house="horde" />
+
+                                  <PriceHistoryChart
+                                    itemId={deal.id}
+                                    houseId={hordeHouseId}
+                                    summary={historyMap?.get(deal.id)}
+                                    currentFloor={deal.floor}
+                                    bwHouseId={bwHouseId}
+                                    bwSummary={bwHistoryMap?.get(deal.id)}
+                                    currentBwFloor={houseFloors?.get(deal.id)?.neutral ?? null}
+                                  />
+
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex flex-wrap items-center gap-5">
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Buy (Horde)
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.floor} size="sm" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Target (−5%)
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.netResale} size="sm" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#7fd693]">
+                                          Net profit
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.profit} size="sm" sign="+" tone="positive" />
+                                        </div>
+                                        {deal.estDepositDrag ? (
+                                          <div className="text-[10px] text-[#656e7d]">
+                                            −<Money value={deal.estDepositDrag} size="sm" tone="muted" /> deposit
+                                          </div>
+                                        ) : null}
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          14d Med
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money
+                                            value={deal.histMed14d ?? (deal.median || null)}
+                                            size="sm"
+                                            tone="muted"
+                                          />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">
+                                          BW
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money
+                                            value={houseFloors?.get(deal.id)?.neutral ?? null}
+                                            size="sm"
+                                            tone="gold"
+                                            emptyText="—"
+                                          />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#569bf0]">
+                                          Alliance
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.allianceFloor} size="sm" tone="muted" />
+                                        </div>
+                                      </div>
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <CopyButton text={deal.name} label="Copy name" size="sm" />
+                                      <a
+                                        href={`https://umbralmarket.com/forever/item/${deal.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                      >
+                                        Umbral <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <a
+                                        href={`https://www.wowhead.com/forever/item=${deal.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                      >
+                                        Wowhead <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleWatchlist(deal.id)}
+                                        className={`h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                                          watchlistSet.has(deal.id) ? "fv-pill-active" : "fv-btn-ghost"
+                                        }`}
+                                      >
+                                        <Star
+                                          className={`w-3 h-3 ${
+                                            watchlistSet.has(deal.id) ? "fill-[#e5be67]" : ""
+                                          }`}
+                                        />
+                                        {watchlistSet.has(deal.id) ? "Watched" : "Watch"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleIgnored(deal.id)}
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <EyeOff className="w-3 h-3" />
+                                        Hide
+                                      </button>
+                                    </div>
+                                  </div>
                                 </div>
-                              </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
 
-                              <div className="flex flex-wrap items-center gap-2">
-                                <CopyButton text={deal.name} label="Copy name" size="sm" />
-                                <a
-                                  href={`https://umbralmarket.com/forever/item/${deal.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  Umbral <ExternalLink className="w-3 h-3" />
-                                </a>
-                                <a
-                                  href={`https://www.wowhead.com/forever/item=${deal.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  Wowhead <ExternalLink className="w-3 h-3" />
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleWatchlist(deal.id)}
-                                  className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                                    watchlistSet.has(deal.id) ? "fv-pill-active" : "fv-btn-ghost"
-                                  }`}
-                                >
-                                  <Star className={`w-3.5 h-3.5 ${watchlistSet.has(deal.id) ? "fill-[#f3c95f]" : ""}`} />
-                                  {watchlistSet.has(deal.id) ? "Watched" : "Watch"}
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleIgnored(deal.id)}
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                  Hide
-                                </button>
-                              </div>
-                              </div>
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+              <span>
+                Showing {visible.length} of {filtered.length} gear snipes
+              </span>
+              {filtered.length > limit && (
+                <button
+                  type="button"
+                  onClick={() => setLimit(l => l + 50)}
+                  className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
+                >
+                  Show 50 more
+                </button>
               )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
-          <span>
-            Showing {visible.length} of {filtered.length} gear snipes
-          </span>
-          {filtered.length > limit && (
-            <button
-              type="button"
-              onClick={() => setLimit(l => l + 50)}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
-            >
-              Show 50 more
-            </button>
-          )}
-        </div>
-      </section>
+            </div>
+          </section>
         </>
       )}
     </div>

@@ -29,6 +29,7 @@ export interface TraderPrefs {
   useVendorReagents: boolean;
   hideSpikes: boolean;
   hideAllianceVendors: boolean;
+  arcaneSalvager: boolean;
   watchlistIds: number[];
   ignoredIds: number[];
   goalCheckedKeys: string[];
@@ -62,6 +63,7 @@ const DEFAULT_PREFS: TraderPrefs = {
   useVendorReagents: true,
   hideSpikes: false,
   hideAllianceVendors: true,
+  arcaneSalvager: false,
   watchlistIds: [],
   ignoredIds: [],
   goalCheckedKeys: [],
@@ -84,6 +86,7 @@ function loadPrefs(): TraderPrefs {
       useVendorReagents: parsed.useVendorReagents ?? true,
       hideSpikes: Boolean(parsed.hideSpikes),
       hideAllianceVendors: parsed.hideAllianceVendors ?? true,
+      arcaneSalvager: Boolean(parsed.arcaneSalvager),
       watchlistIds: Array.isArray(parsed.watchlistIds) ? parsed.watchlistIds.filter(Number.isInteger) : [],
       ignoredIds: Array.isArray(parsed.ignoredIds) ? parsed.ignoredIds.filter(Number.isInteger) : [],
       goalCheckedKeys: Array.isArray(parsed.goalCheckedKeys) ? parsed.goalCheckedKeys.map(String) : [],
@@ -157,6 +160,10 @@ export function useTraderPrefs() {
 
   const toggleHideAllianceVendors = useCallback(() => {
     setPrefs(p => ({ ...p, hideAllianceVendors: !p.hideAllianceVendors }));
+  }, []);
+
+  const toggleArcaneSalvager = useCallback(() => {
+    setPrefs(p => ({ ...p, arcaneSalvager: !p.arcaneSalvager }));
   }, []);
 
   const toggleWatchlist = useCallback((id: number) => {
@@ -294,6 +301,7 @@ export function useTraderPrefs() {
     toggleVendorReagents,
     toggleHideSpikes,
     toggleHideAllianceVendors,
+    toggleArcaneSalvager,
     toggleWatchlist,
     toggleIgnored,
     clearIgnored,

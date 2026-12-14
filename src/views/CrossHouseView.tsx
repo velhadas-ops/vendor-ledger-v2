@@ -23,15 +23,15 @@ import type {
   HouseScans
 } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { DeskHero } from "../components/DeskHero.tsx";
+import { DeskHero, DeskTabs, MetricStrip } from "../components/DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { OrderBookStrip } from "../components/OrderBookStrip.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { TransmuteArbRadar } from "../components/TransmuteArbRadar.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
-import { HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface CrossHouseViewProps {
   deals: CrossHouseDeal[];
@@ -62,9 +62,9 @@ type SortKey =
   | "neutral";
 
 const HOUSE_COLORS: Record<HouseKey, string> = {
-  horde: "text-[#e0503f]",
-  alliance: "text-[#4f93ea]",
-  neutral: "text-[#e0ad4a]"
+  horde: "text-[#f07a62]",
+  alliance: "text-[#569bf0]",
+  neutral: "text-[#e5be67]"
 };
 
 const SELLABILITY_BADGE: Record<
@@ -73,17 +73,17 @@ const SELLABILITY_BADGE: Record<
 > = {
   verified: {
     label: "Real buyer",
-    cls: "bg-[#8fd494]/12 text-[#9ee0ad] border-[#8fd494]/35",
+    cls: "bg-[#7fd693]/12 text-[#7fd693] border-[#7fd693]/35",
     icon: "check"
   },
   speculative: {
     label: "Thin / risky",
-    cls: "bg-[#f3c95f]/12 text-[#ffdf8e] border-[#f3c95f]/35",
+    cls: "bg-[#e5be67]/12 text-[#e5be67] border-[#e5be67]/35",
     icon: "warn"
   },
   ghost: {
     label: "Ghost trap",
-    cls: "bg-[#f07a62]/14 text-[#f59582] border-[#f07a62]/40",
+    cls: "bg-[#f07a62]/12 text-[#f07a62] border-[#f07a62]/35",
     icon: "ghost"
   }
 };
@@ -91,7 +91,11 @@ const SELLABILITY_BADGE: Record<
 function shortSellabilityHint(deal: CrossHouseDeal): string {
   if (deal.sellHouse === "neutral") {
     const otherName = deal.otherFactionHouse ? CROSS_HOUSES[deal.otherFactionHouse] : "Other";
-    if (deal.sellability === "ghost" && deal.otherFactionFloor !== null && deal.resale > deal.otherFactionFloor * 1.05) {
+    if (
+      deal.sellability === "ghost" &&
+      deal.otherFactionFloor !== null &&
+      deal.resale > deal.otherFactionFloor * 1.05
+    ) {
       return `${otherName} is ${copper(deal.otherFactionFloor)}`;
     }
     if (deal.otherFactionFloor === null) {
@@ -105,7 +109,7 @@ function shortSellabilityHint(deal: CrossHouseDeal): string {
   if (deal.sellAuctions === 0) {
     return `Unlisted ${CROSS_HOUSES[deal.sellHouse]} · 14d med`;
   }
-  return `${CROSS_HOUSES[deal.sellHouse]} AH · ${deal.sellAuctions} listed`;
+  return `${CROSS_HOUSES[deal.sellHouse]} · ${deal.sellAuctions} listed`;
 }
 
 export function CrossHouseView({
@@ -125,7 +129,10 @@ export function CrossHouseView({
   onOpenLookup
 }: CrossHouseViewProps) {
   const [deskTab, setDeskTab] = useSessionState<"routes" | "transmutes">("cross:tab", "routes");
-  const [itemKind, setItemKind] = useSessionState<"all" | "commodity" | "gear">("cross:kind", "all");
+  const [itemKind, setItemKind] = useSessionState<"all" | "commodity" | "gear">(
+    "cross:kind",
+    "all"
+  );
   const [route, setRoute] = useSessionState("cross:route", "horde");
   const [query, setQuery] = useSessionState("cross:query", "");
   const deferredQuery = useDeferredValue(query);
@@ -140,9 +147,9 @@ export function CrossHouseView({
   const [limit, setLimit] = useState(50);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
-  // High-ticket Rare/Epic BoE gear sells slower than herbs (0.5-4/d vs 50/d), so relax daily/stock caps in BoE Gear view
   const effectiveMinDaily = itemKind === "gear" ? Math.min(Number(minDaily) || 0, 0.5) : minDaily;
-  const effectiveMaxStock = itemKind === "gear" ? Math.max(Number(maxStockDays) || 15, 15) : maxStockDays;
+  const effectiveMaxStock =
+    itemKind === "gear" ? Math.max(Number(maxStockDays) || 15, 15) : maxStockDays;
 
   const filtered = useMemo(
     () =>
@@ -193,7 +200,6 @@ export function CrossHouseView({
     [deals, route, minProfit, minRoi, hideGhostListings, verifiedOnly, ignoredSet]
   );
 
-  // Count how many ghost traps exist under the exact same non-sellability filters so the user sees what was caught
   const routeStats = useMemo(() => {
     const allForFilters = filterCrossHouseDeals(deals, {
       query: deferredQuery,
@@ -270,7 +276,9 @@ export function CrossHouseView({
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
     else {
       setSort(col);
-      setDirection(["name", "stockDays", "horde", "alliance", "neutral"].includes(col) ? "asc" : "desc");
+      setDirection(
+        ["name", "stockDays", "horde", "alliance", "neutral"].includes(col) ? "asc" : "desc"
+      );
     }
   };
 
@@ -292,14 +300,11 @@ export function CrossHouseView({
   const visible = filtered.slice(0, limit);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <DeskHero
         icon={DESK_ICONS.cross}
-        eyebrow="EU PVP"
-        eyebrowRight="THREE-HOUSE BUYER VERIFICATION"
-        title="Cross-house arbitrage"
-        description="Cross-checks all three EU PvP houses to filter out Blackwater ghost listings priced above Alliance AH — surfacing only spreads where another faction actually has a reason to buy."
-        accentRgba="rgba(86,155,240,0.12)"
+        title="Cross-House Arbitrage"
+        description="Three-house EU PvP spreads verified against Alliance & Horde floors to filter Blackwater ghost traps."
         actions={
           <button
             type="button"
@@ -343,97 +348,77 @@ export function CrossHouseView({
                 ])
               )
             }
-            className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+            className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
           >
             <Download className="w-3.5 h-3.5" />
             Export CSV
           </button>
         }
       >
-        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REALISTIC ROUTES</div>
-            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#667080]">
-              {routeStats.verified.toLocaleString()} verified real buyers
-            </div>
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <DeskTabs
+              active={deskTab}
+              onChange={id => setDeskTab(id as "routes" | "transmutes")}
+              tabs={[
+                { id: "routes", label: "Horde ↔ BW Routes", count: filtered.length },
+                { id: "transmutes", label: "Transmutes & Staples" }
+              ]}
+            />
+
+            {deskTab === "routes" && (
+              <DeskTabs
+                active={itemKind}
+                onChange={id => setItemKind(id as "all" | "commodity" | "gear")}
+                tabs={[
+                  { id: "all", label: "All items" },
+                  { id: "commodity", label: "Commodities" },
+                  { id: "gear", label: "BoE Gear", count: gearArbCount }
+                ]}
+              />
+            )}
           </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SPREAD</div>
-            <div className="mt-1">
-              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
-            </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "Waiting for scans"}</div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">GHOST / SPIKE TRAPS</div>
-            <div className={`text-[21px] font-bold mt-0.5 tabular ${routeStats.ghost > 0 ? "text-[#f59582]" : "text-[#909aa8]"}`}>
-              {routeStats.ghost.toLocaleString()}
-            </div>
-            <div className="text-[11px] text-[#667080]">
-              {hideGhostListings ? "Blocked (overpriced / spiked)" : "Visible in table"}
-            </div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">SNAPSHOT ALIGNMENT</div>
-            <div className={`text-[17px] font-bold mt-1 ${error ? "text-[#f07a62]" : houseScans ? "text-[#8fd494]" : "text-[#909aa8]"}`}>
-              {error ? "Mismatch" : houseScans ? "Aligned" : loading ? "Loading…" : "Pending"}
-            </div>
-            <div className="text-[11px] text-[#667080]">
-              {houseScans ? `${new Date(houseScans.horde.ts * 1000).toLocaleTimeString()} · 5% / 15% cut` : "Requires same hour"}
-            </div>
-          </div>
+
+          <MetricStrip
+            items={[
+              {
+                label: "Routes",
+                value: filtered.length.toLocaleString(),
+                sub: `${routeStats.verified.toLocaleString()} verified`
+              },
+              {
+                label: "Best spread",
+                value: filtered[0] ? (
+                  <Money value={filtered[0].profit} size="sm" sign="+" tone="positive" />
+                ) : (
+                  "—"
+                ),
+                sub: filtered[0]?.name
+              },
+              {
+                label: "Ghost traps",
+                value: routeStats.ghost.toLocaleString(),
+                sub: hideGhostListings ? "blocked" : "shown"
+              },
+              {
+                label: "Snapshot",
+                value: error ? (
+                  <span className="text-[#f07a62]">Mismatch</span>
+                ) : houseScans ? (
+                  <span className="text-[#7fd693]">Aligned</span>
+                ) : loading ? (
+                  "Loading…"
+                ) : (
+                  "Pending"
+                ),
+                sub: houseScans
+                  ? new Date(houseScans.horde.ts * 1000).toLocaleTimeString()
+                  : undefined
+              }
+            ]}
+          />
         </div>
       </DeskHero>
-
-      {/* Clean Desk Mode Switcher: All Routes vs Transmutes & Staples */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="fv-inset p-1 rounded-[9px] inline-flex items-center gap-1">
-          <button
-            type="button"
-            onClick={() => setDeskTab("routes")}
-            className={`h-8 px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
-              deskTab === "routes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-            }`}
-          >
-            All cross-house routes ({filtered.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setDeskTab("transmutes")}
-            className={`h-8 px-3.5 rounded-[7px] font-ui text-[12.5px] font-semibold cursor-pointer ${
-              deskTab === "transmutes" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-            }`}
-          >
-            Transmutes &amp; high-velocity staples
-          </button>
-        </div>
-
-        {deskTab === "routes" && (
-          <div className="fv-inset p-1 rounded-[9px] inline-flex items-center gap-1 text-[11.5px]">
-            {(
-              [
-                ["all", "All items"],
-                ["commodity", "Commodities"],
-                ["gear", `Rare / Epic BoE Gear (${gearArbCount})`]
-              ] as const
-            ).map(([k, label]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => setItemKind(k)}
-                className={`h-7 px-2.5 rounded-[6px] font-semibold cursor-pointer ${
-                  itemKind === k
-                    ? "bg-[#c67df7]/20 text-[#e4c2ff] border border-[#c67df7]/40"
-                    : "text-[#909aa8] hover:text-[#f1efe9]"
-                }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
 
       {deskTab === "transmutes" ? (
         <TransmuteArbRadar
@@ -448,506 +433,573 @@ export function CrossHouseView({
       ) : (
         <>
           <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {[
-            ["horde", "Horde routes"],
-            ["horde-neutral", "Horde → Blackwater"],
-            ["neutral-horde", "Blackwater → Horde"],
-            ["all", "All routes"],
-            ["alliance-neutral", "Alliance → Blackwater"],
-            ["neutral-alliance", "Blackwater → Alliance"]
-          ].map(([key, label]) => {
-            const count = routeCounts[key] ?? 0;
-            return (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {[
+                ["horde", "Horde routes"],
+                ["horde-neutral", "Horde → BW"],
+                ["neutral-horde", "BW → Horde"],
+                ["all", "All"],
+                ["alliance-neutral", "Ally → BW"],
+                ["neutral-alliance", "BW → Ally"]
+              ].map(([key, label]) => {
+                const count = routeCounts[key] ?? 0;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setRoute(key)}
+                    className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                      route === key ? "fv-pill-active" : "fv-pill"
+                    }`}
+                  >
+                    <span>{label}</span>
+                    <span className="text-[10.5px] opacity-75 tabular">{count}</span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
-                key={key}
                 type="button"
-                onClick={() => setRoute(key)}
-                className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                  route === key ? "fv-pill-active" : "fv-pill"
+                onClick={() => setHideGhostListings(v => !v)}
+                title="Hides Blackwater listings priced above the other faction's AH and spike traps."
+                className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                  hideGhostListings ? "fv-pill-active" : "fv-pill"
                 }`}
               >
-                <span>{label}</span>
-                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10.5px] tabular leading-none">
-                  {count}
-                </span>
+                <ShieldCheck className="w-3.5 h-3.5" />
+                <span>Hide ghost traps</span>
+                {routeStats.ghost > 0 && (
+                  <span className="text-[10.5px] opacity-75 tabular">{routeStats.ghost}</span>
+                )}
               </button>
-            );
-          })}
-        </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
-          <button
-            type="button"
-            onClick={() => setHideGhostListings(v => !v)}
-            title="Hides Blackwater listings priced above the other faction's AH, spiked prices, and lone scalper traps."
-            className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-              hideGhostListings
-                ? "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/40"
-                : "fv-pill text-[#909aa8]"
-            }`}
-          >
-            <ShieldCheck className="w-3.5 h-3.5" />
-            <span>Hide ghost traps</span>
-            {routeStats.ghost > 0 && (
-              <span className="px-1.5 py-0.5 rounded bg-black/30 text-[10.5px] tabular">
-                {routeStats.ghost}
-              </span>
+              <button
+                type="button"
+                onClick={() => setVerifiedOnly(v => !v)}
+                title="Only trades with verified buyer demand"
+                className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                  verifiedOnly ? "fv-pill-active" : "fv-pill"
+                }`}
+              >
+                <span>Real buyers</span>
+                <span className="text-[10.5px] opacity-75 tabular">{routeStats.verified}</span>
+              </button>
+            </div>
+          </div>
+
+          <section className="fv-panel overflow-hidden">
+            {error && (
+              <div className="px-3.5 py-2 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
+                {error}
+              </div>
             )}
-          </button>
 
-          <button
-            type="button"
-            onClick={() => setVerifiedOnly(v => !v)}
-            title="Only show trades with verified buyer demand (cheaper than or unlisted on the other faction AH, ≥3 listings, ≥35% sell rate)."
-            className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold inline-flex items-center gap-1.5 cursor-pointer border transition-colors ${
-              verifiedOnly
-                ? "fv-pill-active"
-                : "fv-pill text-[#c5cbd6]"
-            }`}
-          >
-            <span>Real buyers only</span>
-            <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10.5px] tabular">
-              {routeStats.verified}
-            </span>
-          </button>
-        </div>
-      </div>
+            <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+              <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
+                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <input
+                  type="search"
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="Search items by name or ID…"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                />
+              </div>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min profit (g)</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="0.25"
+                  value={minProfit}
+                  onChange={e => setMinProfit(e.target.value)}
+                  className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min ROI %</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="5"
+                  value={minRoi}
+                  onChange={e => setMinRoi(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Min /d</span>
+                <input
+                  type="number"
+                  min={0}
+                  step="1"
+                  value={minDaily}
+                  onChange={e => setMinDaily(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <label className="inline-flex items-center gap-1.5">
+                <span>Max stock (d)</span>
+                <input
+                  type="number"
+                  min={0.1}
+                  step="0.5"
+                  value={maxStockDays}
+                  onChange={e => setMaxStockDays(e.target.value)}
+                  className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+                />
+              </label>
+              <button
+                type="button"
+                onClick={reset}
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ml-auto"
+              >
+                <RotateCcw className="w-3 h-3" />
+                Reset
+              </button>
+            </div>
 
-      <section className="fv-panel overflow-hidden">
-        {error && (
-          <div className="px-4 py-2.5 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
-            {error}
-          </div>
-        )}
-
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
-          <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
-            <input
-              type="search"
-              value={query}
-              onChange={e => setQuery(e.target.value)}
-              placeholder="Search cross-house items by name or ID…"
-              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
-            />
-          </div>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min profit (g)</span>
-            <input
-              type="number"
-              min={0}
-              step="0.25"
-              value={minProfit}
-              onChange={e => setMinProfit(e.target.value)}
-              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min ROI %</span>
-            <input
-              type="number"
-              min={0}
-              step="5"
-              value={minRoi}
-              onChange={e => setMinRoi(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Min sales/d</span>
-            <input
-              type="number"
-              min={0}
-              step="1"
-              value={minDaily}
-              onChange={e => setMinDaily(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <label className="inline-flex items-center gap-1.5">
-            <span>Max stock (d)</span>
-            <input
-              type="number"
-              min={0.1}
-              step="0.5"
-              value={maxStockDays}
-              onChange={e => setMaxStockDays(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-            />
-          </label>
-          <button
-            type="button"
-            onClick={reset}
-            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
-          >
-            <RotateCcw className="w-3 h-3" />
-            Reset
-          </button>
-        </div>
-
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[860px]">
-            <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-2 text-left">
-                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[104px]">
-                  <button type="button" onClick={() => toggleSort("horde")} className="inline-flex items-center gap-1 hover:text-[#e0503f] cursor-pointer">
-                    <WowIcon icon={HOUSE_ICONS.horde} size={14} ring="horde" />
-                    <span>HORDE</span>
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[108px]">
-                  <button type="button" onClick={() => toggleSort("neutral")} className="inline-flex items-center gap-1 hover:text-[#e0ad4a] cursor-pointer">
-                    <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="neutral" />
-                    <span>BH</span>
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[104px] hidden lg:table-cell">
-                  <button type="button" onClick={() => toggleSort("alliance")} className="inline-flex items-center gap-1 hover:text-[#4f93ea] cursor-pointer">
-                    <WowIcon icon={HOUSE_ICONS.alliance} size={14} ring="alliance" />
-                    <span>ALLIANCE</span>
-                  </button>
-                </th>
-                <th className="py-3 px-2.5 text-left w-[195px]">
-                  <button type="button" onClick={() => toggleSort("sellability")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    ROUTE &amp; BUYER CHECK {sort === "sellability" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[124px]">
-                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-2 text-right w-[104px]">
-                  <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 pl-1 pr-3 w-7" />
-              </tr>
-            </thead>
-            <tbody>
-              {loading && !deals.length ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
-                    Loading Alliance, Horde, and Blackwater snapshots…
-                  </td>
-                </tr>
-              ) : !visible.length ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
-                    <div>No realistic cross-house routes match these filters.</div>
-                    {hideGhostListings && routeStats.ghost > 0 && (
-                      <div className="text-xs text-[#667080] mt-1">
-                        {routeStats.ghost} overpriced Blackwater ghost {routeStats.ghost === 1 ? "trap was" : "traps were"} hidden. Try lowering Min profit or toggling off Real buyers only.
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ) : (
-                visible.map(deal => {
-                  const key = `${deal.id}-${deal.buyHouse}-${deal.sellHouse}`;
-                  const open = expandedKey === key;
-                  const badge = SELLABILITY_BADGE[deal.sellability];
-                  return (
-                    <Fragment key={key}>
-                      <tr
-                        onClick={() => setExpandedKey(open ? null : key)}
-                        className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse min-w-[840px]">
+                <thead>
+                  <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                    <th className="py-2.5 pl-3.5 pr-2 text-left">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("name")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "name" ? "text-[#e5be67]" : ""}`}
                       >
-                        <td className="py-2.5 pl-4 pr-2 max-w-[260px]">
-                          <div
-                            data-item-id={deal.id}
-                            data-item-name={deal.name}
-                            data-item-quality={deal.quality}
-                            data-item-icon={deal.icon}
-                            className="flex items-center gap-2.5 min-w-0"
+                        ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[100px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("horde")}
+                        className="text-[#f07a62] hover:opacity-80 cursor-pointer"
+                      >
+                        HORDE {sort === "horde" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[104px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("neutral")}
+                        className="text-[#e5be67] hover:opacity-80 cursor-pointer"
+                      >
+                        BW {sort === "neutral" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[100px] hidden lg:table-cell">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("alliance")}
+                        className="text-[#569bf0] hover:opacity-80 cursor-pointer"
+                      >
+                        ALLIANCE {sort === "alliance" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2.5 text-left w-[195px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("sellability")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "sellability" ? "text-[#e5be67]" : ""}`}
+                      >
+                        ROUTE {sort === "sellability" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[122px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("profit")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "profit" ? "text-[#e5be67]" : ""}`}
+                      >
+                        PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 px-2 text-right w-[106px]">
+                      <button
+                        type="button"
+                        onClick={() => toggleSort("demand")}
+                        className={`hover:text-[#e5be67] cursor-pointer ${sort === "demand" ? "text-[#e5be67]" : ""}`}
+                      >
+                        SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
+                      </button>
+                    </th>
+                    <th className="py-2.5 pl-1 pr-3 w-7" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {loading && !deals.length ? (
+                    <tr>
+                      <td colSpan={8} className="py-10 text-center text-xs text-[#8c95a4]">
+                        Loading Alliance, Horde, and Blackwater snapshots…
+                      </td>
+                    </tr>
+                  ) : !visible.length ? (
+                    <tr>
+                      <td colSpan={8} className="py-10 text-center text-xs text-[#8c95a4]">
+                        <div>No realistic cross-house routes match these filters.</div>
+                        {hideGhostListings && routeStats.ghost > 0 && (
+                          <div className="text-[11px] text-[#656e7d] mt-1">
+                            {routeStats.ghost} overpriced Blackwater ghost{" "}
+                            {routeStats.ghost === 1 ? "trap" : "traps"} hidden.
+                          </div>
+                        )}
+                      </td>
+                    </tr>
+                  ) : (
+                    visible.map(deal => {
+                      const key = `${deal.id}-${deal.buyHouse}-${deal.sellHouse}`;
+                      const open = expandedKey === key;
+                      const badge = SELLABILITY_BADGE[deal.sellability];
+                      return (
+                        <Fragment key={key}>
+                          <tr
+                            onClick={() => setExpandedKey(open ? null : key)}
+                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                           >
-                            <ItemIcon icon={deal.icon} quality={deal.quality} category={deal.category} />
-                            <div className="min-w-0">
-                              <div className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}>
-                                {deal.name}
-                              </div>
-                              <div className="text-[10.5px] text-[#667080] flex items-center gap-1.5">
-                                <span>#{deal.id}</span>
-                                {deal.isGear && (
-                                  <span className="px-1 py-[0.5px] rounded-[3px] text-[9.5px] font-semibold bg-[#c67df7]/14 text-[#dcb2fb] border border-[#c67df7]/30">
-                                    BoE Gear
-                                  </span>
-                                )}
-                              </div>
-                            </div>
-                          </div>
-                        </td>
-
-                        {(["horde", "neutral", "alliance"] as HouseKey[]).map(h => (
-                          <td
-                            key={h}
-                            className={`py-2.5 px-2 text-right align-middle whitespace-nowrap ${h === "alliance" ? "hidden lg:table-cell" : ""}`}
-                          >
-                            <div
-                              className={`inline-block px-1.5 py-0.5 rounded ${
-                                h === deal.buyHouse
-                                  ? "bg-[#8fd494]/10 border border-[#8fd494]/25"
-                                  : h === deal.sellHouse
-                                    ? "bg-[#f3c95f]/10 border border-[#f3c95f]/25"
-                                    : ""
-                              }`}
-                            >
-                              {deal.prices[h] !== null ? (
-                                <Money value={deal.prices[h]} size="sm" />
-                              ) : (
-                                <span className="text-[11px] font-medium text-[#667080]">Unlisted</span>
-                              )}
-                            </div>
-                          </td>
-                        ))}
-
-                        <td className="py-2.5 px-2.5 align-middle">
-                          <div className="flex items-center gap-1.5 flex-wrap">
-                            <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold whitespace-nowrap">
-                              <span className={HOUSE_COLORS[deal.buyHouse]}>{CROSS_HOUSES[deal.buyHouse]}</span>
-                              <ArrowRight className="w-3 h-3 text-[#667080]" />
-                              <span className={HOUSE_COLORS[deal.sellHouse]}>{CROSS_HOUSES[deal.sellHouse]}</span>
-                            </span>
-                            <span
-                              title={deal.sellabilityReason}
-                              className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10px] font-semibold leading-none ${badge.cls}`}
-                            >
-                              {badge.icon === "check" && <ShieldCheck className="w-2.5 h-2.5 shrink-0" />}
-                              {badge.icon === "warn" && <AlertTriangle className="w-2.5 h-2.5 shrink-0" />}
-                              {badge.icon === "ghost" && <ShieldAlert className="w-2.5 h-2.5 shrink-0" />}
-                              <span>{badge.label}</span>
-                            </span>
-                          </div>
-                          <div className="text-[10.5px] text-[#909aa8] mt-0.5 truncate max-w-[190px]" title={deal.sellabilityReason}>
-                            {shortSellabilityHint(deal)} · {deal.cutPercent}% cut
-                          </div>
-                        </td>
-
-                        <td className="py-2.5 px-2 text-right align-middle whitespace-nowrap">
-                          <ProfitCell profit={deal.profit} roi={deal.roi} />
-                        </td>
-
-                        <td className="py-2.5 px-2 text-right align-middle whitespace-nowrap">
-                          {deal.sellHouse === "neutral" && bwMetaMap?.get(deal.id) ? (
-                            (() => {
-                              const bm = bwMetaMap.get(deal.id)!;
-                              const toneCls =
-                                bm.sellTone === "fast" || bm.sellTone === "steady"
-                                  ? "text-[#8fd494]"
-                                  : bm.sellTone === "slow"
-                                    ? "text-[#d9b066]"
-                                    : bm.sellTone === "dead"
-                                      ? "text-[#d99789]"
-                                      : "text-[#667080]";
-                              return (
-                                <div className="inline-flex flex-col items-end" title={bm.reason}>
-                                  <span className={`text-[11px] font-bold tabular ${toneCls}`}>
-                                    {bm.sellLabel}
-                                  </span>
-                                  <span className="text-[10px] text-[#788290] tabular">
-                                    {deal.stockQty.toLocaleString()} BW qty · {bm.daysListed14d}/14d
-                                  </span>
-                                </div>
-                              );
-                            })()
-                          ) : (
-                            <StockSpeed
-                              demand={deal.demand}
-                              stockDays={deal.stockDays}
-                              stockQty={deal.stockQty}
-                              bwMeta={bwMetaMap?.get(deal.id) ?? null}
-                            />
-                          )}
-                        </td>
-
-                        <td className="py-2.5 pl-1 pr-3 text-right">
-                          <ChevronDown
-                            className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                              open ? "rotate-180 text-[#f3c95f]" : ""
-                            }`}
-                          />
-                        </td>
-                      </tr>
-                      {open && (
-                        <tr>
-                          <td colSpan={8} className="p-0">
-                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                            <td className="py-2 pl-3.5 pr-2 max-w-[260px]">
                               <div
-                                className={`px-3 py-2 rounded-[7px] border inline-flex items-center gap-2 text-xs font-medium ${badge.cls}`}
+                                data-item-id={deal.id}
+                                data-item-name={deal.name}
+                                data-item-quality={deal.quality}
+                                data-item-icon={deal.icon}
+                                className="flex items-center gap-2.5 min-w-0"
                               >
-                                {badge.icon === "check" && <ShieldCheck className="w-4 h-4 shrink-0" />}
-                                {badge.icon === "warn" && <AlertTriangle className="w-4 h-4 shrink-0" />}
-                                {badge.icon === "ghost" && <ShieldAlert className="w-4 h-4 shrink-0" />}
-                                <span>
-                                  <strong>{badge.label}:</strong> {deal.sellabilityReason}
+                                <ItemIcon
+                                  icon={deal.icon}
+                                  quality={deal.quality}
+                                  category={deal.category}
+                                />
+                                <div className="min-w-0">
+                                  <div
+                                    className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(deal.quality)}`}
+                                  >
+                                    {deal.name}
+                                  </div>
+                                  <div className="text-[10.5px] text-[#656e7d] flex items-center gap-1.5">
+                                    <span>#{deal.id}</span>
+                                    {deal.isGear && (
+                                      <span className="text-[#c67df7]">· BoE Gear</span>
+                                    )}
+                                  </div>
+                                </div>
+                              </div>
+                            </td>
+
+                            {(["horde", "neutral", "alliance"] as HouseKey[]).map(h => (
+                              <td
+                                key={h}
+                                className={`py-2 px-2 text-right align-middle whitespace-nowrap ${
+                                  h === "alliance" ? "hidden lg:table-cell" : ""
+                                }`}
+                              >
+                                <div
+                                  className={`inline-block px-1.5 py-0.5 rounded-[4px] ${
+                                    h === deal.buyHouse
+                                      ? "bg-[#7fd693]/10 border border-[#7fd693]/25"
+                                      : h === deal.sellHouse
+                                        ? "bg-[#e5be67]/10 border border-[#e5be67]/25"
+                                        : ""
+                                  }`}
+                                >
+                                  {deal.prices[h] !== null ? (
+                                    <Money value={deal.prices[h]} size="sm" />
+                                  ) : (
+                                    <span className="text-[11px] text-[#656e7d]">—</span>
+                                  )}
+                                </div>
+                              </td>
+                            ))}
+
+                            <td className="py-2 px-2.5 align-middle">
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span className="inline-flex items-center gap-1 text-[11.5px] font-semibold whitespace-nowrap">
+                                  <span className={HOUSE_COLORS[deal.buyHouse]}>
+                                    {CROSS_HOUSES[deal.buyHouse]}
+                                  </span>
+                                  <ArrowRight className="w-3 h-3 text-[#656e7d]" />
+                                  <span className={HOUSE_COLORS[deal.sellHouse]}>
+                                    {CROSS_HOUSES[deal.sellHouse]}
+                                  </span>
+                                </span>
+                                <span
+                                  title={deal.sellabilityReason}
+                                  className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10px] font-semibold leading-none ${badge.cls}`}
+                                >
+                                  {badge.icon === "check" && (
+                                    <ShieldCheck className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  {badge.icon === "warn" && (
+                                    <AlertTriangle className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  {badge.icon === "ghost" && (
+                                    <ShieldAlert className="w-2.5 h-2.5 shrink-0" />
+                                  )}
+                                  <span>{badge.label}</span>
                                 </span>
                               </div>
-
-                              <div className="flex flex-wrap items-center justify-between gap-4">
-                                <div className="flex flex-wrap items-center gap-6">
-                                  <div>
-                                    <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                      Buy ({CROSS_HOUSES[deal.buyHouse]})
-                                    </div>
-                                    <div className="mt-1"><Money value={deal.buy} /></div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                      Sell ({CROSS_HOUSES[deal.sellHouse]} after {deal.cutPercent}%)
-                                    </div>
-                                    <div className="mt-1"><Money value={deal.resaleAfterCut} /></div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Net / unit</div>
-                                    <div className="mt-1"><Money value={deal.profit} sign="+" tone="positive" /></div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                      Buy stock ({CROSS_HOUSES[deal.buyHouse]})
-                                    </div>
-                                    <div className="mt-1 font-semibold text-[#f1efe9] tabular">
-                                      {deal.buyAuctions} auctions · {deal.buyQty.toLocaleString()} qty
-                                    </div>
-                                  </div>
-                                  <div>
-                                    <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Dest. depth</div>
-                                    <div className="mt-1 font-semibold text-[#f1efe9] tabular">
-                                      {deal.sellAuctions} auctions · {deal.stockQty.toLocaleString()} qty
-                                    </div>
-                                  </div>
-                                  {deal.saleRate !== null && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Sell rate</div>
-                                      <div className="mt-1 font-semibold text-[#f1efe9] tabular">
-                                        {Math.round(deal.saleRate * 100)}%
-                                      </div>
-                                    </div>
-                                  )}
-                                  {deal.market !== null && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                        {CROSS_HOUSES[deal.sellHouse]} market
-                                      </div>
-                                      <div className="mt-1"><Money value={deal.market} size="sm" /></div>
-                                    </div>
-                                  )}
-                                  {deal.med14d && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#c9a36b]">Horde 14d med</div>
-                                      <div className="mt-1"><Money value={deal.med14d} size="sm" tone="gold" /></div>
-                                    </div>
-                                  )}
-                                  {deal.bwMed14d && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">BW 14d med</div>
-                                      <div className="mt-1"><Money value={deal.bwMed14d} size="sm" tone="gold" /></div>
-                                    </div>
-                                  )}
-                                  {deal.bwActivityTier && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">BW 14d churn</div>
-                                      <div className="mt-1 font-semibold text-[#f1efe9] tabular">
-                                        ~{(deal.bwDailyChurn ?? 0).toFixed(1)}/d ({deal.bwDaysListed14d ?? 0}/14d)
-                                      </div>
-                                    </div>
-                                  )}
-                                  {deal.deposit24h && (
-                                    <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">
-                                        24h deposit{deal.sellHouse === "neutral" ? " (BW 3×)" : ""}
-                                      </div>
-                                      <div className="mt-1">
-                                        <Money
-                                          value={deal.deposit24h}
-                                          size="sm"
-                                          tone={deal.deposit24h >= deal.profit * 0.4 ? "negative" : "muted"}
-                                        />
-                                      </div>
-                                    </div>
-                                  )}
-                                </div>
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <a
-                                    href={`https://umbralmarket.com/forever/item/${deal.id}`}
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    Umbral <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                  <a
-                                    href="https://bootybaybroker.com/forever/arbitrage?region=eu&realm=camwow-eu4-realm-2-pvp"
-                                    target="_blank"
-                                    rel="noopener noreferrer"
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                  >
-                                    Booty Bay Broker <ExternalLink className="w-3 h-3" />
-                                  </a>
-                                  <button
-                                    type="button"
-                                    onClick={() => onToggleWatchlist(deal.id)}
-                                    className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                                      watchlistSet.has(deal.id) ? "fv-pill-active" : "fv-btn-ghost"
-                                    }`}
-                                  >
-                                    <Star className={`w-3.5 h-3.5 ${watchlistSet.has(deal.id) ? "fill-[#f3c95f]" : ""}`} />
-                                    {watchlistSet.has(deal.id) ? "Watched" : "Watch"}
-                                  </button>
-                                  <button
-                                    type="button"
-                                    onClick={() => onToggleIgnored(deal.id)}
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                  >
-                                    <EyeOff className="w-3.5 h-3.5" />
-                                    Hide
-                                  </button>
-                                </div>
+                              <div
+                                className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate max-w-[190px]"
+                                title={deal.sellabilityReason}
+                              >
+                                {shortSellabilityHint(deal)} · {deal.cutPercent}% cut
                               </div>
+                            </td>
 
-                              <PriceHistoryChart
-                                itemId={deal.id}
-                                houseId={hordeHouseId}
-                                summary={historyMap?.get(deal.id) ?? null}
-                                currentFloor={deal.prices.horde}
-                                bwHouseId={bwHouseId}
-                                bwSummary={bwHistoryMap?.get(deal.id) ?? null}
-                                currentBwFloor={deal.prices.neutral}
-                                defaultHouse={deal.sellHouse === "neutral" ? "bw" : "horde"}
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              <ProfitCell profit={deal.profit} roi={deal.roi} />
+                            </td>
+
+                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                              {deal.sellHouse === "neutral" && bwMetaMap?.get(deal.id) ? (
+                                (() => {
+                                  const bm = bwMetaMap.get(deal.id)!;
+                                  const toneCls =
+                                    bm.sellTone === "fast" || bm.sellTone === "steady"
+                                      ? "text-[#7fd693]"
+                                      : bm.sellTone === "slow"
+                                        ? "text-[#e5be67]"
+                                        : bm.sellTone === "dead"
+                                          ? "text-[#f07a62]"
+                                          : "text-[#656e7d]";
+                                  return (
+                                    <div className="inline-flex flex-col items-end" title={bm.reason}>
+                                      <span className={`text-[11px] font-semibold tabular ${toneCls}`}>
+                                        {bm.sellLabel}
+                                      </span>
+                                      <span className="text-[10px] text-[#656e7d] tabular">
+                                        {deal.stockQty.toLocaleString()} BW · {bm.daysListed14d}/14d
+                                      </span>
+                                    </div>
+                                  );
+                                })()
+                              ) : (
+                                <StockSpeed
+                                  demand={deal.demand}
+                                  stockDays={deal.stockDays}
+                                  stockQty={deal.stockQty}
+                                  bwMeta={bwMetaMap?.get(deal.id) ?? null}
+                                />
+                              )}
+                            </td>
+
+                            <td className="py-2 pl-1 pr-3 text-right">
+                              <ChevronDown
+                                className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                  open ? "rotate-180 text-[#e5be67]" : ""
+                                }`}
                               />
-                            </div>
-                          </td>
-                        </tr>
-                      )}
-                    </Fragment>
-                  );
-                })
-              )}
-            </tbody>
-          </table>
-        </div>
+                            </td>
+                          </tr>
+                          {open && (
+                            <tr>
+                              <td colSpan={8} className="p-0">
+                                <div className="fv-det px-4 py-3 space-y-2.5 text-xs">
+                                  <OrderBookStrip itemId={deal.id} house={deal.buyHouse} />
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
-          <span>
-            Showing {visible.length} of {filtered.length} routes
-          </span>
-          {filtered.length > limit && (
-            <button
-              type="button"
-              onClick={() => setLimit(l => l + 50)}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
-            >
-              Show 50 more
-            </button>
-          )}
-        </div>
-      </section>
+                                  <div
+                                    className={`px-2.5 py-1.5 rounded-[6px] border inline-flex items-center gap-2 text-xs font-medium ${badge.cls}`}
+                                  >
+                                    {badge.icon === "check" && (
+                                      <ShieldCheck className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    {badge.icon === "warn" && (
+                                      <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    {badge.icon === "ghost" && (
+                                      <ShieldAlert className="w-3.5 h-3.5 shrink-0" />
+                                    )}
+                                    <span>
+                                      <strong>{badge.label}:</strong> {deal.sellabilityReason}
+                                    </span>
+                                  </div>
+
+                                  <div className="flex flex-wrap items-center justify-between gap-3">
+                                    <div className="flex flex-wrap items-center gap-5">
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Buy ({CROSS_HOUSES[deal.buyHouse]})
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.buy} size="sm" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Sell ({CROSS_HOUSES[deal.sellHouse]} −{deal.cutPercent}%)
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.resaleAfterCut} size="sm" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#7fd693]">
+                                          Net / unit
+                                        </div>
+                                        <div className="mt-0.5">
+                                          <Money value={deal.profit} size="sm" sign="+" tone="positive" />
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Buy depth
+                                        </div>
+                                        <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
+                                          {deal.buyAuctions} · {deal.buyQty.toLocaleString()} qty
+                                        </div>
+                                      </div>
+                                      <div>
+                                        <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                          Dest depth
+                                        </div>
+                                        <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
+                                          {deal.sellAuctions} · {deal.stockQty.toLocaleString()} qty
+                                        </div>
+                                      </div>
+                                      {deal.saleRate !== null && (
+                                        <div>
+                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                            Sell rate
+                                          </div>
+                                          <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
+                                            {Math.round(deal.saleRate * 100)}%
+                                          </div>
+                                        </div>
+                                      )}
+                                      {deal.med14d && (
+                                        <div>
+                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                            Horde 14d
+                                          </div>
+                                          <div className="mt-0.5">
+                                            <Money value={deal.med14d} size="sm" tone="gold" />
+                                          </div>
+                                        </div>
+                                      )}
+                                      {deal.bwMed14d && (
+                                        <div>
+                                          <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">
+                                            BW 14d
+                                          </div>
+                                          <div className="mt-0.5">
+                                            <Money value={deal.bwMed14d} size="sm" tone="gold" />
+                                          </div>
+                                        </div>
+                                      )}
+                                      {deal.bwActivityTier && (
+                                        <div>
+                                          <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">
+                                            BW churn
+                                          </div>
+                                          <div className="mt-0.5 font-medium text-[#f1efe9] tabular">
+                                            ~{(deal.bwDailyChurn ?? 0).toFixed(1)}/d (
+                                            {deal.bwDaysListed14d ?? 0}/14d)
+                                          </div>
+                                        </div>
+                                      )}
+                                      {deal.deposit24h && (
+                                        <div>
+                                          <div className="text-[10px] uppercase tracking-wider text-[#8c95a4]">
+                                            24h dep{deal.sellHouse === "neutral" ? " (3×)" : ""}
+                                          </div>
+                                          <div className="mt-0.5">
+                                            <Money
+                                              value={deal.deposit24h}
+                                              size="sm"
+                                              tone={
+                                                deal.deposit24h >= deal.profit * 0.4
+                                                  ? "negative"
+                                                  : "muted"
+                                              }
+                                            />
+                                          </div>
+                                        </div>
+                                      )}
+                                    </div>
+
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <a
+                                        href={`https://umbralmarket.com/forever/item/${deal.id}`}
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                      >
+                                        Umbral <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <a
+                                        href="https://bootybaybroker.com/forever/arbitrage?region=eu&realm=camwow-eu4-realm-2-pvp"
+                                        target="_blank"
+                                        rel="noopener noreferrer"
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                      >
+                                        BB Broker <ExternalLink className="w-3 h-3" />
+                                      </a>
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleWatchlist(deal.id)}
+                                        className={`h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                                          watchlistSet.has(deal.id) ? "fv-pill-active" : "fv-btn-ghost"
+                                        }`}
+                                      >
+                                        <Star
+                                          className={`w-3 h-3 ${
+                                            watchlistSet.has(deal.id) ? "fill-[#e5be67]" : ""
+                                          }`}
+                                        />
+                                        {watchlistSet.has(deal.id) ? "Watched" : "Watch"}
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={() => onToggleIgnored(deal.id)}
+                                        className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                      >
+                                        <EyeOff className="w-3 h-3" />
+                                        Hide
+                                      </button>
+                                    </div>
+                                  </div>
+
+                                  <PriceHistoryChart
+                                    itemId={deal.id}
+                                    houseId={hordeHouseId}
+                                    summary={historyMap?.get(deal.id) ?? null}
+                                    currentFloor={deal.prices.horde}
+                                    bwHouseId={bwHouseId}
+                                    bwSummary={bwHistoryMap?.get(deal.id) ?? null}
+                                    currentBwFloor={deal.prices.neutral}
+                                    defaultHouse={deal.sellHouse === "neutral" ? "bw" : "horde"}
+                                  />
+                                </div>
+                              </td>
+                            </tr>
+                          )}
+                        </Fragment>
+                      );
+                    })
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+              <span>
+                Showing {visible.length} of {filtered.length} routes
+              </span>
+              {filtered.length > limit && (
+                <button
+                  type="button"
+                  onClick={() => setLimit(l => l + 50)}
+                  className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
+                >
+                  Show 50 more
+                </button>
+              )}
+            </div>
+          </section>
         </>
       )}
     </div>

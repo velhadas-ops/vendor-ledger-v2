@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import sellbacksJson from "../public/vendor-sell-values.json";
 import vendorsJson from "../public/vendor-items.json";
-import { buildCraftingDeals, filterCraftingDeals, sharedCooldownGroupFor } from "../src/domain/crafting.ts";
+import { auctionatorToScan } from "../src/domain/auctionator.ts";
+import {
+  buildCraftingDeals,
+  CRAFT_GEAR_META,
+  deriveRecipeSkill,
+  filterCraftingDeals,
+  sharedCooldownGroupFor
+} from "../src/domain/crafting.ts";
 import { CLASSIC_COOLDOWNS, evaluateCooldowns } from "../src/domain/cooldowns.ts";
 import { ALL_CRAFTSMAN_WRITS } from "../src/domain/craftsmanWrits.ts";
 import { buildCrossHouseDeals, filterCrossHouseDeals } from "../src/domain/crossHouse.ts";
-import { extractDeMatPrices } from "../src/domain/disenchant.ts";
+import {
+  buildCraftDisenchantShuffles,
+  buildDisenchantSnipes,
+  computeExpectedDeValue,
+  extractDeMatPrices,
+  filterDisenchantDeals
+} from "../src/domain/disenchant.ts";
 import { buildDurotarSupplyReport } from "../src/domain/durotarSupply.ts";
 import { DMF_SPECIAL_ITEMS } from "../src/domain/events.ts";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
@@ -196,13 +209,13 @@ describe("Deep-dive audit regressions", () => {
     expect(u2w.hordeNet).toBe(Math.floor(50_000 * 0.95));
   });
 
-  it("blocks Helenia Olden (4897), marks all 37 rare spawns as limitedStock, caps DE mats at 1.05x med14d, and rejects Market Dip falling knives & slow Sniper hot tiers", () => {
+  it("blocks Helenia Olden (4897), marks all 37 rare spawns as limitedStock, caps DE mats at 1.15x max(med14d, avg7d), and rejects Market Dip falling knives & slow Sniper hot tiers", () => {
     expect(isLikelyAllianceOnlyVendor(4897, 2, 12239)).toBe(true);
     for (const spawn of RARE_VENDOR_SPAWNS) {
       expect(isLimitedStockVendorItem(spawn.id)).toBe(true);
     }
 
-    // DE mat 1.05x cap: Nexus Crystal live 68g vs 58.9g med14d -> capped to ~61.85g
+    // DE mat 1.15x cap: Nexus Crystal live 68g vs 58.9g med14d -> capped to round(58.9g * 1.15) = 67.735g
     const startSec = Math.floor(Date.UTC(2026, 10, 20) / 1000);
     const days = Array.from({ length: 14 }, (_, i) => startSec + i * 86400);
     const histMap = buildHistoryMap({
@@ -229,7 +242,7 @@ describe("Deep-dive audit regressions", () => {
     };
 
     const dePrices = extractDeMatPrices(scan, histMap);
-    expect(dePrices.get(20725)).toBe(Math.round(589_000 * 1.05));
+    expect(dePrices.get(20725)).toBe(Math.round(589_000 * 1.15));
 
     const dips = buildHistoricalDipDeals(scan, histMap);
     expect(dips.some(d => d.id === 252939)).toBe(false);
@@ -597,5 +610,500 @@ describe("Deep-dive audit regressions", () => {
     );
     const sellLine = tip.lines.find(l => l.tone === "sellprice");
     expect(sellLine?.copperValue).toBe(5_000);
+  });
+
+  it("enforces local-scan crafting spike parity, Bottomless Bag troll guard, self-crafted sub-mats, and skill=null yellow/grey fallback", () => {
+    const startSec = Math.floor(Date.UTC(2026, 10, 20) / 1000);
+    const days = Array.from({ length: 14 }, (_, i) => startSec + i * 86400);
+    const histMap = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        // Goblin Jumper Cables XL: steady 5g 14d median, temporarily reset to 7g (1.4x) while mat cost is 5.5g
+        "18587": days.map((_, i) => [i === 13 ? 70_000 : 50_000, 50_000, 50_000, 10])
+      }
+    });
+
+    const houseFloors = new Map<number, Partial<Record<HouseKey, number>>>([
+      // Bottomless Bag: 1,750g Horde (qty=1, demand=0.138/d) vs 600g Alliance (2.92x, below 3.5x generic threshold)
+      [14156, { horde: 17_500_000, alliance: 6_000_000 }]
+    ]);
+
+    const feed: CraftingRecipeFeed = {
+      recipes: [
+        // Sub-mat recipe: Bolt of Silk Cloth (4305) from 4x Silk Cloth (4306) => 4 * 40c = 1s 60c vs 8s 75c AH!
+        {
+          recipe: 1,
+          spell: 3839,
+          name: "Bolt of Silk Cloth",
+          profession: "tailoring",
+          skill: 125,
+          product: 4305,
+          qty: 1,
+          reagents: [[4306, 4]],
+          taught_by: []
+        },
+        // Consumer recipe with skill=null + yellow/grey thresholds: Azure Silk Hood (7048) using 2x Bolt of Silk + 2x Blue Dye + 1x Fine Thread
+        {
+          recipe: 2,
+          spell: 8760,
+          name: "Azure Silk Hood",
+          profession: "tailoring",
+          skill: null,
+          yellow: 150,
+          grey: 190,
+          product: 7048,
+          qty: 1,
+          reagents: [
+            [4305, 2],
+            [6260, 2],
+            [2321, 1]
+          ],
+          taught_by: []
+        },
+        // Cross-profession Smelting sub-mat: Mithril Bar (3860) from 1x Mithril Ore (3858)
+        {
+          recipe: 3,
+          spell: 10097,
+          name: "Smelt Mithril",
+          profession: "mining",
+          skill: 175,
+          product: 3860,
+          qty: 1,
+          reagents: [[3858, 1]],
+          taught_by: []
+        },
+        // Engineering recipe consuming Mithril Bar + reset-spiked product (18587)
+        {
+          recipe: 4,
+          spell: 23078,
+          name: "Goblin Jumper Cables XL",
+          profession: "engineering",
+          skill: 265,
+          product: 18587,
+          qty: 1,
+          reagents: [[3860, 10]],
+          taught_by: []
+        },
+        // Bottomless Bag troll spike (14156)
+        {
+          recipe: 5,
+          spell: 18455,
+          name: "Bottomless Bag",
+          profession: "tailoring",
+          skill: 300,
+          product: 14156,
+          qty: 1,
+          reagents: [[14342, 12]],
+          taught_by: [14512]
+        },
+        // Un-sellable Classic Enchanting formula spell (product: null) -> must be omitted from AH profit table
+        {
+          recipe: 6,
+          spell: 20034,
+          name: "Enchant Weapon - Crusader",
+          profession: "enchanting",
+          skill: 300,
+          product: null,
+          qty: 1,
+          reagents: [[14344, 4]],
+          taught_by: [16252]
+        },
+        // BoP crafted epic (Truefaith Vestments 14154) -> flagged isBop=true
+        {
+          recipe: 7,
+          spell: 18457,
+          name: "Truefaith Vestments",
+          profession: "tailoring",
+          skill: 300,
+          product: 14154,
+          qty: 1,
+          reagents: [[14342, 10]],
+          taught_by: [14514]
+        }
+      ]
+    };
+
+    const localScan: AuctionScan = {
+      source: "local",
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "q", "minp", "mkt", "med", "chg24", "qty", "sold_per_day", "sale_rate"],
+      rows: [
+        [4306, "", "", "Silk Cloth", 1, 40, 45, 45, 0, 200, 500, 0.8],
+        [4305, "", "", "Bolt of Silk Cloth", 1, 875, 900, 900, 0, 40, 50, 0.5],
+        [6260, "", "", "Blue Dye", 1, 100, 100, 100, 0, 20, 10, 0.4],
+        [2321, "", "", "Fine Thread", 1, 200, 200, 200, 0, 20, 10, 0.4],
+        [7048, "", "", "Azure Silk Hood", 2, 1_500, 1_500, 1_500, 0, 5, 2, 0.3],
+        [3858, "", "", "Mithril Ore", 1, 5_500, 5_500, 5_500, 0, 100, 80, 0.6],
+        [3860, "", "", "Mithril Bar", 1, 7_500, 7_500, 7_500, 0, 100, 80, 0.6],
+        [18587, "", "", "Goblin Jumper Cables XL", 2, 70_000, 70_000, 70_000, 0, 2, 0.8, 0.25],
+        [14342, "", "", "Mooncloth", 2, 450_000, 450_000, 450_000, 0, 30, 40, 0.6],
+        [14156, "", "", "Bottomless Bag", 3, 17_500_000, 17_500_000, 17_500_000, 0, 1, 0.138, 0.05],
+        [14344, "", "", "Large Brilliant Shard", 3, 45_000, 45_000, 45_000, 0, 50, 40, 0.6]
+      ]
+    };
+
+    const vendors: VendorCatalog = {
+      6260: { price: 50, npc: 3364, npccount: 25 }, // Blue Dye 5s vendor
+      2321: { price: 100, npc: 3364, npccount: 25 } // Fine Thread 10s vendor -> Wait: 50c & 100c in test
+    };
+
+    const deals = buildCraftingDeals(feed, localScan, "local", {
+      vendors,
+      useVendorReagents: true,
+      historyMap: histMap,
+      houseFloors
+    });
+
+    // 1. Un-sellable product:null Enchanting formula is excluded
+    expect(deals.some(d => d.spell === 20034)).toBe(false);
+
+    // 2. Local scan detects BOTH the 14d median reset loss trap (18587) AND the Bottomless Bag troll spike (14156)!
+    const cables = deals.find(d => d.id === 18587)!;
+    expect(cables.anomaly.level).toBe("spike");
+    // Cross-profession Smelting sub-mat: 10x Mithril Ore (55,000c) instead of 10x Mithril Bar AH (75,000c)
+    expect(cables.cost).toBe(55_000);
+    expect(cables.materials[0].priceSource).toBe("craft");
+
+    const bag = deals.find(d => d.id === 14156)!;
+    expect(bag.anomaly.level).toBe("spike");
+    expect(bag.anomaly.reason).toContain("Alliance AH");
+
+    // 3. Self-crafted Bolt of Silk Cloth (2 * 160c = 320c) + vendor dyes/thread (2*50 + 100 = 200c) => total 520c vs 1950c without sub-mats!
+    const hood = deals.find(d => d.id === 7048)!;
+    expect(hood.cost).toBe(520);
+    const boltMat = hood.materials.find(m => m.id === 4305)!;
+    expect(boltMat.priceSource).toBe("craft");
+    expect(boltMat.craftUnitPrice).toBe(160);
+    expect(boltMat.craftIngredients?.[0]).toMatchObject({ id: 4306, quantity: 8, unitPrice: 40 });
+
+    // Disabling craftSubMats falls back to buying Bolt of Silk Cloth directly on AH at 875c/ea
+    const dealsNoSub = buildCraftingDeals(feed, localScan, "local", {
+      vendors,
+      useVendorReagents: true,
+      craftSubMats: false
+    });
+    expect(dealsNoSub.find(d => d.id === 7048)?.cost).toBe(2 * 875 + 200);
+
+    // 4. skill=null fallback from yellow=150, grey=190 => derived skill 130 (estimated=true), stays visible at maxSkill=200!
+    expect(deriveRecipeSkill({ skill: null, yellow: 150, grey: 190 })).toEqual({
+      skill: 130,
+      estimated: true
+    });
+    expect(hood.skill).toBe(130);
+    expect(hood.skillEstimated).toBe(true);
+    const filteredAt200 = filterCraftingDeals(deals, { maxSkill: 200, hideSpikes: true, hideBop: true });
+    expect(filteredAt200.some(d => d.id === 7048)).toBe(true);
+    expect(filteredAt200.some(d => d.id === 14156)).toBe(false);
+    expect(filteredAt200.some(d => d.id === 14154)).toBe(false);
+
+    // 5. BoP tagging on Truefaith Vestments
+    const truefaith = deals.find(d => d.id === 14154)!;
+    expect(truefaith.isBop).toBe(true);
+    expect(truefaith.floor).toBeNull();
+  });
+
+  it("verifies DB2 craftGearMeta unlisted items & ilvls, bidirectional 3:1 essence conversion, smart 7d/14d DE mat cap, and BoP filtering", () => {
+    // 1. Verify DB2 craft-gear-meta accuracy on previously broken/missing craftable gear
+    expect(CRAFT_GEAR_META["215366"]).toEqual([4, 1, 6, 2, 30, 2]); // Invoker's Cord (iLvl 30 BoE)
+    expect(CRAFT_GEAR_META["10504"]).toEqual([4, 1, 1, 3, 49, 2]); // Green Lens (iLvl 49 Rare BoE)
+    expect(CRAFT_GEAR_META["12406"]).toEqual([4, 4, 6, 2, 50, 2]); // Thorium Belt (iLvl 50, not 48)
+    expect(CRAFT_GEAR_META["13856"]).toEqual([4, 1, 6, 2, 51, 2]); // Runecloth Belt (iLvl 51, not 53)
+    expect(CRAFT_GEAR_META["3844"]).toEqual([4, 3, 5, 3, 36, 2]); // Green Iron Hauberk (Rare q=3 iLvl 36)
+    expect(CRAFT_GEAR_META["250500"]).toEqual([4, 3, 1, 3, 30, 1]); // Protector's Chain Helm (BoP bonding=1)
+
+    // 2. Smart 7d/14d DE cap + Bidirectional 3:1 essence conversion:
+    //    - Dream Dust (11176): med14d=1500, but steady 7d demand rose to 2200 -> preserved up to round(2200 * 1.15) = 2530
+    //    - Lesser Eternal (16202) = 12,000c, Greater Eternal (16203) = 32,000c -> 1 Greater -> 3 Lesser lifts Greater to 36,000c!
+    //    - Lesser Astral (10998) = 4,000c, Greater Astral (11082) = 30,000c -> 3 Lesser -> 1 Greater lifts Lesser to 10,000c!
+    const startSec = Math.floor(Date.UTC(2026, 10, 20) / 1000);
+    const days = Array.from({ length: 14 }, (_, i) => startSec + i * 86400);
+    const histMap = buildHistoryMap({
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "11176": days.map((_, i) => {
+          const p = i < 7 ? 1_500 : 2_200;
+          return [p, p, p, 200];
+        })
+      }
+    });
+    const scan: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "q", "cls", "minp", "qty", "sold_per_day"],
+      rows: [
+        [11176, "", "", "Dream Dust", 1, 7, 2_250, 300, 180],
+        [16202, "", "", "Lesser Eternal Essence", 2, 7, 12_000, 80, 90],
+        [16203, "", "", "Greater Eternal Essence", 2, 7, 32_000, 60, 120],
+        [10998, "", "", "Lesser Astral Essence", 2, 7, 4_000, 50, 30],
+        [11082, "", "", "Greater Astral Essence", 2, 7, 30_000, 40, 40],
+        [11083, "", "", "Soul Dust", 1, 7, 1_500, 200, 90],
+        [11084, "", "", "Large Glimmering Shard", 3, 7, 9_500, 40, 25],
+        [11178, "", "", "Large Radiant Shard", 3, 7, 12_500, 40, 35],
+        // Crafting reagents ONLY — notice Invoker's Cord (215366), Green Lens (10504), and Protector's Chain Helm (250500) are UNLISTED on AH!
+        [4306, "", "", "Silk Cloth", 1, 7, 40, 500, 400],
+        [4305, "", "", "Bolt of Silk Cloth", 1, 7, 875, 50, 40],
+        [10558, "", "", "Gold Power Core", 1, 7, 2_000, 30, 10],
+        [2840, "", "", "Copper Bar", 1, 7, 100, 200, 100]
+      ]
+    };
+
+    const matPrices = extractDeMatPrices(scan, histMap);
+    expect(matPrices.get(11176)).toBe(2_250); // Not crushed down to 1500 * 1.05!
+    expect(matPrices.get(16203)).toBe(36_000); // 1 Greater -> 3 Lesser (3 * 12,000)
+    expect(matPrices.get(10998)).toBe(10_000); // 3 Lesser -> 1 Greater (floor(30,000 / 3))
+
+    // 3. Unlisted BoE + BoP Craft -> DE shuffles with self-crafted sub-mats & clean itemCatalog handling
+    const recipeFeed: CraftingRecipeFeed = {
+      recipes: [
+        {
+          recipe: 10,
+          spell: 3839,
+          name: "Bolt of Silk Cloth",
+          profession: "tailoring",
+          skill: 125,
+          product: 4305,
+          qty: 1,
+          reagents: [[4306, 4]],
+          taught_by: []
+        },
+        {
+          recipe: 11,
+          spell: 401001,
+          name: "Invoker's Cord",
+          profession: "tailoring",
+          skill: 150,
+          product: 215366,
+          qty: 1,
+          reagents: [[4305, 3]],
+          taught_by: [215369]
+        },
+        {
+          recipe: 12,
+          spell: 12584,
+          name: "Green Lens",
+          profession: "engineering",
+          skill: null,
+          yellow: 265,
+          grey: 285,
+          product: 10504,
+          qty: 1,
+          reagents: [[10558, 1]],
+          taught_by: []
+        },
+        {
+          recipe: 13,
+          spell: 450001,
+          name: "Protector's Chain Helm",
+          profession: "blacksmithing",
+          skill: 165,
+          product: 250500,
+          qty: 1,
+          reagents: [[2840, 5]],
+          taught_by: []
+        }
+      ]
+    };
+
+    const shufflesAll = buildCraftDisenchantShuffles(recipeFeed, scan, {
+      matPrices,
+      includeBop: true,
+      itemCatalog: {
+        items: [
+          [215366, "Invoker's Cord", "Armor"],
+          [10504, "Green Lens", "Armor"],
+          [250500, "Protector's Chain Helm", "Armor"]
+        ]
+      }
+    });
+
+    const invoker = shufflesAll.find(d => d.id === 215366)!;
+    expect(invoker).toBeDefined();
+    expect(invoker.isBop).toBe(false);
+    expect(invoker.cost).toBe(3 * 160); // 3x self-crafted Bolt of Silk Cloth!
+    expect(invoker.usesCraftedSubMat).toBe(true);
+    expect(invoker.icon).toBe(""); // Never corrupted to "Armor" from itemCatalog!
+
+    const greenLens = shufflesAll.find(d => d.id === 10504)!;
+    expect(greenLens).toBeDefined();
+    expect(greenLens.quality).toBe(3);
+    expect(greenLens.itemLevel).toBe(49);
+    expect(greenLens.recipeSkill).toBe(255);
+    expect(greenLens.recipeSkillEstimated).toBe(true);
+
+    const bopHelm = shufflesAll.find(d => d.id === 250500)!;
+    expect(bopHelm).toBeDefined();
+    expect(bopHelm.isBop).toBe(true);
+
+    // Default filterDisenchantDeals hides BoP unless includeBop=true
+    expect(filterDisenchantDeals(shufflesAll, { includeBop: false }).some(d => d.id === 250500)).toBe(false);
+    expect(filterDisenchantDeals(shufflesAll, { includeBop: true }).some(d => d.id === 250500)).toBe(true);
+  });
+
+  it("preserves gear inv slots and handles uncounted quantity=0 entries in auctionatorToScan", () => {
+    const parsed: Parameters<typeof auctionatorToScan>[0] = {
+      chunks: 1,
+      latestDay: 9500,
+      latestCount: 4,
+      prices: new Map([
+        // Gear present in onlineScan as a random-suffix variant only (inv=1 Head)
+        [10504, { price: 3_000, day: 9500, quantity: 0 }],
+        // Gear completely offline — falls back to CRAFT_GEAR_META (Thorium Belt 12406: inv=6 Waist, q=2, ilvl=50)
+        [12406, { price: 4_000, day: 9500, quantity: 0 }],
+        // DE mat + crafting reagent with quantity=0 (min-buyout-only scan)
+        [11178, { price: 15_000, day: 9500, quantity: 0 }],
+        [12359, { price: 800, day: 9500, quantity: 0 }]
+      ])
+    };
+    const onlineScan: AuctionScan = {
+      ts: 1_796_500_000,
+      fields: ["id", "bkey", "sfx", "name", "q", "icon", "cls", "sub", "ilvl", "req", "minp", "mkt", "med", "qty", "n", "chg24", "inv", "sold_per_day", "sale_rate", "avg_sale"],
+      rows: [
+        [10504, "b1", "772", "Green Lens of the Eagle", 3, "inv_helmet_44", 4, 1, 49, 44, 9_500, 9_500, 9_500, 2, 2, 0, 1, 0.5, 0.2, 9_500]
+      ]
+    };
+
+    const localScan = auctionatorToScan(parsed, onlineScan, Date.now());
+    const idx = Object.fromEntries(localScan.fields.map((f, i) => [f, i]));
+    const lensRow = localScan.rows.find(r => r[idx.id] === 10504)!;
+    const beltRow = localScan.rows.find(r => r[idx.id] === 12406)!;
+    const barRow = localScan.rows.find(r => r[idx.id] === 12359)!;
+
+    // Both online-variant gear and offline DB2 gear keep non-zero equip inv slots!
+    expect(lensRow[idx.inv]).toBe(1);
+    expect(beltRow[idx.inv]).toBe(6);
+    expect(beltRow[idx.ilvl]).toBe(50);
+
+    // Offline uncounted reagent gets qty=1 + stock_source="local-uncounted" instead of 0
+    expect(barRow[idx.qty]).toBe(1);
+    expect(barRow[idx.stock_source]).toBe("local-uncounted");
+
+    // Verify Disenchant Sniper actually finds Green Lens (30s buyout -> 100% Lg. Radiant Shard 1.425g net) on the converted local scan!
+    const matPrices = extractDeMatPrices(localScan);
+    const snipes = buildDisenchantSnipes(localScan, matPrices);
+    expect(snipes.some(s => s.id === 10504)).toBe(true);
+
+    // Verify Crafting Profits prices a recipe requiring 8x Thorium Bar (12359) on the uncounted local scan without "Only 0 listed"!
+    const beltFeed: CraftingRecipeFeed = {
+      recipes: [
+        {
+          recipe: 99,
+          spell: 16642,
+          name: "Thorium Belt",
+          profession: "blacksmithing",
+          skill: 250,
+          product: 12406,
+          qty: 1,
+          reagents: [[12359, 8]],
+          taught_by: []
+        }
+      ]
+    };
+    const localCrafts = buildCraftingDeals(beltFeed, localScan, "local");
+    expect(localCrafts[0].cost).toBe(8 * 800);
+  });
+
+  it("boosts Dust and Essence DE yields by +0.5 avgQty with Arcane Salvager while leaving Shards and Crystals unchanged", () => {
+    const scan: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "q", "cls", "sub", "inv", "ilvl", "minp", "qty", "sold_per_day"],
+      rows: [
+        // DE mats
+        [11176, "", "", "Dream Dust", 1, 7, 0, 0, 1, 2_000, 200, 150],
+        [16202, "", "", "Lesser Eternal Essence", 2, 7, 0, 0, 1, 10_000, 80, 70],
+        [11175, "", "", "Greater Nether Essence", 2, 7, 0, 0, 1, 14_000, 80, 70],
+        [11178, "", "", "Large Radiant Shard", 3, 7, 0, 0, 1, 15_000, 50, 40],
+        [20725, "", "", "Nexus Crystal", 4, 7, 0, 0, 1, 600_000, 60, 20],
+        // Uncommon iLvl 48 weapon (75% Greater Nether 1-2 [avg 1.5], 20% Dream Dust 2-5 [avg 3.5], 5% Lg. Radiant Shard [1])
+        [99001, "", "", "Salvager Test Blade", 2, 2, 7, 13, 48, 12_000, 2, 1.0],
+        // Rare iLvl 49 helm (100% Large Radiant Shard [1]) — must NOT change with Arcane Salvager!
+        [10504, "", "", "Green Lens", 3, 4, 1, 1, 49, 10_000, 2, 0.5],
+        // Crafting reagent for craft->DE test (Thorium Belt 12406: Uncommon iLvl 50 Armor)
+        [12359, "", "", "Thorium Bar", 1, 7, 0, 0, 1, 800, 200, 100]
+      ]
+    };
+
+    const matPrices = extractDeMatPrices(scan);
+
+    // 1. Direct computeExpectedDeValue verification
+    const wpnBase = computeExpectedDeValue(2, 2, 48, matPrices, false)!;
+    const wpnSalv = computeExpectedDeValue(2, 2, 48, matPrices, true)!;
+
+    const essBase = wpnBase.yields.find(y => y.matId === 11175)!;
+    const essSalv = wpnSalv.yields.find(y => y.matId === 11175)!;
+    expect(essSalv.avgQty).toBeCloseTo(essBase.avgQty + 0.5, 5);
+
+    const dustBase = wpnBase.yields.find(y => y.matId === 11176)!;
+    const dustSalv = wpnSalv.yields.find(y => y.matId === 11176)!;
+    expect(dustSalv.avgQty).toBeCloseTo(dustBase.avgQty + 0.5, 5);
+
+    const shardBase = wpnBase.yields.find(y => y.matId === 11178)!;
+    const shardSalv = wpnSalv.yields.find(y => y.matId === 11178)!;
+    expect(shardSalv.avgQty).toBe(shardBase.avgQty); // Shard avgQty unchanged!
+
+    // Exact expected gross delta: 75% * 0.5 * 14,000 + 20% * 0.5 * 2,000 = 5,250 + 200 = +5,450c!
+    expect(wpnSalv.gross - wpnBase.gross).toBe(5_450);
+
+    // Rare iLvl 49 (100% Large Radiant Shard) & Epic iLvl 65 (100% Nexus Crystal) are 100% unchanged!
+    const rareBase = computeExpectedDeValue(4, 3, 49, matPrices, false)!;
+    const rareSalv = computeExpectedDeValue(4, 3, 49, matPrices, true)!;
+    expect(rareSalv.gross).toBe(rareBase.gross);
+    expect(rareSalv.net).toBe(rareBase.net);
+
+    const epicBase = computeExpectedDeValue(4, 4, 65, matPrices, false)!;
+    const epicSalv = computeExpectedDeValue(4, 4, 65, matPrices, true)!;
+    expect(epicSalv.gross).toBe(epicBase.gross);
+
+    // 2. AH -> DE Snipes (buildDisenchantSnipes) with arcaneSalvager off vs on
+    const snipesOff = buildDisenchantSnipes(scan, matPrices, undefined, "horde", { arcaneSalvager: false });
+    const snipesOn = buildDisenchantSnipes(scan, matPrices, undefined, "horde", { arcaneSalvager: true });
+    const bladeOff = snipesOff.find(s => s.id === 99001)!;
+    const bladeOn = snipesOn.find(s => s.id === 99001)!;
+    expect(bladeOff.arcaneSalvager).toBe(false);
+    expect(bladeOn.arcaneSalvager).toBe(true);
+    expect(bladeOn.profit).toBeGreaterThan(bladeOff.profit);
+
+    const lensOff = snipesOff.find(s => s.id === 10504)!;
+    const lensOn = snipesOn.find(s => s.id === 10504)!;
+    expect(lensOn.profit).toBe(lensOff.profit);
+
+    // 3. Craft -> DE Shuffles (buildCraftDisenchantShuffles): boosts profit AND unlocks marginal crafts when Arcane Salvager is ON!
+    const beltFeed: CraftingRecipeFeed = {
+      recipes: [
+        {
+          recipe: 99,
+          spell: 16642,
+          name: "Thorium Belt",
+          profession: "blacksmithing",
+          skill: 250,
+          product: 12406,
+          qty: 1,
+          // Cost = 8 * 800 = 6,400c (profitable both OFF and ON, higher profit ON)
+          reagents: [[12359, 8]],
+          taught_by: []
+        },
+        {
+          recipe: 100,
+          spell: 18405,
+          name: "Runecloth Belt",
+          profession: "tailoring",
+          skill: 255,
+          product: 13856,
+          qty: 1,
+          // Cost = 10 * 800 = 8,000c (unprofitable at base ~7,030c net, unlocked at ~8,186c net with Salvager ON!)
+          reagents: [[12359, 10]],
+          taught_by: []
+        }
+      ]
+    };
+    const craftDeOff = buildCraftDisenchantShuffles(beltFeed, scan, { matPrices, arcaneSalvager: false });
+    const craftDeOn = buildCraftDisenchantShuffles(beltFeed, scan, { matPrices, arcaneSalvager: true });
+    const thOff = craftDeOff.find(d => d.id === 12406)!;
+    const thOn = craftDeOn.find(d => d.id === 12406)!;
+    expect(thOff.arcaneSalvager).toBe(false);
+    expect(thOn.arcaneSalvager).toBe(true);
+    expect(thOn.profit).toBeGreaterThan(thOff.profit);
+    expect(craftDeOff.some(d => d.id === 13856)).toBe(false);
+    expect(craftDeOn.some(d => d.id === 13856)).toBe(true);
   });
 });

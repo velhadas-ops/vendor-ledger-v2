@@ -16,14 +16,14 @@ import {
 } from "../domain/history.ts";
 import { roiPercent } from "../domain/money.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { DualHousePrice } from "./DualHousePrice.tsx";
 import { CopyButton } from "./CopyButton.tsx";
+import { DualHousePrice } from "./DualHousePrice.tsx";
 import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
+import { OrderBookStrip } from "./OrderBookStrip.tsx";
 import { PriceHistoryChart } from "./PriceHistoryChart.tsx";
 import { ProfitCell } from "./ProfitCell.tsx";
 import { StockSpeed } from "./StockSpeed.tsx";
-import { HOUSE_ICONS, WowIcon } from "./WowIcon.tsx";
 
 interface MarketDipsSectionProps {
   deals: HistoricalDipDeal[];
@@ -54,7 +54,10 @@ export function MarketDipsSection({
   onToggleWatchlist,
   onToggleIgnored
 }: MarketDipsSectionProps) {
-  const [category, setCategory] = useSessionState<"all" | HistoricalDipDeal["category"]>("dips:cat", "all");
+  const [category, setCategory] = useSessionState<"all" | HistoricalDipDeal["category"]>(
+    "dips:cat",
+    "all"
+  );
   const [minDiscount, setMinDiscount] = useSessionState("dips:minDisc", "20");
   const [minProfitSilver, setMinProfitSilver] = useSessionState("dips:minProfitS", "5");
   const [minDaily, setMinDaily] = useSessionState("dips:minDaily", "10");
@@ -79,7 +82,18 @@ export function MarketDipsSection({
         direction,
         ignoredIds: ignoredSet
       }),
-    [deals, category, minDiscount, minProfitSilver, minDaily, maxBuyGold, deferredQuery, sort, direction, ignoredSet]
+    [
+      deals,
+      category,
+      minDiscount,
+      minProfitSilver,
+      minDaily,
+      maxBuyGold,
+      deferredQuery,
+      sort,
+      direction,
+      ignoredSet
+    ]
   );
 
   const visible = filtered.slice(0, limit);
@@ -118,14 +132,14 @@ export function MarketDipsSection({
   };
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex flex-wrap items-center gap-1.5">
           {(
             [
               ["all", "All dips"],
-              ["trade-goods", "Trade Goods & Mats"],
-              ["consumable", "Consumables & Potions"],
+              ["trade-goods", "Trade Goods"],
+              ["consumable", "Consumables"],
               ["recipe", "Recipes"],
               ["other", "Other"]
             ] as const
@@ -134,7 +148,7 @@ export function MarketDipsSection({
               key={key}
               type="button"
               onClick={() => setCategory(key)}
-              className={`h-[34px] px-3 rounded-[8px] font-ui text-[12px] font-semibold cursor-pointer ${
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
                 category === key ? "fv-pill-active" : "fv-pill"
               }`}
             >
@@ -144,20 +158,20 @@ export function MarketDipsSection({
         </div>
 
         {filtered.length > 0 && (
-          <CopyButton text={auctionatorImport} label="Copy top 20 dips (Auctionator)" size="sm" />
+          <CopyButton text={auctionatorImport} label="Copy top 20 (AH)" size="sm" />
         )}
       </div>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
-          <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
+        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+          <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[190px]">
+            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
-              placeholder="Search herbs, flasks, mats, potions, or recipes near 14d low…"
-              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              placeholder="Search herbs, flasks, mats, potions, or recipes…"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
@@ -169,7 +183,7 @@ export function MarketDipsSection({
               step="5"
               value={minDiscount}
               onChange={e => setMinDiscount(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -180,7 +194,7 @@ export function MarketDipsSection({
               step="5"
               value={minProfitSilver}
               onChange={e => setMinProfitSilver(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -191,7 +205,7 @@ export function MarketDipsSection({
               step="5"
               value={minDaily}
               onChange={e => setMinDaily(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -203,13 +217,13 @@ export function MarketDipsSection({
               value={maxBuyGold}
               onChange={e => setMaxBuyGold(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+              className="fv-inset w-14 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
             />
           </label>
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+            className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ml-auto"
           >
             <RotateCcw className="w-3 h-3" />
             Reset
@@ -217,61 +231,61 @@ export function MarketDipsSection({
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[900px]">
+          <table className="w-full border-collapse min-w-[840px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-3 text-left">ITEM</th>
-                <th className="py-3 px-3 text-right w-[118px]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                <th className="py-2.5 pl-3.5 pr-3 text-left">ITEM</th>
+                <th className="py-2.5 px-3 text-right w-[116px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("floor")}
-                    className={`hover:text-[#ffdf8e] cursor-pointer ${sort === "floor" ? "text-[#ffdf8e]" : ""}`}
+                    className={`hover:text-[#e5be67] cursor-pointer ${sort === "floor" ? "text-[#e5be67]" : ""}`}
                   >
                     HORDE AH {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[118px]">14D MEDIAN</th>
-                <th className="py-3 px-3 text-right w-[108px]">
+                <th className="py-2.5 px-3 text-right w-[112px]">14D MEDIAN</th>
+                <th className="py-2.5 px-3 text-right w-[104px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("discount")}
-                    className={`hover:text-[#ffdf8e] cursor-pointer ${sort === "discount" ? "text-[#ffdf8e]" : ""}`}
+                    className={`hover:text-[#e5be67] cursor-pointer ${sort === "discount" ? "text-[#e5be67]" : ""}`}
                   >
                     DIP VS 14D {sort === "discount" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[136px]">
+                <th className="py-2.5 px-3 text-right w-[128px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("profit")}
-                    className={`hover:text-[#ffdf8e] cursor-pointer ${sort === "profit" ? "text-[#ffdf8e]" : ""}`}
+                    className={`hover:text-[#e5be67] cursor-pointer ${sort === "profit" ? "text-[#e5be67]" : ""}`}
                   >
                     NET PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[124px]">
+                <th className="py-2.5 px-3 text-right w-[118px]">
                   <button
                     type="button"
                     onClick={() => toggleSort("demand")}
-                    className={`hover:text-[#ffdf8e] cursor-pointer ${sort === "demand" ? "text-[#ffdf8e]" : ""}`}
+                    className={`hover:text-[#e5be67] cursor-pointer ${sort === "demand" ? "text-[#e5be67]" : ""}`}
                   >
                     SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 pl-1 pr-3 w-8" />
+                <th className="py-2.5 pl-1 pr-3 w-7" />
               </tr>
             </thead>
             <tbody>
               {(loading || historyLoading) && !deals.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    Loading 30-day EU PvP Horde price history from Umbral Market…
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                    Loading 30-day EU PvP Horde price history…
                   </td>
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    No historical dips match these filters. Try lowering Min dip % or Min /day.
+                  <td colSpan={7} className="py-10 text-center text-xs text-[#8c95a4]">
+                    No historical dips match these filters. Lower Min dip % or Min /day.
                   </td>
                 </tr>
               ) : (
@@ -283,7 +297,7 @@ export function MarketDipsSection({
                         onClick={() => setExpandedId(open ? null : deal.id)}
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                       >
-                        <td className="py-2.5 pl-4 pr-3">
+                        <td className="py-2 pl-3.5 pr-3">
                           <div
                             data-item-id={deal.id}
                             data-item-name={deal.name}
@@ -293,20 +307,22 @@ export function MarketDipsSection({
                           >
                             <ItemIcon icon={deal.icon} quality={deal.quality} category="materials" />
                             <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className={`font-ui text-[13.5px] font-semibold truncate ${rarityTextClass(deal.quality)}`}>
+                              <div className="flex items-center gap-1.5 flex-wrap">
+                                <span
+                                  className={`font-ui text-[13px] font-semibold truncate ${rarityTextClass(deal.quality)}`}
+                                >
                                   {deal.name}
                                 </span>
                                 {deal.isAt14dLow && (
-                                  <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40">
+                                  <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/30">
                                     14D LOW
                                   </span>
                                 )}
                               </div>
                               <div className="text-[11px] text-[#667080]">
                                 {deal.qty.toLocaleString()} listed
-                                {deal.bhFloor !== null ? " · Also on BW" : ""}
-                                {deal.history.daysCovered ? ` · ${deal.history.daysCovered}d tracked` : ""}
+                                {deal.bhFloor !== null ? " · BW" : ""}
+                                {deal.history.daysCovered ? ` · ${deal.history.daysCovered}d` : ""}
                               </div>
                             </div>
                           </div>
@@ -321,22 +337,22 @@ export function MarketDipsSection({
                           />
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           <Money value={deal.med14d} size="sm" tone="gold" />
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap tabular">
-                          <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#8fd494]">
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap tabular">
+                          <span className="inline-flex items-center gap-0.5 text-xs font-semibold text-[#7fd693]">
                             <TrendingDown className="w-3 h-3" />
                             −{deal.discountVs14dPct}%
                           </span>
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           <ProfitCell profit={deal.estProfit} roi={deal.roi} />
                         </td>
 
-                        <td className="py-2.5 px-3 text-right align-middle whitespace-nowrap">
+                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           <StockSpeed
                             demand={deal.demand}
                             stockDays={deal.stockDays}
@@ -346,10 +362,10 @@ export function MarketDipsSection({
                           />
                         </td>
 
-                        <td className="py-2.5 pl-1 pr-3 text-right align-middle">
+                        <td className="py-2 pl-1 pr-3 text-right align-middle">
                           <ChevronDown
                             className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                              open ? "rotate-180 text-[#c67df7]" : ""
+                              open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
                         </td>
@@ -358,35 +374,34 @@ export function MarketDipsSection({
                       {open && (
                         <tr>
                           <td colSpan={7} className="p-0">
-                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                            <div className="fv-det px-4 py-3 space-y-2.5 text-xs">
+                              <OrderBookStrip itemId={deal.id} house="horde" />
+
                               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                                <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,80,63,0.25)] flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0503f]">
-                                    <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#f07a62]">
                                     Horde AH
                                   </span>
                                   <Money value={deal.floor} size="sm" />
                                 </div>
-                                <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(224,173,74,0.26)] flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#e0ad4a]">
-                                    <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#e5be67]">
                                     Blackwater (BW)
                                   </span>
                                   {deal.bhFloor !== null ? (
                                     <Money value={deal.bhFloor} size="sm" tone="gold" />
                                   ) : (
-                                    <span className="text-[#667080]">Not listed</span>
+                                    <span className="text-[#667080]">Unlisted</span>
                                   )}
                                 </div>
-                                <div className="px-3 py-2 rounded-[7px] bg-[#0c0f14] border border-[rgba(79,147,234,0.22)] flex items-center justify-between gap-2">
-                                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-bold uppercase tracking-wider text-[#7ab3f8]">
-                                    <WowIcon icon={HOUSE_ICONS.alliance} size={16} ring="alliance" />
+                                <div className="px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] flex items-center justify-between gap-2">
+                                  <span className="text-[10.5px] font-semibold uppercase tracking-wider text-[#569bf0]">
                                     Alliance AH
                                   </span>
                                   {deal.allianceFloor !== null ? (
                                     <Money value={deal.allianceFloor} size="sm" tone="muted" />
                                   ) : (
-                                    <span className="text-[#667080]">Not listed</span>
+                                    <span className="text-[#667080]">Unlisted</span>
                                   )}
                                 </div>
                               </div>
@@ -402,35 +417,40 @@ export function MarketDipsSection({
                               />
 
                               <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                                <span className="text-[11px] text-[#909aa8]">
-                                  Target resale: <Money value={deal.med14d} size="sm" tone="gold" /> (+{roiPercent(deal.roi)} ROI after 5% AH cut)
+                                <span className="text-[11px] text-[#8c95a4]">
+                                  Target: <Money value={deal.med14d} size="sm" tone="gold" /> (+
+                                  {roiPercent(deal.roi)} ROI after 5% cut)
                                 </span>
-                                <div className="flex flex-wrap items-center gap-2">
+                                <div className="flex flex-wrap items-center gap-1.5">
                                   <CopyButton text={deal.name} label="Copy name" size="sm" />
                                   <a
                                     href={`https://umbralmarket.com/forever/item/${deal.id}`}
                                     target="_blank"
                                     rel="noopener noreferrer"
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
+                                    className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                                   >
                                     Umbral <ExternalLink className="w-3 h-3" />
                                   </a>
                                   <button
                                     type="button"
                                     onClick={() => onToggleWatchlist(deal.id)}
-                                    className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
+                                    className={`h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                                       watchlistSet.has(deal.id) ? "fv-pill-active" : "fv-btn-ghost"
                                     }`}
                                   >
-                                    <Star className={`w-3.5 h-3.5 ${watchlistSet.has(deal.id) ? "fill-[#f3c95f]" : ""}`} />
+                                    <Star
+                                      className={`w-3 h-3 ${
+                                        watchlistSet.has(deal.id) ? "fill-[#e5be67]" : ""
+                                      }`}
+                                    />
                                     {watchlistSet.has(deal.id) ? "Watched" : "Watch"}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => onToggleIgnored(deal.id)}
-                                    className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+                                    className="fv-btn-ghost h-7 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
                                   >
-                                    <EyeOff className="w-3.5 h-3.5" />
+                                    <EyeOff className="w-3 h-3" />
                                     Hide
                                   </button>
                                 </div>
@@ -447,7 +467,7 @@ export function MarketDipsSection({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
+        <div className="flex items-center justify-between px-3.5 py-2.5 border-t border-white/[0.08] text-xs text-[#8c95a4]">
           <span>
             Showing {visible.length} of {filtered.length} historical 14d dips
           </span>
@@ -455,7 +475,7 @@ export function MarketDipsSection({
             <button
               type="button"
               onClick={() => setLimit(l => l + 50)}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
+              className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
             >
               Show 50 more
             </button>

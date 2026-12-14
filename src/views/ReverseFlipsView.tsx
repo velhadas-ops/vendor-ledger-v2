@@ -17,12 +17,12 @@ import { roiPercent } from "../domain/money.ts";
 import { filterReverseOpportunities } from "../domain/opportunities.ts";
 import type { HouseKey, ReverseOpportunityItem } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
-import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
-import { CATEGORY_ICONS, DESK_ICONS, HOUSE_ICONS, WowIcon } from "../components/WowIcon.tsx";
+import { DESK_ICONS } from "../components/WowIcon.tsx";
 
 interface ReverseFlipsViewProps {
   items: ReverseOpportunityItem[];
@@ -33,6 +33,7 @@ interface ReverseFlipsViewProps {
   ignoredSet: ReadonlySet<number>;
   onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
+  embedded?: boolean;
 }
 
 type SortKey = "profit" | "totalProfit" | "roi" | "ah" | "sell" | "name";
@@ -45,7 +46,8 @@ export function ReverseFlipsView({
   watchlistSet,
   ignoredSet,
   onToggleWatchlist,
-  onToggleIgnored
+  onToggleIgnored,
+  embedded = false
 }: ReverseFlipsViewProps) {
   const [buyHouse, setBuyHouse] = useSessionState<"horde" | "neutral">("reverse:house", "horde");
   const activeItems = buyHouse === "neutral" ? bwItems : items;
@@ -59,7 +61,6 @@ export function ReverseFlipsView({
   const [direction, setDirection] = useSessionState<"asc" | "desc">("reverse:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  // Persisted shopping basket scoped per house: maps itemId -> chosen quantity
   const [hordeBasket, setHordeBasket] = useSessionState<Record<number, number>>("reverse:basket:horde", {});
   const [bwBasket, setBwBasket] = useSessionState<Record<number, number>>("reverse:basket:neutral", {});
   const basket = buyHouse === "neutral" ? bwBasket : hordeBasket;
@@ -154,7 +155,6 @@ export function ReverseFlipsView({
       if (next[item.id] !== undefined) {
         delete next[item.id];
       } else {
-        // Default to realistic cheap-stack estimate so thin snipes don't overstate profit
         next[item.id] = item.estCheapQty ?? item.qty;
       }
       return next;
@@ -202,106 +202,123 @@ export function ReverseFlipsView({
     [filtered, isBw]
   );
 
-  return (
-    <div className="space-y-4">
-      <DeskHero
-        icon={DESK_ICONS.reverse}
-        eyebrow="INSTANT VENDOR SELLBACK"
-        eyebrowRight={isBw ? "EU PVP BLACKWATER (BW)" : "EU PVP HORDE"}
-        title="AH to vendor"
-        description={
-          isBw
-            ? "Blackwater (neutral) AH listings priced below their verified WoW Forever client vendor sellback price. 0% buyer fee & 0% vendor cut — instant risk-free copper once verified in game."
-            : "Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game."
+  const actionsBar = (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {basketTotals.count > 0 ? (
+        <CopyButton
+          text={basketShoppingList}
+          label={`Copy list (${basketTotals.count})`}
+          size="sm"
+          className="rounded-[6px]!"
+        />
+      ) : (
+        filtered.length > 0 && (
+          <CopyButton
+            text={snipeShoppingList}
+            label="Copy top 25"
+            size="sm"
+            className="rounded-[6px]!"
+          />
+        )
+      )}
+      <button
+        type="button"
+        disabled={!filtered.length}
+        onClick={() =>
+          downloadCsv(
+            isBw ? "vendor-ledger-bw-ah-to-vendor.csv" : "vendor-ledger-ah-to-vendor.csv",
+            ["item_id", "item", "class", "ah_buyout_copper", "vendor_sell_copper", "profit_unit_copper", "qty", "roi_pct"],
+            filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
+          )
         }
-        accentRgba="rgba(240,154,98,0.12)"
-        actions={
-          <>
-            {basketTotals.count > 0 ? (
-              <CopyButton
-                text={basketShoppingList}
-                label={`Copy list (${basketTotals.count}) for Auctionator`}
-                size="sm"
-              />
-            ) : (
-              filtered.length > 0 && (
-                <CopyButton text={snipeShoppingList} label="Copy top 25 for Auctionator" size="sm" />
-              )
-            )}
-            <button
-              type="button"
-              disabled={!filtered.length}
-              onClick={() =>
-                downloadCsv(
-                  isBw ? "vendor-ledger-bw-ah-to-vendor.csv" : "vendor-ledger-ah-to-vendor.csv",
-                  ["item_id", "item", "class", "ah_buyout_copper", "vendor_sell_copper", "profit_unit_copper", "qty", "roi_pct"],
-                  filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
-                )
-              }
-              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-          </>
-        }
+        className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
       >
-        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REVERSE FLIPS</div>
-            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#667080]">{activeTotalCount.toLocaleString()} total below sellback</div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SINGLE UNIT</div>
-            <div className="mt-1">
-              {filtered[0] ? <Money value={filtered[0].profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
-            </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">{filtered[0]?.name || "None found"}</div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL POOL</div>
-            <div className="mt-1"><Money value={totalStackPool || null} tone="gold" /></div>
-            <div className="text-[11px] text-[#667080]">
-              1-unit sum: <Money value={totalPool || null} size="sm" tone="muted" />
-            </div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">VENDOR CUT</div>
-            <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">0%</div>
-            <div className="text-[11px] text-[#667080]">Instant vendor sale</div>
-          </div>
+        <Download className="w-3.5 h-3.5" />
+        Export CSV
+      </button>
+    </div>
+  );
+
+  const metricsBar = (
+    <div className="fv-metrics">
+      <span className="fv-metric inline-flex items-center gap-1.5">
+        <span className="text-[#7d8796]">Matches</span>
+        <strong className="text-[#7fd693] font-semibold tabular">
+          {filtered.length.toLocaleString()}
+        </strong>
+        <span className="text-[#667080]">/ {activeTotalCount.toLocaleString()}</span>
+      </span>
+      <span className="fv-metric inline-flex items-center gap-1.5 min-w-0">
+        <span className="text-[#7d8796]">Best unit</span>
+        {filtered[0] ? (
+          <>
+            <Money value={filtered[0].profit} sign="+" tone="positive" size="xs" />
+            <span className="text-[#9ca5b4] truncate max-w-[140px]">{filtered[0].name}</span>
+          </>
+        ) : (
+          <span className="text-[#667080]">—</span>
+        )}
+      </span>
+      <span className="fv-metric inline-flex items-center gap-1.5">
+        <span className="text-[#7d8796]">Pool</span>
+        <Money value={totalStackPool || null} tone="gold" size="xs" />
+        {totalPool > 0 && (
+          <span className="text-[#667080] hidden sm:inline">
+            (1× <Money value={totalPool} size="xs" tone="muted" />)
+          </span>
+        )}
+      </span>
+      <span className="fv-metric inline-flex items-center gap-1.5">
+        <span className="text-[#7d8796]">Cut</span>
+        <strong className="text-[#e5be67] font-semibold tabular">0%</strong>
+      </span>
+    </div>
+  );
+
+  return (
+    <div className="space-y-3">
+      {embedded ? (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-0.5">
+          {metricsBar}
+          {actionsBar}
         </div>
-      </DeskHero>
+      ) : (
+        <DeskHero
+          icon={DESK_ICONS.reverse}
+          eyebrow="INSTANT VENDOR SELLBACK"
+          eyebrowRight={isBw ? "EU PVP BLACKWATER" : "EU PVP HORDE"}
+          title="AH → Vendor"
+          description={
+            isBw
+              ? "Blackwater listings below verified NPC vendor sellback (0% buyer fee, 0% vendor cut)."
+              : "Horde AH listings below verified NPC vendor sellback (0% vendor cut)."
+          }
+          actions={actionsBar}
+        >
+          <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">{metricsBar}</div>
+        </DeskHero>
+      )}
 
       <div className="flex flex-wrap items-center gap-1.5">
-        <div className="fv-inset rounded-[9px] p-1 inline-flex items-center gap-1 mr-1">
+        <div className="fv-tabs mr-1">
           <button
             type="button"
             onClick={() => setBuyHouse("horde")}
-            className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-              buyHouse === "horde" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-            }`}
+            className={`fv-tab ${buyHouse === "horde" ? "fv-tab-active" : ""}`}
           >
-            <WowIcon icon={HOUSE_ICONS.horde} size={14} ring="none" className="rounded-[3px]!" />
+            <span className="w-1.5 h-1.5 rounded-full bg-[#f07a62]" />
             <span>Horde AH</span>
-            <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
-              {hordeTabCount}
-            </span>
+            <span className="text-[11px] opacity-75 tabular">{hordeTabCount}</span>
           </button>
           <button
             type="button"
             onClick={() => setBuyHouse("neutral")}
-            title="Buy below-vendor listings on Blackwater AH (0% buyer fee) and vendor straight to the goblin NPC"
-            className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-              buyHouse === "neutral" ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-            }`}
+            title="Buy below-vendor listings on Blackwater AH (0% buyer fee) and vendor straight to the NPC"
+            className={`fv-tab ${buyHouse === "neutral" ? "fv-tab-active" : ""}`}
           >
-            <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="none" className="rounded-[3px]!" />
-            <span>Blackwater (BW)</span>
-            <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#f3c95f] tabular">
-              {bwTabCount}
-            </span>
+            <span className="w-1.5 h-1.5 rounded-full bg-[#e5be67]" />
+            <span>Blackwater</span>
+            <span className="text-[11px] opacity-75 tabular">{bwTabCount}</span>
           </button>
         </div>
         {[
@@ -316,12 +333,11 @@ export function ReverseFlipsView({
             key={key}
             type="button"
             onClick={() => setCategory(key)}
-            className={`h-[34px] pl-2 pr-3 rounded-[8px] inline-flex items-center gap-2 font-ui text-[12.5px] font-semibold cursor-pointer ${
+            className={`h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer ${
               category === key ? "fv-pill-active" : "fv-pill"
             }`}
           >
-            <WowIcon icon={CATEGORY_ICONS[key]} size={20} ring={category === key ? "gold" : "bronze"} />
-            <span>{label}</span>
+            {label}
           </button>
         ))}
       </div>
@@ -329,54 +345,47 @@ export function ReverseFlipsView({
       {/* Interactive Shopping List & Profit Calculator */}
       <section
         className={`fv-panel overflow-hidden ${
-          basketTotals.count > 0 ? "border-[rgba(243,201,95,0.35)]" : ""
+          basketTotals.count > 0 ? "border-[#e5be67]/30" : ""
         }`}
       >
-        <div className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 border-b border-[rgba(168,186,206,0.12)]">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-8 h-8 rounded-[8px] bg-[#f3c95f]/12 border border-[#f3c95f]/30 flex items-center justify-center shrink-0">
-              <ShoppingCart className="w-4 h-4 text-[#f3c95f]" />
-            </div>
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="font-ui text-[13.5px] font-bold text-[#f1efe9]">
-                  Shopping List
-                </span>
-                {basketTotals.count > 0 ? (
-                  <span className="px-2 py-0.5 rounded-[5px] text-[11px] font-semibold bg-[#f3c95f]/15 text-[#ffdf8e] border border-[#f3c95f]/35 tabular">
-                    {basketTotals.count} item{basketTotals.count === 1 ? "" : "s"} · {basketTotals.units.toLocaleString()} units
-                  </span>
-                ) : (
-                  <span className="text-xs text-[#909aa8]">
-                    Select items below to calculate total AH cost, gold back from vendor, and export a price-capped Auctionator buy list
-                  </span>
-                )}
-              </div>
-            </div>
+        <div className="px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 border-b border-white/[0.08]">
+          <div className="flex items-center gap-2 min-w-0">
+            <ShoppingCart className="w-4 h-4 text-[#e5be67] shrink-0" />
+            <span className="text-xs font-semibold text-[#f1efe9]">Shopping List</span>
+            {basketTotals.count > 0 ? (
+              <span className="text-xs text-[#e5be67] tabular">
+                {basketTotals.count} item{basketTotals.count === 1 ? "" : "s"} · {basketTotals.units.toLocaleString()} units
+              </span>
+            ) : (
+              <span className="text-xs text-[#7d8796] truncate">
+                Select rows below to build a price-capped Auctionator buy list.
+              </span>
+            )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-1.5">
             {basketTotals.count === 0 ? (
               <button
                 type="button"
                 disabled={!filtered.length}
                 onClick={() => selectTopN(5)}
-                className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
               >
-                <Check className="w-3.5 h-3.5 text-[#8fd494]" />
+                <Check className="w-3.5 h-3.5 text-[#7fd693]" />
                 Select top 5
               </button>
             ) : (
               <>
                 <CopyButton
                   text={basketShoppingList}
-                  label={`Copy for Auctionator (${basketTotals.count})`}
+                  label={`Copy Auctionator (${basketTotals.count})`}
                   size="sm"
+                  className="rounded-[6px]!"
                 />
                 <button
                   type="button"
                   onClick={clearBasket}
-                  className="fv-btn-ghost h-8 px-2.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1 text-[#909aa8] hover:text-[#f07a62] cursor-pointer"
+                  className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 text-[#7d8796] hover:text-[#f07a62] cursor-pointer"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   Clear
@@ -387,33 +396,28 @@ export function ReverseFlipsView({
         </div>
 
         {basketTotals.count > 0 && (
-          <div className="p-4 space-y-3">
-            <div className="fv-stat-strip grid-cols-1 sm:grid-cols-3">
-              <div className="fv-stat-cell px-4 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL BUY COST (AH)</div>
-                <div className="mt-1"><Money value={basketTotals.buyCost} size="lg" /></div>
-                <div className="text-[11px] text-[#667080]">At current floor · capped below vendor</div>
-              </div>
-              <div className="fv-stat-cell px-4 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOTAL GOLD BACK (VENDOR)</div>
-                <div className="mt-1"><Money value={basketTotals.goldBack} size="lg" tone="gold" /></div>
-                <div className="text-[11px] text-[#667080]">Instant 0%-cut payout at any NPC</div>
-              </div>
-              <div className="fv-stat-cell px-4 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#8fd494]">TOTAL NET PROFIT</div>
-                <div className="mt-1 flex items-baseline gap-2">
-                  <Money value={basketTotals.netProfit} size="lg" sign="+" tone="positive" />
-                  <span className="text-xs font-bold text-[#8fd494] tabular">+{roiPercent(basketTotals.roi)}</span>
-                </div>
-                <div className="text-[11px] text-[#667080]">Auctionator import caps every item &lt; vendor price</div>
-              </div>
+          <div className="p-3.5 space-y-3">
+            <div className="fv-metrics pb-2.5 border-b border-white/[0.08]">
+              <span className="fv-metric inline-flex items-center gap-1.5">
+                <span className="text-[#7d8796]">Buy cost</span>
+                <Money value={basketTotals.buyCost} size="sm" />
+              </span>
+              <span className="fv-metric inline-flex items-center gap-1.5">
+                <span className="text-[#7d8796]">Vendor payout</span>
+                <Money value={basketTotals.goldBack} size="sm" tone="gold" />
+              </span>
+              <span className="fv-metric inline-flex items-center gap-1.5">
+                <span className="text-[#7fd693]">Net profit</span>
+                <Money value={basketTotals.netProfit} size="sm" sign="+" tone="positive" />
+                <span className="text-[#7fd693] font-semibold tabular">+{roiPercent(basketTotals.roi)}</span>
+              </span>
             </div>
 
             <div className="space-y-1.5 max-h-[220px] overflow-y-auto pr-1">
               {basketEntries.map(({ item, qty, buyCost, goldBack, netProfit }) => (
                 <div
                   key={item.id}
-                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[8px] bg-[#0c0f14] border border-[rgba(168,186,206,0.12)] text-xs"
+                  className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-xs"
                 >
                   <div className="flex items-center gap-2.5 min-w-0 flex-1">
                     <ItemIcon icon={item.icon} quality={item.quality} category={item.category} size="sm" />
@@ -421,27 +425,27 @@ export function ReverseFlipsView({
                       <div className={`font-ui font-semibold truncate ${rarityTextClass(item.quality)}`}>
                         {item.name}
                       </div>
-                      <div className="text-[10.5px] text-[#667080] tabular">
-                        Buy &lt; <Money value={item.sell} size="sm" tone="muted" /> · +{roiPercent(item.roi)} ROI
+                      <div className="text-[11px] text-[#667080] tabular">
+                        Cap &lt; <Money value={item.sell} size="xs" tone="muted" /> · +{roiPercent(item.roi)} ROI
                       </div>
                     </div>
                   </div>
 
                   <div className="flex items-center gap-1.5">
-                    <span className="text-[11px] text-[#909aa8]">Qty</span>
+                    <span className="text-[11px] text-[#7d8796]">Qty</span>
                     <input
                       type="number"
                       min={1}
                       max={item.qty}
                       value={qty}
                       onChange={e => setBasketQty(item.id, Number(e.target.value), item.qty)}
-                      className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] text-right tabular focus:outline-none"
+                      className="fv-inset w-16 h-7 px-2 rounded-[6px] text-xs text-[#f1efe9] text-right tabular focus:outline-none"
                     />
                     {qty < item.qty && (
                       <button
                         type="button"
                         onClick={() => setBasketQty(item.id, item.qty, item.qty)}
-                        className="px-1.5 h-7 rounded-[5px] text-[10.5px] font-semibold bg-[#171c24] text-[#909aa8] hover:text-[#ffdf8e] border border-[rgba(168,186,206,0.18)] cursor-pointer"
+                        className="fv-btn-ghost px-2 h-7 rounded-[6px] text-[11px] font-medium cursor-pointer"
                         title={`Set to max listed (${item.qty})`}
                       >
                         Max
@@ -458,8 +462,8 @@ export function ReverseFlipsView({
                       <div className="text-[10px] text-[#667080]">Back</div>
                       <Money value={goldBack} size="sm" tone="gold" />
                     </div>
-                    <div className="min-w-[78px]">
-                      <div className="text-[10px] text-[#8fd494]">Profit</div>
+                    <div className="min-w-[76px]">
+                      <div className="text-[10px] text-[#7fd693]">Profit</div>
                       <Money value={netProfit} size="sm" sign="+" tone="positive" />
                     </div>
                     <button
@@ -480,26 +484,26 @@ export function ReverseFlipsView({
       </section>
 
       <section className="fv-panel overflow-hidden">
-        <div className="p-3.5 sm:p-4 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center gap-2.5 text-xs text-[#909aa8]">
-          <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-9 flex-1 min-w-[200px]">
-            <Search className="w-4 h-4 text-[#909aa8] shrink-0" />
+        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center gap-2 text-xs text-[#7d8796]">
+          <div className="fv-inset rounded-[6px] flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[200px]">
+            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
             <input
               type="search"
               value={query}
               onChange={e => setQuery(e.target.value)}
               placeholder="Search reverse flips by name or ID…"
-              className="w-full bg-transparent text-[13px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
             />
           </div>
           <label className="inline-flex items-center gap-1.5">
-            <span>Min profit (copper)</span>
+            <span>Min profit (c)</span>
             <input
               type="number"
               min={1}
               step="1"
               value={minProfit}
               onChange={e => setMinProfit(e.target.value)}
-              className="fv-inset w-20 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-20 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
@@ -510,11 +514,11 @@ export function ReverseFlipsView({
               step="5"
               value={minRoi}
               onChange={e => setMinRoi(e.target.value)}
-              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <label className="inline-flex items-center gap-1.5">
-            <span>Max AH cost (g)</span>
+            <span>Max AH (g)</span>
             <input
               type="number"
               min={0}
@@ -522,13 +526,13 @@ export function ReverseFlipsView({
               value={maxCost}
               onChange={e => setMaxCost(e.target.value)}
               placeholder="Any"
-              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
+              className="fv-inset w-18 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
             />
           </label>
           <button
             type="button"
             onClick={reset}
-            className="inline-flex items-center gap-1 text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer ml-auto"
+            className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ml-auto"
           >
             <RotateCcw className="w-3 h-3" />
             Reset
@@ -538,52 +542,52 @@ export function ReverseFlipsView({
         <div className="overflow-x-auto">
           <table className="w-full border-collapse min-w-[790px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-1 text-left w-[42px]">
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                <th className="py-2.5 pl-4 pr-1 text-left w-[42px]">
                   <span className="sr-only">Select</span>
-                  <ShoppingCart className="w-3.5 h-3.5 text-[#909aa8]" />
+                  <ShoppingCart className="w-3.5 h-3.5 text-[#7d8796]" />
                 </th>
-                <th className="py-3 pl-2 pr-3 text-left">
-                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    ITEM {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
+                <th className="py-2.5 pl-2 pr-3 text-left">
+                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#e5be67] cursor-pointer">
+                    Item {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[130px]">
-                  <button type="button" onClick={() => toggleSort("ah")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    {isBw ? "BW BUYOUT" : "AH BUYOUT"} {sort === "ah" ? (direction === "asc" ? "↑" : "↓") : ""}
+                <th className="py-2.5 px-3 text-right w-[130px]">
+                  <button type="button" onClick={() => toggleSort("ah")} className="hover:text-[#e5be67] cursor-pointer">
+                    {isBw ? "BW Buyout" : "AH Buyout"} {sort === "ah" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[130px]">
-                  <button type="button" onClick={() => toggleSort("sell")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    VENDOR PAYS {sort === "sell" ? (direction === "asc" ? "↑" : "↓") : ""}
+                <th className="py-2.5 px-3 text-right w-[130px]">
+                  <button type="button" onClick={() => toggleSort("sell")} className="hover:text-[#e5be67] cursor-pointer">
+                    Vendor Pays {sort === "sell" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[135px]">
-                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    PROFIT / UNIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                <th className="py-2.5 px-3 text-right w-[135px]">
+                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#e5be67] cursor-pointer">
+                    Profit / Unit {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th
-                  className="py-3 px-3 text-right w-[145px]"
+                  className="py-2.5 px-3 text-right w-[145px]"
                   title="Upper bound if all listed units were priced at the lowest floor — verify stack price in game"
                 >
-                  <button type="button" onClick={() => toggleSort("totalProfit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    UP TO (FLOOR) {sort === "totalProfit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                  <button type="button" onClick={() => toggleSort("totalProfit")} className="hover:text-[#e5be67] cursor-pointer">
+                    Up To (Floor) {sort === "totalProfit" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 px-3 text-right w-[90px]">
-                  <button type="button" onClick={() => toggleSort("roi")} className="hover:text-[#ffdf8e] cursor-pointer">
+                <th className="py-2.5 px-3 text-right w-[90px]">
+                  <button type="button" onClick={() => toggleSort("roi")} className="hover:text-[#e5be67] cursor-pointer">
                     ROI {sort === "roi" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
-                <th className="py-3 pl-1 pr-3 w-8" />
+                <th className="py-2.5 pl-1 pr-3 w-8" />
               </tr>
             </thead>
             <tbody>
               {!visible.length ? (
                 <tr>
-                  <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
-                    No {isBw ? "Blackwater (BW)" : "Horde"} AH listings are below verified vendor sellback values in this scan.
+                  <td colSpan={8} className="py-10 text-center text-xs text-[#7d8796]">
+                    No {isBw ? "Blackwater" : "Horde"} AH listings are below verified vendor sellback values in this scan.
                   </td>
                 </tr>
               ) : (
@@ -595,57 +599,57 @@ export function ReverseFlipsView({
                       <tr
                         onClick={() => setExpandedId(open ? null : item.id)}
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""} ${
-                          selected ? "bg-[#f3c95f]/[0.05]" : ""
+                          selected ? "bg-[#e5be67]/[0.05]" : ""
                         }`}
                       >
                         <td
-                          className="py-2.5 pl-4 pr-1 align-middle"
+                          className="py-2 pl-4 pr-1 align-middle"
                           onClick={e => e.stopPropagation()}
                         >
                           <button
                             type="button"
                             onClick={() => toggleBasketItem(item)}
                             aria-label={selected ? `Remove ${item.name} from shopping list` : `Add ${item.name} to shopping list`}
-                            className={`w-5 h-5 rounded-[5px] border flex items-center justify-center cursor-pointer transition-colors ${
+                            className={`w-4.5 h-4.5 rounded-[4px] border flex items-center justify-center cursor-pointer transition-colors ${
                               selected
-                                ? "bg-[#f3c95f] border-[#f3c95f] text-[#0c0f14]"
-                                : "bg-[#12161e] border-[rgba(168,186,206,0.28)] hover:border-[#f3c95f]/70"
+                                ? "bg-[#e5be67] border-[#e5be67] text-[#0a0c10]"
+                                : "bg-[#0c0f15] border-white/[0.18] hover:border-[#e5be67]/70"
                             }`}
                           >
-                            {selected && <Check className="w-3.5 h-3.5 stroke-[3]" />}
+                            {selected && <Check className="w-3 h-3 stroke-[3]" />}
                           </button>
                         </td>
-                        <td className="py-2.5 pl-2 pr-3">
+                        <td className="py-2 pl-2 pr-3">
                           <div
                             data-item-id={item.id}
                             data-item-name={item.name}
                             data-item-quality={item.quality}
                             data-item-icon={item.icon}
-                            className="flex items-center gap-3 min-w-0"
+                            className="flex items-center gap-2.5 min-w-0"
                           >
                             <ItemIcon icon={item.icon} quality={item.quality} category={item.category} />
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5 flex-wrap">
-                                <span className={`font-ui text-[13.5px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>
+                                <span className={`font-ui text-[13px] font-semibold leading-snug truncate ${rarityTextClass(item.quality)}`}>
                                   {item.name}
                                 </span>
                                 {item.depthTier === "deep" ? (
                                   <span
                                     title="Market value (cheapest 15% of stock) is at or below vendor sellback — deep profitable stock"
-                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40"
+                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/30"
                                   >
                                     Deep stock
                                   </span>
                                 ) : (
                                   <span
-                                    title="Only a thin slice (<15% of listed units) is priced below vendor sellback — expect fewer units than total listed"
-                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#f3c95f]/12 text-[#ffdf8e] border border-[#f3c95f]/30"
+                                    title="Only a thin slice (<15% of listed units) is priced below vendor sellback"
+                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30"
                                   >
                                     Thin snipe
                                   </span>
                                 )}
                               </div>
-                              <div className="text-[11px] text-[#909aa8]">
+                              <div className="text-[11px] text-[#7d8796]">
                                 #{item.id} <span className="fv-sep" /> {item.itemClass} <span className="fv-sep" />{" "}
                                 {item.qty.toLocaleString()} listed
                                 {item.estCheapQty && item.estCheapQty < item.qty
@@ -658,21 +662,21 @@ export function ReverseFlipsView({
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
                           {isBw ? (
                             <div className="inline-flex flex-col min-w-[136px] ml-auto">
-                              <div className="rounded-[6px] bg-[#0c1017]/90 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)] overflow-hidden">
+                              <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
                                 <div
                                   title="Blackwater (BW) neutral AH buyout (0% buyer fee)"
-                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e0ad4a]/80"
+                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e5be67]/75"
                                 >
-                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#e0ad4a] leading-none shrink-0">
+                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#e5be67] leading-none shrink-0">
                                     BW
                                   </span>
                                   <Money value={item.ah} size="xs" tone="gold" />
                                 </div>
                                 <div
                                   title="EU PvP Horde AH reference floor"
-                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#b85249]/65"
+                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#f07a62]/65"
                                 >
-                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#b88985] leading-none shrink-0">
+                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#c48d85] leading-none shrink-0">
                                     H
                                   </span>
                                   <Money value={houseFloors?.get(item.id)?.horde ?? null} size="xs" tone="muted" />
@@ -688,21 +692,21 @@ export function ReverseFlipsView({
                             />
                           )}
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle"><Money value={item.sell} /></td>
-                        <td className="py-2.5 px-3 text-right align-middle">
+                        <td className="py-2 px-3 text-right align-middle"><Money value={item.sell} /></td>
+                        <td className="py-2 px-3 text-right align-middle">
                           <Money value={item.profit} sign="+" tone="positive" />
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle">
+                        <td className="py-2 px-3 text-right align-middle">
                           <Money value={item.totalProfit} tone="gold" size="sm" />
                           <div className="text-[10.5px] text-[#667080] tabular">up to {item.qty}×</div>
                         </td>
-                        <td className="py-2.5 px-3 text-right align-middle text-xs font-bold text-[#8fd494] tabular">
+                        <td className="py-2 px-3 text-right align-middle text-xs font-semibold text-[#7fd693] tabular">
                           +{roiPercent(item.roi)}
                         </td>
-                        <td className="py-2.5 pl-1 pr-3 text-right">
+                        <td className="py-2 pl-1 pr-3 text-right">
                           <ChevronDown
                             className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                              open ? "rotate-180 text-[#f3c95f]" : ""
+                              open ? "rotate-180 text-[#e5be67]" : ""
                             }`}
                           />
                         </td>
@@ -710,16 +714,16 @@ export function ReverseFlipsView({
                       {open && (
                         <tr>
                           <td colSpan={8} className="p-0">
-                            <div className="fv-det px-5 py-4 space-y-3 text-xs">
+                            <div className="fv-det px-4 py-3.5 space-y-3 text-xs">
                               <div className="flex flex-wrap items-center gap-6">
                                 {isBw ? (
                                   <>
                                     <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater AH</div>
+                                      <div className="text-[10.5px] uppercase tracking-wider text-[#e5be67]">Blackwater AH</div>
                                       <div className="mt-0.5"><Money value={item.ah} size="sm" tone="gold" /></div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                                      <div className="text-[10.5px] uppercase tracking-wider text-[#f07a62]">Horde AH</div>
                                       <div className="mt-0.5">
                                         <Money
                                           value={houseFloors?.get(item.id)?.horde ?? null}
@@ -732,11 +736,11 @@ export function ReverseFlipsView({
                                 ) : (
                                   <>
                                     <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                                      <div className="text-[10.5px] uppercase tracking-wider text-[#f07a62]">Horde AH</div>
                                       <div className="mt-0.5"><Money value={item.ah} size="sm" /></div>
                                     </div>
                                     <div>
-                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
+                                      <div className="text-[10.5px] uppercase tracking-wider text-[#e5be67]">Blackwater</div>
                                       <div className="mt-0.5">
                                         <Money
                                           value={houseFloors?.get(item.id)?.neutral ?? null}
@@ -749,51 +753,51 @@ export function ReverseFlipsView({
                                   </>
                                 )}
                                 <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">NPC Sellback</div>
+                                  <div className="text-[10.5px] uppercase tracking-wider text-[#7fd693]">NPC Sellback</div>
                                   <div className="mt-0.5"><Money value={item.sell} size="sm" /></div>
                                 </div>
                               </div>
-                              <div className="flex flex-wrap items-center justify-between gap-4">
-                              <p className="text-[#c5cbd6] max-w-xl">
-                                Verify the cheapest listing’s exact stack size and buyout in game — the AH feed reports the lowest per-unit floor, not every listing’s price.
-                              </p>
-                              <div className="flex flex-wrap items-center gap-2">
-                                <CopyButton text={item.name} label="Copy name" size="sm" />
-                                <a
-                                  href={`https://umbralmarket.com/forever/item/${item.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  Umbral <ExternalLink className="w-3 h-3" />
-                                </a>
-                                <a
-                                  href={`https://www.wowhead.com/forever/item=${item.id}`}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"
-                                >
-                                  Wowhead <ExternalLink className="w-3 h-3" />
-                                </a>
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleWatchlist(item.id)}
-                                  className={`px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer ${
-                                    watchlistSet.has(item.id) ? "fv-pill-active" : "fv-btn-ghost"
-                                  }`}
-                                >
-                                  <Star className={`w-3.5 h-3.5 ${watchlistSet.has(item.id) ? "fill-[#f3c95f]" : ""}`} />
-                                  Watch
-                                </button>
-                                <button
-                                  type="button"
-                                  onClick={() => onToggleIgnored(item.id)}
-                                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                                >
-                                  <EyeOff className="w-3.5 h-3.5" />
-                                  Hide
-                                </button>
-                              </div>
+                              <div className="flex flex-wrap items-center justify-between gap-3">
+                                <p className="text-[#9ca5b4] max-w-xl">
+                                  Verify stack size and buyout in game — feed reports the lowest per-unit floor.
+                                </p>
+                                <div className="flex flex-wrap items-center gap-1.5">
+                                  <CopyButton text={item.name} label="Copy name" size="sm" className="rounded-[6px]!" />
+                                  <a
+                                    href={`https://umbralmarket.com/forever/item/${item.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                  >
+                                    Umbral <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                  <a
+                                    href={`https://www.wowhead.com/forever/item=${item.id}`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+                                  >
+                                    Wowhead <ExternalLink className="w-3 h-3" />
+                                  </a>
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleWatchlist(item.id)}
+                                    className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                                      watchlistSet.has(item.id) ? "fv-pill-active" : "fv-btn-ghost"
+                                    }`}
+                                  >
+                                    <Star className={`w-3.5 h-3.5 ${watchlistSet.has(item.id) ? "fill-[#e5be67]" : ""}`} />
+                                    {watchlistSet.has(item.id) ? "Watched" : "Watch"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => onToggleIgnored(item.id)}
+                                    className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                                  >
+                                    <EyeOff className="w-3.5 h-3.5" />
+                                    Hide
+                                  </button>
+                                </div>
                               </div>
                             </div>
                           </td>
@@ -807,13 +811,13 @@ export function ReverseFlipsView({
           </table>
         </div>
 
-        <div className="flex items-center justify-between px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
+        <div className="flex items-center justify-between px-4 py-2.5 border-t border-white/[0.08] text-xs text-[#7d8796]">
           <span>Showing {visible.length} of {filtered.length} reverse flips</span>
           {filtered.length > limit && (
             <button
               type="button"
               onClick={() => setLimit(l => l + 50)}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
+              className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
             >
               Show 50 more
             </button>

@@ -1,7 +1,8 @@
+import craftGearMetaJson from "../data/craft-gear-meta.json";
 import { getDurotarFavorInfo } from "./durotarSupply.ts";
 import type { ItemHistorySummary } from "./history.ts";
 import { classicAhDeposit24h, copper, detectPriceAnomaly, effectiveVendorCost, stockCoverage } from "./money.ts";
-import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
+import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "./vendorWaypoints.ts";
 import type {
   AuctionScan,
   CraftingDeal,
@@ -10,11 +11,42 @@ import type {
   CraftingProfession,
   CraftingRecipeFeed,
   CraftingRecipeRaw,
+  CraftingSubIngredient,
   HouseKey,
   ItemCatalog,
   SellbackCatalog,
   VendorCatalog
 } from "./types.ts";
+
+export type CraftGearMetaTuple = [
+  cls: number,
+  sub: number,
+  inv: number,
+  quality: number,
+  ilvl: number,
+  bonding: number
+];
+
+export const CRAFT_GEAR_META: Readonly<Record<string, CraftGearMetaTuple>> =
+  craftGearMetaJson as unknown as Record<string, CraftGearMetaTuple>;
+
+// Non-gear crafted BoP items (Enchanting rods, sigils, etc.) that cannot be sold on the AH.
+export const BOP_NON_GEAR_IDS: ReadonlySet<number> = new Set([
+  16207, // Runed Arcanite Rod
+  6218,  // Runed Copper Rod
+  11130, // Runed Golden Rod
+  6339,  // Runed Silver Rod
+  11145, // Runed Truesilver Rod
+  228978, // Sigil of Flowing Waters
+  217308, // Sigil of Innovation
+  277132  // Harvester Override Signalcaster
+]);
+
+export function isCraftedItemBop(productId: number | null | undefined): boolean {
+  if (!productId) return false;
+  const gm = CRAFT_GEAR_META[String(productId)];
+  return Boolean(gm?.[5] === 1 || BOP_NON_GEAR_IDS.has(productId));
+}
 
 export const CRAFTING_HOUSES: Readonly<Record<CraftingHouseKey, string>> = Object.freeze({
   horde: "Horde",
@@ -50,7 +82,7 @@ export function isCraftingDealLiquid(deal: CraftingDeal): boolean {
 }
 
 // Seasonal / holiday-only vendor items that are unavailable most of the year.
-const SEASONAL_VENDOR_REAGENTS: ReadonlySet<number> = new Set([
+export const SEASONAL_VENDOR_REAGENTS: ReadonlySet<number> = new Set([
   17194, // Holiday Spices
   17196, // Holiday Spirits
   17202  // Snowball
@@ -97,7 +129,7 @@ export function sharedCooldownGroupFor(
   return null;
 }
 
-function cooldownHoursFor(recipe: CraftingRecipeRaw): number | null {
+export function cooldownHoursFor(recipe: Pick<CraftingRecipeRaw, "spell" | "name">): number | null {
   const spell = Number(recipe.spell);
   if (KNOWN_COOLDOWN_HOURS[spell]) return KNOWN_COOLDOWN_HOURS[spell];
   if (/^Transmute: (Iron to Gold|Mithril to Truesilver)$/i.test(recipe.name || "")) return 1;
@@ -111,7 +143,29 @@ function cooldownHoursFor(recipe: CraftingRecipeRaw): number | null {
   return null;
 }
 
-interface PlainPriceEntry {
+export function deriveRecipeSkill(
+  recipe: Pick<CraftingRecipeRaw, "skill" | "yellow" | "grey">
+): { skill: number | null; estimated: boolean } {
+  const rawSkill = recipe.skill !== null && recipe.skill !== undefined ? Number(recipe.skill) : NaN;
+  if (Number.isFinite(rawSkill) && rawSkill > 0) {
+    return { skill: rawSkill, estimated: false };
+  }
+  const yellow = recipe.yellow !== null && recipe.yellow !== undefined ? Number(recipe.yellow) : NaN;
+  const grey = recipe.grey !== null && recipe.grey !== undefined ? Number(recipe.grey) : NaN;
+  if (Number.isFinite(yellow) && yellow > 0) {
+    if (Number.isFinite(grey) && grey >= yellow) {
+      const step = Math.min(20, Math.round((grey - yellow) / 2));
+      return { skill: Math.max(1, Math.min(300, yellow - step)), estimated: true };
+    }
+    return { skill: Math.max(1, Math.min(300, yellow)), estimated: true };
+  }
+  if (Number.isFinite(grey) && grey > 0) {
+    return { skill: Math.max(1, Math.min(300, grey - 20)), estimated: true };
+  }
+  return { skill: null, estimated: false };
+}
+
+export interface PlainPriceEntry {
   id: number;
   floor: number;
   market: number;
@@ -123,26 +177,43 @@ interface PlainPriceEntry {
   qty: number;
   demand: number;
   saleRate: number | null;
+  uncountedLocal: boolean;
 }
 
-function plainPrices(scan: AuctionScan | null | undefined): Map<number, PlainPriceEntry> {
-  if (!scan) return new Map();
+export function indexScanPrices(
+  scan: AuctionScan | null | undefined,
+  options: { strict?: boolean } = {}
+): {
+  prices: Map<number, PlainPriceEntry>;
+  variantPrices: Map<number, PlainPriceEntry>;
+  isLocalScan: boolean;
+} {
+  if (!scan) return { prices: new Map(), variantPrices: new Map(), isLocalScan: false };
   if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) {
     throw new Error("Crafting auction scan has an unexpected format.");
   }
   const field = Object.fromEntries(scan.fields.map((name, i) => [name, i]));
-  for (const name of ["id", "bkey", "sfx", "minp", "qty", "sold_per_day"]) {
+  const strict = options.strict !== false;
+  const required = strict ? ["id", "bkey", "sfx", "minp", "qty", "sold_per_day"] : ["id", "minp"];
+  for (const name of required) {
     if (!(name in field)) throw new Error(`Crafting auction scan is missing ${name}.`);
   }
+  const isLocalScan = scan.source === "local";
   const prices = new Map<number, PlainPriceEntry>();
+  const variantPrices = new Map<number, PlainPriceEntry>();
+
   for (const row of scan.rows) {
-    if (row[field.bkey] || row[field.sfx]) continue;
     const id = Number(row[field.id]);
     const floor = Number(row[field.minp]);
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
-    const old = prices.get(id);
-    if (old && old.floor <= floor) continue;
-    prices.set(id, {
+    const isVariant = Boolean(
+      (field.bkey !== undefined && row[field.bkey]) || (field.sfx !== undefined && row[field.sfx])
+    );
+    const qty = field.qty === undefined ? 1 : Math.max(0, Number(row[field.qty]) || 0);
+    const stockSource = field.stock_source === undefined ? "" : String(row[field.stock_source] || "");
+    const uncountedLocal = isLocalScan && (qty <= 0 || stockSource === "local-uncounted");
+    const demand = field.sold_per_day === undefined ? 0 : Math.max(0, Number(row[field.sold_per_day]) || 0);
+    const entry: PlainPriceEntry = {
       id,
       floor,
       market: field.mkt === undefined ? 0 : Number(row[field.mkt]) || 0,
@@ -151,13 +222,420 @@ function plainPrices(scan: AuctionScan | null | undefined): Map<number, PlainPri
       name: String(row[field.name] || `Item #${id}`),
       icon: field.icon === undefined ? "" : String(row[field.icon] || ""),
       quality: field.q === undefined || row[field.q] == null ? null : Number(row[field.q]),
-      qty: Math.max(0, Number(row[field.qty]) || 0),
-      demand: Math.max(0, Number(row[field.sold_per_day]) || 0),
+      qty,
+      demand,
       saleRate:
-        field.sale_rate === undefined || row[field.sale_rate] == null ? null : Number(row[field.sale_rate])
+        field.sale_rate === undefined || row[field.sale_rate] == null ? null : Number(row[field.sale_rate]),
+      uncountedLocal
+    };
+
+    if (!isVariant) {
+      const old = prices.get(id);
+      if (!old || floor < old.floor) prices.set(id, entry);
+    } else {
+      const old = variantPrices.get(id);
+      if (!old) {
+        variantPrices.set(id, entry);
+      } else {
+        const useNewFloor = floor < old.floor;
+        variantPrices.set(id, {
+          ...(useNewFloor ? entry : old),
+          qty: old.qty + qty,
+          demand: Math.max(old.demand, demand),
+          uncountedLocal: old.uncountedLocal || uncountedLocal
+        });
+      }
+    }
+  }
+  return { prices, variantPrices, isLocalScan };
+}
+
+interface RawBatchIngredient {
+  id: number;
+  name: string;
+  icon: string;
+  qty: number;
+  unitPrice: number;
+  ahUnitPrice: number | null;
+  vendorUnitPrice: number | null;
+  priceSource: "ah" | "vendor";
+  listedQty: number;
+  uncountedLocal: boolean;
+}
+
+interface SubCraftPlan {
+  productId: number;
+  recipeName: string;
+  yieldQty: number;
+  batchCost: number;
+  unitCost: number;
+  rawPerBatch: RawBatchIngredient[];
+}
+
+export interface ReagentPricingContext {
+  prices: Map<number, PlainPriceEntry>;
+  variantPrices: Map<number, PlainPriceEntry>;
+  isLocalScan: boolean;
+  names: Map<number, string>;
+  classes: Map<number, string>;
+  vendorCostById: Map<number, number>;
+  subPlansByProf: Map<CraftingProfession, Map<number, SubCraftPlan>>;
+  craftSubMats: boolean;
+}
+
+export function buildReagentPricingContext(
+  recipeData: CraftingRecipeFeed,
+  scan: AuctionScan | null | undefined,
+  options: {
+    itemCatalog?: ItemCatalog | null;
+    vendors?: VendorCatalog | null;
+    useVendorReagents?: boolean;
+    honoredDiscount?: boolean;
+    craftSubMats?: boolean;
+    strictScanFields?: boolean;
+  } = {}
+): ReagentPricingContext {
+  const { prices, variantPrices, isLocalScan } = indexScanPrices(scan, {
+    strict: options.strictScanFields ?? false
+  });
+  const names = new Map<number, string>();
+  const classes = new Map<number, string>();
+  for (const [id, name, cls] of options.itemCatalog?.items || []) {
+    const numId = Number(id);
+    if (!Number.isSafeInteger(numId) || numId <= 0) continue;
+    names.set(numId, String(name));
+    if (cls) classes.set(numId, String(cls));
+  }
+
+  const vendorCostById = new Map<number, number>();
+  if (options.useVendorReagents && options.vendors) {
+    const honored = Boolean(options.honoredDiscount);
+    for (const [idStr, vendorEntry] of Object.entries(options.vendors)) {
+      const reagentId = Number(idStr);
+      if (!Number.isSafeInteger(reagentId) || reagentId <= 0 || !vendorEntry) continue;
+      if (
+        SEASONAL_VENDOR_REAGENTS.has(reagentId) ||
+        isLimitedStockVendorItem(reagentId) ||
+        isLikelyAllianceOnlyVendor(vendorEntry.npc ?? null, vendorEntry.npccount ?? null, reagentId)
+      ) {
+        continue;
+      }
+      const reagentClass = classes.get(reagentId);
+      if (reagentClass !== "Trade Goods" && (Number(vendorEntry.npccount) || 0) < 10) continue;
+      if (Number.isSafeInteger(vendorEntry.price) && vendorEntry.price > 0) {
+        vendorCostById.set(reagentId, effectiveVendorCost(vendorEntry.price, honored));
+      }
+    }
+  }
+
+  const craftSubMats = options.craftSubMats !== false;
+  const subPlansByProf = new Map<CraftingProfession, Map<number, SubCraftPlan>>();
+
+  if (craftSubMats && Array.isArray(recipeData?.recipes)) {
+    const eligibleSubs: {
+      recipe: CraftingRecipeRaw;
+      profession: CraftingProfession;
+      productId: number;
+      yieldQty: number;
+    }[] = [];
+
+    for (const r of recipeData.recipes) {
+      if (!(r.profession in CRAFTING_PROFESSIONS)) continue;
+      const productId = Number(r.product);
+      if (!Number.isSafeInteger(productId) || productId <= 0) continue;
+      if (!Array.isArray(r.reagents) || r.reagents.length === 0) continue;
+      if (r.reagents.some(([rid]) => Number(rid) === productId)) continue;
+      if (cooldownHoursFor(r) !== null) continue;
+      if (isCraftedItemBop(productId) || CRAFT_GEAR_META[String(productId)]) continue;
+      const yieldQty = Number.isSafeInteger(Number(r.qty)) && Number(r.qty) > 0 ? Number(r.qty) : 1;
+      eligibleSubs.push({
+        recipe: r,
+        profession: r.profession as CraftingProfession,
+        productId,
+        yieldQty
+      });
+    }
+
+    // Solve intermediate sub-crafts per profession (same profession + Smelting) in 3 topological passes
+    for (const targetProf of Object.keys(CRAFTING_PROFESSIONS) as CraftingProfession[]) {
+      const profSubs = eligibleSubs.filter(
+        s => s.profession === targetProf || s.profession === "mining"
+      );
+      const planMap = new Map<number, SubCraftPlan>();
+
+      for (let pass = 0; pass < 3; pass++) {
+        let improved = false;
+        for (const sub of profSubs) {
+          const rawMerged = new Map<number, RawBatchIngredient>();
+          let batchCost = 0;
+          let valid = true;
+
+          for (const pair of sub.recipe.reagents || []) {
+            const rid = Number(pair?.[0]);
+            const qty = Number(pair?.[1]);
+            if (!Number.isSafeInteger(rid) || rid <= 0 || !Number.isSafeInteger(qty) || qty <= 0) {
+              valid = false;
+              break;
+            }
+            const listed = prices.get(rid);
+            const vendorPrice = vendorCostById.get(rid) ?? null;
+            const nestedPlan = planMap.get(rid);
+
+            const ahOk =
+              !!listed &&
+              (listed.uncountedLocal || listed.qty >= qty) &&
+              Number.isSafeInteger(listed.floor * qty);
+            const pickVendor =
+              vendorPrice !== null && (!ahOk || !listed || vendorPrice <= listed.floor);
+
+            const directUnitCost = pickVendor
+              ? vendorPrice
+              : ahOk && listed
+                ? listed.floor
+                : null;
+
+            const useNested =
+              nestedPlan !== undefined &&
+              nestedPlan.productId !== sub.productId &&
+              !nestedPlan.rawPerBatch.some(ing => ing.id === sub.productId) &&
+              (directUnitCost === null || nestedPlan.unitCost < directUnitCost);
+
+            if (useNested && nestedPlan) {
+              batchCost += nestedPlan.unitCost * qty;
+              for (const raw of nestedPlan.rawPerBatch) {
+                const addQty = Math.ceil((raw.qty * qty) / nestedPlan.yieldQty);
+                const prev = rawMerged.get(raw.id);
+                if (prev) {
+                  prev.qty += addQty;
+                } else {
+                  rawMerged.set(raw.id, { ...raw, qty: addQty });
+                }
+              }
+            } else if (pickVendor && vendorPrice !== null) {
+              batchCost += vendorPrice * qty;
+              const prev = rawMerged.get(rid);
+              if (prev) {
+                prev.qty += qty;
+              } else {
+                rawMerged.set(rid, {
+                  id: rid,
+                  name: listed?.name || names.get(rid) || `Item #${rid}`,
+                  icon: listed?.icon || "",
+                  qty,
+                  unitPrice: vendorPrice,
+                  ahUnitPrice: listed?.floor ?? null,
+                  vendorUnitPrice: vendorPrice,
+                  priceSource: "vendor",
+                  listedQty: listed?.qty ?? 0,
+                  uncountedLocal: Boolean(listed?.uncountedLocal)
+                });
+              }
+            } else if (ahOk && listed) {
+              batchCost += listed.floor * qty;
+              const prev = rawMerged.get(rid);
+              if (prev) {
+                prev.qty += qty;
+              } else {
+                rawMerged.set(rid, {
+                  id: rid,
+                  name: listed.name || names.get(rid) || `Item #${rid}`,
+                  icon: listed.icon || "",
+                  qty,
+                  unitPrice: listed.floor,
+                  ahUnitPrice: listed.floor,
+                  vendorUnitPrice: vendorPrice,
+                  priceSource: "ah",
+                  listedQty: listed.qty,
+                  uncountedLocal: listed.uncountedLocal
+                });
+              }
+            } else {
+              valid = false;
+              break;
+            }
+          }
+
+          if (!valid || !Number.isSafeInteger(batchCost) || batchCost <= 0) continue;
+
+          // Verify cumulative AH raw quantities don't exceed listed stock
+          let stockOk = true;
+          for (const raw of rawMerged.values()) {
+            if (raw.priceSource === "ah" && !raw.uncountedLocal && raw.listedQty < raw.qty) {
+              stockOk = false;
+              break;
+            }
+          }
+          if (!stockOk) continue;
+
+          const unitCost = Math.max(1, Math.ceil(batchCost / sub.yieldQty));
+          const prevPlan = planMap.get(sub.productId);
+          if (!prevPlan || unitCost < prevPlan.unitCost) {
+            planMap.set(sub.productId, {
+              productId: sub.productId,
+              recipeName: String(sub.recipe.name || names.get(sub.productId) || `Item #${sub.productId}`),
+              yieldQty: sub.yieldQty,
+              batchCost,
+              unitCost,
+              rawPerBatch: [...rawMerged.values()]
+            });
+            improved = true;
+          }
+        }
+        if (!improved) break;
+      }
+
+      subPlansByProf.set(targetProf, planMap);
+    }
+  }
+
+  return {
+    prices,
+    variantPrices,
+    isLocalScan,
+    names,
+    classes,
+    vendorCostById,
+    subPlansByProf,
+    craftSubMats
+  };
+}
+
+export function priceRecipeMaterials(
+  recipe: Pick<CraftingRecipeRaw, "profession" | "reagents">,
+  ctx: ReagentPricingContext
+): {
+  materials: CraftingMaterial[];
+  cost: number | null;
+  complete: boolean;
+  usesVendorReagent: boolean;
+  usesCraftedSubMat: boolean;
+} {
+  const materials: CraftingMaterial[] = [];
+  const ahUnitsNeeded = new Map<number, number>();
+  let cost: number | null = 0;
+  let complete = Array.isArray(recipe.reagents) && recipe.reagents.length > 0;
+  let usesVendorReagent = false;
+  let usesCraftedSubMat = false;
+  const subPlans = ctx.subPlansByProf.get(recipe.profession as CraftingProfession);
+
+  for (const pair of Array.isArray(recipe.reagents) ? recipe.reagents : []) {
+    const reagentId = Number(pair?.[0]);
+    const quantity = Number(pair?.[1]);
+    if (
+      !Number.isSafeInteger(reagentId) ||
+      reagentId <= 0 ||
+      !Number.isSafeInteger(quantity) ||
+      quantity <= 0
+    ) {
+      complete = false;
+      continue;
+    }
+
+    const listed = ctx.prices.get(reagentId);
+    const vendorPrice = ctx.vendorCostById.get(reagentId) ?? null;
+    const subPlan = ctx.craftSubMats ? subPlans?.get(reagentId) : undefined;
+
+    const ahAvailableForPair =
+      !!listed &&
+      (listed.uncountedLocal || listed.qty >= (ahUnitsNeeded.get(reagentId) || 0) + quantity) &&
+      Number.isSafeInteger(listed.floor * quantity);
+
+    const pickVendorDirect =
+      vendorPrice !== null &&
+      Number.isSafeInteger(vendorPrice * quantity) &&
+      (!ahAvailableForPair || !listed || vendorPrice <= listed.floor);
+
+    let subFeasible = false;
+    let expandedRaw: CraftingSubIngredient[] | undefined;
+    if (
+      subPlan &&
+      (vendorPrice === null || subPlan.unitCost < vendorPrice) &&
+      (!ahAvailableForPair || !listed || subPlan.unitCost < listed.floor)
+    ) {
+      subFeasible = true;
+      const builtRaw: CraftingSubIngredient[] = [];
+      for (const raw of subPlan.rawPerBatch) {
+        const rawQty = Math.ceil((raw.qty * quantity) / subPlan.yieldQty);
+        if (
+          raw.priceSource === "ah" &&
+          !raw.uncountedLocal &&
+          raw.listedQty < (ahUnitsNeeded.get(raw.id) || 0) + rawQty
+        ) {
+          subFeasible = false;
+          break;
+        }
+        builtRaw.push({
+          id: raw.id,
+          name: raw.name,
+          icon: raw.icon,
+          quantity: rawQty,
+          unitPrice: raw.unitPrice,
+          ahUnitPrice: raw.ahUnitPrice,
+          vendorUnitPrice: raw.vendorUnitPrice,
+          priceSource: raw.priceSource,
+          subtotal: raw.unitPrice * rawQty,
+          listedQty: raw.listedQty,
+          missingReason: ""
+        });
+      }
+      if (subFeasible) expandedRaw = builtRaw;
+    }
+
+    let unitPrice: number | null = null;
+    let priceSource: CraftingMaterial["priceSource"] = "missing";
+    let missingReason = "";
+    let craftUnitPrice: number | null = null;
+    let craftRecipeName: string | null = null;
+    let craftIngredients: CraftingSubIngredient[] | undefined;
+
+    if (subFeasible && subPlan && expandedRaw) {
+      for (const ing of expandedRaw) {
+        if (ing.priceSource === "ah") {
+          ahUnitsNeeded.set(ing.id, (ahUnitsNeeded.get(ing.id) || 0) + ing.quantity);
+        } else if (ing.priceSource === "vendor") {
+          usesVendorReagent = true;
+        }
+      }
+      unitPrice = subPlan.unitCost;
+      priceSource = "craft";
+      craftUnitPrice = subPlan.unitCost;
+      craftRecipeName = subPlan.recipeName;
+      craftIngredients = expandedRaw;
+      usesCraftedSubMat = true;
+    } else if (pickVendorDirect && vendorPrice !== null) {
+      unitPrice = vendorPrice;
+      priceSource = "vendor";
+      usesVendorReagent = true;
+    } else if (ahAvailableForPair && listed) {
+      ahUnitsNeeded.set(reagentId, (ahUnitsNeeded.get(reagentId) || 0) + quantity);
+      unitPrice = listed.floor;
+      priceSource = "ah";
+    } else {
+      complete = false;
+      missingReason = !listed ? "No AH listing" : `Only ${listed.qty} listed`;
+    }
+
+    const subtotal = unitPrice !== null ? unitPrice * quantity : null;
+    if (subtotal !== null && cost !== null) cost += subtotal;
+
+    materials.push({
+      id: reagentId,
+      name: listed?.name || ctx.names.get(reagentId) || `Item #${reagentId}`,
+      icon: listed?.icon || "",
+      quantity,
+      unitPrice,
+      ahUnitPrice: listed?.floor ?? null,
+      vendorUnitPrice: vendorPrice,
+      ...(craftUnitPrice !== null ? { craftUnitPrice, craftRecipeName, craftIngredients } : {}),
+      priceSource,
+      subtotal,
+      listedQty: listed?.qty ?? 0,
+      missingReason
     });
   }
-  return prices;
+
+  if (!complete || !Number.isSafeInteger(cost) || cost <= 0) cost = null;
+  return { materials, cost, complete, usesVendorReagent, usesCraftedSubMat };
 }
 
 export interface BuildCraftingOptions {
@@ -168,6 +646,7 @@ export interface BuildCraftingOptions {
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
   useVendorReagents?: boolean;
   honoredDiscount?: boolean;
+  craftSubMats?: boolean;
 }
 
 export function buildCraftingDeals(
@@ -179,21 +658,21 @@ export function buildCraftingDeals(
   if (!Array.isArray(recipeData?.recipes)) throw new Error("Recipe feed has an unexpected format.");
   if (!(house in CRAFTING_HOUSES)) throw new Error("Unknown crafting price source.");
 
-  const prices = plainPrices(scan);
-  const names = new Map<number, string>();
-  const classes = new Map<number, string>();
-  for (const [id, name, cls] of options.itemCatalog?.items || []) {
-    const numId = Number(id);
-    names.set(numId, String(name));
-    if (cls) classes.set(numId, String(cls));
-  }
-  const vendors = options.useVendorReagents ? options.vendors || null : null;
+  const ctx = buildReagentPricingContext(recipeData, scan, {
+    itemCatalog: options.itemCatalog,
+    vendors: options.vendors,
+    useVendorReagents: options.useVendorReagents,
+    honoredDiscount: options.honoredDiscount,
+    craftSubMats: options.craftSubMats,
+    strictScanFields: true
+  });
+
   const sellbackValues = options.sellbacks?.values || null;
-  const honored = Boolean(options.honoredDiscount);
   const cutPercent = house === "neutral" ? 15 : 5;
+  const isHordeSide = house === "horde" || house === "local";
   const deals: CraftingDeal[] = [];
   const hasSaltShakerProduct = recipeData.recipes.some(r => Number(r.product) === 15409);
-  const scanHasSaltItems = prices.has(15409) || prices.has(8150);
+  const scanHasSaltItems = ctx.prices.has(15409) || ctx.prices.has(8150);
   const recipesToProcess =
     hasSaltShakerProduct || !scanHasSaltItems
       ? recipeData.recipes
@@ -203,118 +682,48 @@ export function buildCraftingDeals(
     if (!(recipe.profession in CRAFTING_PROFESSIONS)) continue;
     const profession = recipe.profession as CraftingProfession;
     const productId = Number(recipe.product);
-    const hasProduct = Number.isSafeInteger(productId) && productId > 0;
+    // Skip un-sellable formula/enchant spell recipes (product === null) from AH profit tables
+    if (!Number.isSafeInteger(productId) || productId <= 0) continue;
+
     const yieldQty =
       Number.isSafeInteger(Number(recipe.qty)) && Number(recipe.qty) > 0 ? Number(recipe.qty) : 1;
-    const product = hasProduct ? prices.get(productId) : null;
+    const product = ctx.prices.get(productId) ?? ctx.variantPrices.get(productId) ?? null;
+    const isBop = isCraftedItemBop(productId);
 
-    const materials: CraftingMaterial[] = [];
-    const ahUnitsNeeded = new Map<number, number>();
-    let cost: number | null = 0;
-    let complete = Array.isArray(recipe.reagents) && recipe.reagents.length > 0;
-    let usesVendorReagent = false;
+    const { materials, cost, usesVendorReagent } = priceRecipeMaterials(recipe, ctx);
 
-    for (const pair of Array.isArray(recipe.reagents) ? recipe.reagents : []) {
-      const reagentId = Number(pair?.[0]);
-      const quantity = Number(pair?.[1]);
-      if (
-        !Number.isSafeInteger(reagentId) ||
-        reagentId <= 0 ||
-        !Number.isSafeInteger(quantity) ||
-        quantity <= 0
-      ) {
-        complete = false;
-        continue;
-      }
-      const listed = prices.get(reagentId);
-      const vendorEntry = vendors?.[reagentId];
-      // Only auto-price reagents from vendors when they are widely stocked, non-seasonal, Horde-accessible staples
-      const reagentClass = classes.get(reagentId);
-      const isReliableVendorMat =
-        Boolean(vendorEntry) &&
-        !SEASONAL_VENDOR_REAGENTS.has(reagentId) &&
-        !isLikelyAllianceOnlyVendor(vendorEntry?.npc, vendorEntry?.npccount) &&
-        (reagentClass === "Trade Goods" || (Number(vendorEntry?.npccount) || 0) >= 10);
-      const vendorPrice =
-        isReliableVendorMat &&
-        vendorEntry &&
-        Number.isSafeInteger(vendorEntry.price) &&
-        vendorEntry.price > 0
-          ? effectiveVendorCost(vendorEntry.price, honored)
-          : null;
-
-      const ahAvailableForPair =
-        !!listed &&
-        listed.qty >= (ahUnitsNeeded.get(reagentId) || 0) + quantity &&
-        Number.isSafeInteger(listed.floor * quantity);
-
-      // Prefer vendor price when enabled and cheaper than AH (or when AH lacks stock)
-      const pickVendor =
-        vendorPrice !== null &&
-        Number.isSafeInteger(vendorPrice * quantity) &&
-        (!ahAvailableForPair || !listed || vendorPrice <= listed.floor);
-
-      let unitPrice: number | null = null;
-      let priceSource: "ah" | "vendor" | "missing" = "missing";
-      let missingReason = "";
-
-      if (pickVendor && vendorPrice !== null) {
-        unitPrice = vendorPrice;
-        priceSource = "vendor";
-        usesVendorReagent = true;
-      } else if (ahAvailableForPair && listed) {
-        ahUnitsNeeded.set(reagentId, (ahUnitsNeeded.get(reagentId) || 0) + quantity);
-        unitPrice = listed.floor;
-        priceSource = "ah";
-      } else {
-        complete = false;
-        missingReason = !listed ? "No AH listing" : `Only ${listed.qty} listed`;
-      }
-
-      const subtotal = unitPrice !== null ? unitPrice * quantity : null;
-      if (subtotal !== null && cost !== null) cost += subtotal;
-
-      materials.push({
-        id: reagentId,
-        name: listed?.name || names.get(reagentId) || `Item #${reagentId}`,
-        icon: listed?.icon || "",
-        quantity,
-        unitPrice,
-        ahUnitPrice: listed?.floor ?? null,
-        vendorUnitPrice: vendorPrice,
-        priceSource,
-        subtotal,
-        listedQty: listed?.qty ?? 0,
-        missingReason
-      });
-    }
-
-    if (!complete || !Number.isSafeInteger(cost) || cost <= 0) cost = null;
-
+    const productFloor = !isBop && product ? product.floor : null;
     const gross =
-      product && Number.isSafeInteger(product.floor * yieldQty) ? product.floor * yieldQty : null;
+      productFloor !== null && Number.isSafeInteger(productFloor * yieldQty)
+        ? productFloor * yieldQty
+        : null;
     const ahNet = gross === null ? null : Math.floor((gross * (100 - cutPercent)) / 100);
-    const unitSellback = hasProduct && sellbackValues?.[productId]?.[0] ? Number(sellbackValues[productId][0]) : null;
+    const unitSellback = sellbackValues?.[productId]?.[0] ? Number(sellbackValues[productId][0]) : null;
     const vendorSellValue =
       unitSellback && Number.isSafeInteger(unitSellback * yieldQty) ? unitSellback * yieldQty : null;
     const vendorBeatsAh = vendorSellValue !== null && (ahNet === null || vendorSellValue > ahNet);
     const net = vendorBeatsAh ? vendorSellValue : ahNet;
     const profit = net === null || cost === null ? null : net - cost;
-    const demand = product?.demand ?? null;
-    const stockDays = product ? stockCoverage(product.qty, demand) : null;
+    const demand = !isBop && product ? product.demand : null;
+    const stockDays = !isBop && product ? stockCoverage(product.qty, demand) : null;
     const cooldownHours = cooldownHoursFor(recipe);
     const cooldownDays = cooldownHours ? cooldownHours / 24 : null;
+    const cooldownRate = cooldownDays
+      ? cooldownHours !== null && cooldownHours < 20
+        ? Math.min(3, 1 / cooldownDays)
+        : 1 / cooldownDays
+      : 20;
     const dailyPotential =
       profit === null
         ? null
         : vendorBeatsAh
           ? profit > 0
-            ? Math.floor(profit * Math.min(3, cooldownDays ? 1 / cooldownDays : Infinity))
+            ? Math.floor(profit * cooldownRate)
             : 0
           : demand === null
             ? null
             : profit > 0 && demand > 0
-              ? Math.floor(profit * Math.min(demand / yieldQty, 3, cooldownDays ? 1 / cooldownDays : Infinity))
+              ? Math.floor(profit * Math.min(demand / yieldQty, cooldownRate))
               : 0;
 
     const taughtBy = Array.isArray(recipe.taught_by)
@@ -323,31 +732,40 @@ export function buildCraftingDeals(
           .map(Number)
       : [];
 
+    const derivedSkill = deriveRecipeSkill(recipe);
+    const hMed =
+      (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
+        ? options.historyMap?.get(productId)?.med14d ?? null
+        : null;
+    const allianceFloor = isHordeSide ? options.houseFloors?.get(productId)?.alliance ?? null : null;
+
     deals.push({
-      id: hasProduct ? productId : Number(recipe.recipe) || Number(recipe.spell) || 0,
-      productId: hasProduct ? productId : null,
+      id: productId,
+      productId,
       name:
         product?.name ||
-        (hasProduct ? names.get(productId) : null) ||
+        ctx.names.get(productId) ||
         String(recipe.name || `Recipe #${recipe.recipe || recipe.spell || "?"}`),
       category: "crafted",
       icon: product?.icon || "",
-      quality: product?.quality ?? null,
+      quality: product?.quality ?? CRAFT_GEAR_META[String(productId)]?.[3] ?? null,
       recipeName: String(recipe.name || product?.name || "Unknown recipe"),
       recipeId: Number(recipe.recipe) || null,
       spell: Number(recipe.spell) || null,
       profession,
-      skill: Number.isFinite(Number(recipe.skill)) && recipe.skill !== null ? Number(recipe.skill) : null,
+      skill: derivedSkill.skill,
+      skillEstimated: derivedSkill.estimated,
+      isBop,
       taughtBy,
-      taughtByNames: taughtBy.map(id => names.get(id) || `Recipe item #${id}`),
+      taughtByNames: taughtBy.map(id => ctx.names.get(id) || `Recipe item #${id}`),
       yieldQty,
       cooldownHours,
       cooldownDays,
       materials,
       usesVendorReagent,
       cost,
-      floor: product?.floor ?? null,
-      market: product?.market || null,
+      floor: productFloor,
+      market: !isBop && product ? product.market || null : null,
       vendorSellValue,
       vendorBeatsAh,
       gross,
@@ -355,36 +773,47 @@ export function buildCraftingDeals(
       profit,
       roi: profit === null || cost === null ? null : profit / cost,
       demand,
-      saleRate: product && Number.isFinite(product.saleRate) ? product.saleRate : null,
-      stockQty: product?.qty ?? null,
+      saleRate: !isBop && product && Number.isFinite(product.saleRate) ? product.saleRate : null,
+      stockQty: !isBop && product ? product.qty : null,
       stockSource: house === "local" ? "local-peak" : "online",
       stockDays,
       dailyPotential,
       cutPercent,
       house,
       deposit24h: classicAhDeposit24h(unitSellback, house === "neutral" ? "neutral" : "horde"),
-      med14d:
-        hasProduct && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
-          ? options.historyMap?.get(productId)?.med14d ?? null
-          : null,
+      med14d: hMed,
       anomaly: (() => {
-        if (vendorBeatsAh) return { level: "ok" as const, ratio: null, reason: "" };
-        const hMed =
-          hasProduct && (options.historyMap?.get(productId)?.daysCovered ?? 0) >= 4
-            ? options.historyMap?.get(productId)?.med14d ?? null
-            : null;
+        if (isBop || vendorBeatsAh) return { level: "ok" as const, ratio: null, reason: "" };
         const base = detectPriceAnomaly(
           product?.floor,
           product?.market,
           product?.median,
           product?.change24,
-          house === "horde" ? hMed : null,
-          hasProduct && house === "horde" ? options.houseFloors?.get(productId)?.alliance ?? null : null
+          isHordeSide ? hMed : null,
+          allianceFloor
         );
+        // Catch thin 0-demand troll listings (e.g., Bottomless Bag 1 listed at 2.9x-3.1x Alliance AH)
+        if (
+          base.level !== "spike" &&
+          isHordeSide &&
+          product &&
+          product.demand < 0.25 &&
+          product.qty <= 2 &&
+          allianceFloor &&
+          allianceFloor > 0 &&
+          product.floor > allianceFloor * 2.5
+        ) {
+          const allyRatio = product.floor / allianceFloor;
+          return {
+            level: "spike" as const,
+            ratio: allyRatio,
+            reason: `Low-demand thin listing (${product.qty} listed, ${product.demand.toFixed(2)}/d) priced ${allyRatio.toFixed(1)}× Alliance AH (${copper(allianceFloor)}).`
+          };
+        }
         // Catch 1.15x-1.64x buyout resets where crafting loses gold once AH reverts to its 14d median
         if (
           base.level !== "spike" &&
-          house === "horde" &&
+          isHordeSide &&
           hMed &&
           hMed > 0 &&
           product?.floor &&
@@ -430,6 +859,7 @@ export interface CraftingFilterState {
   direction?: "asc" | "desc";
   profitableOnly?: boolean;
   hideSpikes?: boolean;
+  hideBop?: boolean;
   ignoredIds?: ReadonlySet<number>;
 }
 
@@ -468,6 +898,7 @@ export function filterCraftingDeals(
     .filter(
       item =>
         (!filters.ignoredIds || !filters.ignoredIds.has(item.id)) &&
+        (!filters.hideBop || !item.isBop) &&
         (!filters.hideSpikes || item.anomaly.level !== "spike") &&
         (!filters.profitableOnly || (item.profit !== null && item.profit > 0)) &&
         (profession === "all" || item.profession === profession) &&
@@ -476,7 +907,7 @@ export function filterCraftingDeals(
           (source === "item" && item.taughtBy.length > 0) ||
           (source === "durotar" && getDurotarFavorInfo(item.name, item.profession) !== null)) &&
         (!query ||
-          `${item.name} ${item.recipeName} ${item.id} ${item.recipeId || ""} ${item.spell || ""} ${item.taughtBy.join(" ")} ${item.materials.map(material => `${material.name} ${material.id}`).join(" ")}`
+          `${item.name} ${item.recipeName} ${item.id} ${item.recipeId || ""} ${item.spell || ""} ${item.taughtBy.join(" ")} ${item.materials.map(material => `${material.name} ${material.id} ${material.craftIngredients?.map(ing => `${ing.name} ${ing.id}`).join(" ") || ""}`).join(" ")}`
             .toLowerCase()
             .includes(query)) &&
         (minProfit === null || (item.profit !== null && item.profit >= minProfit)) &&
@@ -485,7 +916,7 @@ export function filterCraftingDeals(
           ((minDaily === null || (item.demand !== null && item.demand >= minDaily)) &&
             (minSaleRate === 0 || (item.saleRate !== null && item.saleRate >= minSaleRate)) &&
             (maxStockDays === Infinity || (item.stockDays !== null && item.stockDays <= maxStockDays)))) &&
-        // Max-skill crafters (300+) can craft recipes whose skill metadata is null in the feed (e.g. Cured Rugged Hide, Shadoweave Gloves)
+        // Max-skill crafters (300+) can craft recipes whose skill metadata is null in the feed
         (maxSkill === Infinity || maxSkill >= 300 || (item.skill !== null && item.skill <= maxSkill))
     )
     .sort((a, b) => {

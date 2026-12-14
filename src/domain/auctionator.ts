@@ -1,4 +1,8 @@
-import type { AuctionatorObservation, AuctionatorParsed, AuctionScan } from "./types.ts";
+import craftGearMetaJson from "../data/craft-gear-meta.json";
+import type { AuctionatorObservation, AuctionatorParsed, AuctionScan, ItemCatalog } from "./types.ts";
+
+type CraftGearTuple = [cls: number, sub: number, inv: number, quality: number, ilvl: number, bonding: number];
+const CRAFT_GEAR_META = craftGearMetaJson as unknown as Record<string, CraftGearTuple>;
 
 const encoder = new TextEncoder();
 const decoder = new TextDecoder();
@@ -245,7 +249,8 @@ export function parseAuctionator(buffer: ArrayBuffer | Uint8Array): AuctionatorP
 export function auctionatorToScan(
   parsed: AuctionatorParsed,
   onlineScan: AuctionScan | null,
-  fileModified: number
+  fileModified: number,
+  options?: { itemCatalog?: ItemCatalog | null }
 ): AuctionScan {
   const fields = [
     "id",
@@ -275,40 +280,65 @@ export function auctionatorToScan(
     ? Object.fromEntries(onlineScan.fields.map((field, index) => [field, index]))
     : null;
   const meta = new Map<number, (string | number | null | undefined)[]>();
+  const variantMeta = new Map<number, (string | number | null | undefined)[]>();
+  const variantQty = new Map<number, number>();
   if (onlineIndex && onlineScan) {
     for (const row of onlineScan.rows) {
-      if (!row[onlineIndex.bkey] && !row[onlineIndex.sfx]) meta.set(Number(row[onlineIndex.id]), row);
+      const id = Number(row[onlineIndex.id]);
+      if (!Number.isSafeInteger(id) || id <= 0) continue;
+      if (!row[onlineIndex.bkey] && !row[onlineIndex.sfx]) {
+        meta.set(id, row);
+      } else {
+        if (!variantMeta.has(id)) variantMeta.set(id, row);
+        if (onlineIndex.qty !== undefined) {
+          variantQty.set(id, (variantQty.get(id) ?? 0) + (Number(row[onlineIndex.qty]) || 0));
+        }
+      }
+    }
+  }
+  const catalogNames = new Map<number, string>();
+  if (Array.isArray(options?.itemCatalog?.items)) {
+    for (const [id, name] of options.itemCatalog.items) {
+      if (Number.isSafeInteger(id) && name) catalogNames.set(id, String(name));
     }
   }
   const rows: (string | number | null | undefined)[][] = [];
   for (const [id, item] of parsed.prices) {
     if (item.day !== parsed.latestDay) continue;
-    const row = meta.get(id);
-    const get = (field: string) => (onlineIndex ? row?.[onlineIndex[field]] : undefined);
-    const onlineQty = Number(get("qty")) || 0;
+    const exactRow = meta.get(id);
+    const metaRow = exactRow ?? variantMeta.get(id);
+    const getExact = (field: string) => (onlineIndex ? exactRow?.[onlineIndex[field]] : undefined);
+    const getMeta = (field: string) => (onlineIndex ? metaRow?.[onlineIndex[field]] : undefined);
+    const gearMeta = CRAFT_GEAR_META[String(id)];
+    const onlineQty = (Number(getExact("qty")) || 0) || (exactRow ? 0 : variantQty.get(id) ?? 0);
+    // When Auctionator records only min buyout without stack counts (quantity === 0), fall back to online qty or 1
+    // and tag stock_source as "local-uncounted" so crafting/DE checks do not treat missing counts as "0 listed".
+    const effectiveQty = item.quantity > 0 ? item.quantity : onlineQty > 0 ? onlineQty : 1;
+    const stockSource =
+      onlineQty > 0 ? "api" : item.quantity > 0 ? "local-peak" : "local-uncounted";
     rows.push([
       id,
       "",
       "",
-      get("name") || `Item #${id}`,
-      get("q") ?? 1,
-      get("icon") || "",
-      get("cls") ?? 0,
-      get("sub") ?? 0,
-      get("ilvl") ?? 0,
-      get("req") ?? 0,
+      getMeta("name") || catalogNames.get(id) || `Item #${id}`,
+      getMeta("q") ?? gearMeta?.[3] ?? 1,
+      getMeta("icon") || "",
+      getMeta("cls") ?? gearMeta?.[0] ?? 0,
+      getMeta("sub") ?? gearMeta?.[1] ?? 0,
+      getMeta("ilvl") ?? gearMeta?.[4] ?? 0,
+      getMeta("req") ?? 0,
       item.price,
-      get("mkt") ?? 0,
+      getExact("mkt") ?? getMeta("mkt") ?? 0,
       item.price,
-      item.quantity,
+      effectiveQty,
       0,
       0,
-      0,
-      get("sold_per_day") ?? 0,
-      get("sale_rate") ?? 0,
-      get("avg_sale") ?? 0,
-      onlineQty > 0 ? onlineQty : item.quantity,
-      onlineQty > 0 ? "api" : "local-peak"
+      Number(getMeta("inv")) || gearMeta?.[2] || 0,
+      getExact("sold_per_day") ?? getMeta("sold_per_day") ?? 0,
+      getExact("sale_rate") ?? getMeta("sale_rate") ?? 0,
+      getExact("avg_sale") ?? getMeta("avg_sale") ?? 0,
+      onlineQty > 0 ? onlineQty : effectiveQty,
+      stockSource
     ]);
   }
   return {

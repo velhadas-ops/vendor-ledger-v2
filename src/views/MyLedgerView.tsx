@@ -68,7 +68,6 @@ export function MyLedgerView({
   ignoredIds,
   onToggleIgnored
 }: MyLedgerViewProps) {
-  // Quick manual log form
   const [formName, setFormName] = useState("");
   const [formQty, setFormQty] = useState("1");
   const [formBuyGold, setFormBuyGold] = useState("");
@@ -77,7 +76,6 @@ export function MyLedgerView({
   const [csvInput, setCsvInput] = useState("");
   const [importMsg, setImportMsg] = useState("");
 
-  // Per-open-row inline sell price drafts (in gold)
   const [sellDrafts, setSellDrafts] = useState<Record<string, string>>({});
   const [sellHouses, setSellHouses] = useState<Record<string, TradeHouse>>({});
 
@@ -138,467 +136,442 @@ export function MyLedgerView({
     setImportMsg(
       imported.length > 0
         ? `Imported ${imported.length} trades${skipped ? ` (${skipped} skipped)` : ""}.`
-        : "No valid rows found. Paste CSV with headers like itemString/name,qty,price,time,type."
+        : "No valid rows found. Paste CSV with headers: itemString/name, quantity, price, time, type."
     );
   };
 
   const ignoredSet = useMemo(() => new Set(ignoredIds), [ignoredIds]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <DeskHero
-            icon={DESK_ICONS.ledger}
-            eyebrow="Real Gold / Hour & Feedback Loop"
-            eyebrowRight={`${summary.openCount} Open · ${summary.closedCount} Closed`}
-            title="My Profit & Bags Ledger"
-            description="Track what you actually bought and sold across Gold Goal and Trade Now plays. Spot your proven gold printers and mute dead stock or losers in 1 click."
-            accentRgba="rgba(143,212,148,0.12)"
-            actions={
-              <button
-                type="button"
-                onClick={() => setShowImport(s => !s)}
-                className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-[11.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer"
-              >
-                <FileSpreadsheet className="w-3.5 h-3.5 text-[#f3c95f]" />
-                Import TSM / CSV
-              </button>
-            }
+        icon={DESK_ICONS.ledger}
+        eyebrow="TRADE LEDGER"
+        eyebrowRight={`${summary.openCount} Open · ${summary.closedCount} Closed`}
+        title="My Ledger"
+        description="Log buys and sales to track realized profit, bags capital, and proven winners."
+        actions={
+          <button
+            type="button"
+            onClick={() => setShowImport(s => !s)}
+            className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer"
           >
-            <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 mt-3.5">
-              <div className="fv-kpi px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#848e9c]">
-                  Realized Net Profit
-                </div>
-                <div className="mt-1">
-                  <Money
-                    value={Math.abs(summary.realizedProfitCopper)}
-                    size="lg"
-                    tone={summary.realizedProfitCopper >= 0 ? "positive" : "negative"}
-                    sign={summary.realizedProfitCopper >= 0 ? "+" : "−"}
-                  />
-                </div>
-                <div className="text-[11px] text-[#848e9c] mt-0.5 tabular">
-                  7d: <Money value={summary.realizedProfit7dCopper} size="xs" tone="muted" />
-                </div>
-              </div>
-
-              <div className="fv-kpi px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#848e9c]">
-                  Capital In Bags
-                </div>
-                <div className="mt-1">
-                  <Money value={summary.capitalInBagsCopper} size="lg" tone="gold" />
-                </div>
-                <div className="text-[11px] text-[#848e9c] mt-0.5 tabular">
-                  across {summary.openCount} open {summary.openCount === 1 ? "position" : "positions"}
-                </div>
-              </div>
-
-              <div className="fv-kpi px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#848e9c]">
-                  Win Rate &amp; Avg ROI
-                </div>
-                <div className="text-[18px] font-bold text-[#f1efe9] leading-tight mt-1 tabular">
-                  {summary.winRatePct !== null ? `${summary.winRatePct}%` : "—"}
-                </div>
-                <div className="text-[11px] text-[#848e9c] mt-0.5 tabular">
-                  {summary.avgRoiPct !== null ? `${summary.avgRoiPct >= 0 ? "+" : ""}${summary.avgRoiPct}% realized ROI` : "Log your first sale"}
-                </div>
-              </div>
-
-              <div className="fv-kpi px-3.5 py-2.5">
-                <div className="text-[10px] font-bold uppercase tracking-wider text-[#848e9c]">
-                  Est. Gold / AH Hour
-                </div>
-                <div className="mt-1">
-                  {summary.goldPerHourCopper !== null ? (
-                    <Money value={summary.goldPerHourCopper} size="lg" tone="gold" />
-                  ) : (
-                    <span className="text-[18px] font-bold text-[#667080]">—</span>
-                  )}
-                </div>
-                <div className="text-[11px] text-[#848e9c] mt-0.5">
-                  based on closed sessions
-                </div>
-              </div>
-            </div>
-          </DeskHero>
-
-          {/* Optional CSV Import Drawer */}
-          {showImport && (
-            <section className="fv-panel p-4 space-y-2.5">
-              <div className="flex items-center justify-between gap-2">
-                <div className="text-[12.5px] font-bold text-[#f1efe9]">
-                  Paste TSM Accounting or Custom Trade CSV
-                </div>
-                <span className="text-[11px] text-[#848e9c]">
-                  Columns: itemString (or name), quantity, price (copper), time, type (buy/sale)
-                </span>
-              </div>
-              <textarea
-                rows={4}
-                value={csvInput}
-                onChange={e => setCsvInput(e.target.value)}
-                placeholder={'itemString,itemName,quantity,price,time,type\ni:13452,Elixir of the Mongoose,10,48500,1796580000,buy'}
-                className="fv-input w-full p-2.5 rounded-[7px] text-[11.5px] font-mono"
+            <FileSpreadsheet className="w-3.5 h-3.5 text-[#e5be67]" />
+            Import TSM / CSV
+          </button>
+        }
+      >
+        <div className="mt-2.5 pt-2.5 border-t border-white/[0.08]">
+          <div className="fv-metrics">
+            <span className="fv-metric inline-flex items-center gap-1.5">
+              <span className="text-[#7d8796]">Realized net</span>
+              <Money
+                value={Math.abs(summary.realizedProfitCopper)}
+                size="xs"
+                tone={summary.realizedProfitCopper >= 0 ? "positive" : "negative"}
+                sign={summary.realizedProfitCopper >= 0 ? "+" : "−"}
               />
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-[11px] text-[#9ee0ad]">{importMsg}</span>
-                <button
-                  type="button"
-                  onClick={handleCsvImport}
-                  className="fv-btn-gold px-3 py-1.5 rounded-[7px] text-[11.5px] font-semibold cursor-pointer"
-                >
-                  Import Rows
-                </button>
-              </div>
-            </section>
-          )}
-
-          {/* Quick Manual Log Bar */}
-          <form
-            onSubmit={handleQuickAdd}
-            className="fv-panel p-3.5 flex flex-wrap items-center gap-2 text-[12px]"
-          >
-            <span className="text-[10.5px] font-bold uppercase tracking-wider text-[#909aa8] mr-1">
-              Quick Log Buy:
+              <span className="text-[#667080] tabular">
+                (7d: <Money value={summary.realizedProfit7dCopper} size="xs" tone="muted" />)
+              </span>
             </span>
-            <input
-              type="text"
-              value={formName}
-              onChange={e => setFormName(e.target.value)}
-              placeholder="Item name (e.g. Elixir of the Mongoose)"
-              className="fv-input flex-1 min-w-[200px] px-2.5 py-1.5 rounded-[7px] text-[12px]"
-            />
-            <input
-              type="number"
-              min={1}
-              value={formQty}
-              onChange={e => setFormQty(e.target.value)}
-              placeholder="Qty"
-              aria-label="Quantity"
-              className="fv-input w-[64px] px-2 py-1.5 rounded-[7px] text-[12px] tabular"
-            />
-            <div className="inline-flex items-center gap-1">
-              <input
-                type="number"
-                min={0.01}
-                step="0.01"
-                value={formBuyGold}
-                onChange={e => setFormBuyGold(e.target.value)}
-                placeholder="Unit g"
-                aria-label="Unit buy price in gold"
-                className="fv-input w-[84px] px-2 py-1.5 rounded-[7px] text-[12px] tabular"
-              />
-              <span className="text-[11px] text-[#848e9c]">g ea</span>
-            </div>
-            <select
-              value={formHouse}
-              onChange={e => setFormHouse(e.target.value as TradeHouse)}
-              className="fv-input px-2 py-1.5 rounded-[7px] text-[11.5px] font-semibold"
-            >
-              <option value="horde">Horde AH</option>
-              <option value="bw">Blackwater</option>
-              <option value="vendor">Vendor</option>
-            </select>
+            <span className="fv-metric inline-flex items-center gap-1.5">
+              <span className="text-[#7d8796]">In bags</span>
+              <Money value={summary.capitalInBagsCopper} size="xs" tone="gold" />
+              <span className="text-[#667080] tabular">({summary.openCount} open)</span>
+            </span>
+            <span className="fv-metric inline-flex items-center gap-1.5">
+              <span className="text-[#7d8796]">Win rate</span>
+              <strong className="text-[#f1efe9] font-semibold tabular">
+                {summary.winRatePct !== null ? `${summary.winRatePct}%` : "—"}
+              </strong>
+              {summary.avgRoiPct !== null && (
+                <span className="text-[#7d8796] tabular">
+                  ({summary.avgRoiPct >= 0 ? "+" : ""}{summary.avgRoiPct}% ROI)
+                </span>
+              )}
+            </span>
+            <span className="fv-metric inline-flex items-center gap-1.5">
+              <span className="text-[#7d8796]">Gold / h</span>
+              {summary.goldPerHourCopper !== null ? (
+                <Money value={summary.goldPerHourCopper} size="xs" tone="gold" />
+              ) : (
+                <strong className="text-[#667080] font-semibold">—</strong>
+              )}
+            </span>
+          </div>
+        </div>
+      </DeskHero>
+
+      {/* Optional CSV Import Drawer */}
+      {showImport && (
+        <section className="fv-panel p-4 space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+            <span className="font-semibold text-[#f1efe9]">Import TSM Accounting or Trade CSV</span>
+            <span className="text-[#7d8796]">
+              Columns: itemString (or name), quantity, price (copper), time, type (buy/sale)
+            </span>
+          </div>
+          <textarea
+            rows={4}
+            value={csvInput}
+            onChange={e => setCsvInput(e.target.value)}
+            placeholder={'itemString,itemName,quantity,price,time,type\ni:13452,Elixir of the Mongoose,10,48500,1796580000,buy'}
+            className="fv-inset w-full p-2.5 rounded-[6px] text-xs font-mono text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+          />
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs text-[#7fd693]">{importMsg}</span>
             <button
-              type="submit"
-              className="fv-btn-gold px-3 py-1.5 rounded-[7px] text-[11.5px] font-semibold inline-flex items-center gap-1 cursor-pointer"
+              type="button"
+              onClick={handleCsvImport}
+              className="fv-btn-primary h-8 px-3 rounded-[6px] text-xs font-semibold cursor-pointer"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Add to Bags
+              Import Rows
             </button>
-          </form>
+          </div>
+        </section>
+      )}
 
-          {/* Performance Feedback Loop: Top Gold Printers vs Dead / Losing Items */}
-          {(summary.topWinners.length > 0 || summary.underperformers.length > 0) && (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
-              <section className="fv-panel p-3.5 space-y-2">
-                <h3 className="text-[12.5px] font-bold text-[#9ee0ad] flex items-center gap-1.5">
-                  <Trophy className="w-3.5 h-3.5" />
-                  Proven Gold Printers (Gold Goal &amp; Trade Now)
-                </h3>
-                {summary.topWinners.length === 0 ? (
-                  <p className="text-[11.5px] text-[#848e9c]">
-                    Close profitable trades to build your proven-winner list.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[rgba(168,186,206,0.08)] text-[11.5px]">
-                    {summary.topWinners.map(w => (
-                      <div key={w.itemId || w.itemName} className="py-1.5 flex items-center justify-between gap-2">
-                        <span className={`font-semibold truncate ${rarityTextClass(w.quality)}`}>
-                          {w.itemName}
-                        </span>
-                        <span className="inline-flex items-center gap-2.5 shrink-0 tabular">
-                          <span className="text-[10.5px] text-[#848e9c]">{w.winRatePct}% win</span>
-                          <Money value={w.realizedProfitCopper} size="xs" tone="positive" sign="+" />
-                        </span>
-                      </div>
-                    ))}
+      {/* Quick Manual Log Bar (Unified h-8) */}
+      <form
+        onSubmit={handleQuickAdd}
+        className="fv-panel p-3 flex flex-wrap items-center gap-2 text-xs"
+      >
+        <span className="text-[11px] font-semibold uppercase tracking-wider text-[#7d8796] mr-1">
+          Log Buy
+        </span>
+        <input
+          type="text"
+          value={formName}
+          onChange={e => setFormName(e.target.value)}
+          placeholder="Item name (e.g. Elixir of the Mongoose)"
+          className="fv-inset flex-1 min-w-[200px] h-8 px-2.5 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+        />
+        <input
+          type="number"
+          min={1}
+          value={formQty}
+          onChange={e => setFormQty(e.target.value)}
+          placeholder="Qty"
+          aria-label="Quantity"
+          className="fv-inset w-16 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular focus:outline-none"
+        />
+        <div className="inline-flex items-center gap-1">
+          <input
+            type="number"
+            min={0.01}
+            step="0.01"
+            value={formBuyGold}
+            onChange={e => setFormBuyGold(e.target.value)}
+            placeholder="Unit g"
+            aria-label="Unit buy price in gold"
+            className="fv-inset w-20 h-8 px-2 rounded-[6px] text-xs text-[#f1efe9] placeholder:text-[#667080] tabular focus:outline-none"
+          />
+          <span className="text-[#7d8796]">g ea</span>
+        </div>
+        <select
+          value={formHouse}
+          onChange={e => setFormHouse(e.target.value as TradeHouse)}
+          className="fv-inset h-8 px-2.5 rounded-[6px] text-xs font-medium text-[#f1efe9] focus:outline-none"
+        >
+          <option value="horde" className="bg-[#11141b]">Horde AH</option>
+          <option value="bw" className="bg-[#11141b]">Blackwater</option>
+          <option value="vendor" className="bg-[#11141b]">Vendor</option>
+        </select>
+        <button
+          type="submit"
+          className="fv-btn-primary h-8 px-3 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+        >
+          <Plus className="w-3.5 h-3.5" />
+          Add to Bags
+        </button>
+      </form>
+
+      {/* Performance Feedback: Winners vs Slow / Losing */}
+      {(summary.topWinners.length > 0 || summary.underperformers.length > 0) && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+          <section className="fv-panel p-3.5 space-y-2">
+            <h3 className="text-xs font-semibold text-[#7fd693] flex items-center gap-1.5">
+              <Trophy className="w-3.5 h-3.5" />
+              Proven Winners
+            </h3>
+            {summary.topWinners.length === 0 ? (
+              <p className="text-xs text-[#7d8796]">Close profitable trades to build your winner list.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.06] text-xs">
+                {summary.topWinners.map(w => (
+                  <div key={w.itemId || w.itemName} className="py-1.5 flex items-center justify-between gap-2">
+                    <span className={`font-medium truncate ${rarityTextClass(w.quality)}`}>
+                      {w.itemName}
+                    </span>
+                    <span className="inline-flex items-center gap-2.5 shrink-0 tabular">
+                      <span className="text-[11px] text-[#7d8796]">{w.winRatePct}% win</span>
+                      <Money value={w.realizedProfitCopper} size="xs" tone="positive" sign="+" />
+                    </span>
                   </div>
-                )}
-              </section>
-
-              <section className="fv-panel p-3.5 space-y-2">
-                <h3 className="text-[12.5px] font-bold text-[#f6a595] flex items-center gap-1.5">
-                  <AlertTriangle className="w-3.5 h-3.5" />
-                  Slow Stock &amp; Losers (Mute to Stop Buying)
-                </h3>
-                {summary.underperformers.length === 0 ? (
-                  <p className="text-[11.5px] text-[#848e9c]">
-                    No stale bags (&gt;5d) or losing items flagged right now.
-                  </p>
-                ) : (
-                  <div className="divide-y divide-[rgba(168,186,206,0.08)] text-[11.5px]">
-                    {summary.underperformers.map(u => {
-                      const muted = u.itemId > 0 && ignoredSet.has(u.itemId);
-                      return (
-                        <div key={u.itemId || u.itemName} className="py-1.5 flex items-center justify-between gap-2">
-                          <div className="min-w-0">
-                            <span className={`font-semibold truncate block ${rarityTextClass(u.quality)}`}>
-                              {u.itemName}
-                            </span>
-                            <span className="text-[10.5px] text-[#848e9c]">
-                              {u.status === "stale"
-                                ? `Sitting unsold ${u.oldestOpenDays}d`
-                                : `Realized loss (${u.losses}L/${u.wins}W)`}
-                            </span>
-                          </div>
-                          {u.itemId > 0 && (
-                            <button
-                              type="button"
-                              onClick={() => onToggleIgnored(u.itemId)}
-                              className={`px-2 py-0.5 rounded-[5px] text-[10.5px] font-semibold border inline-flex items-center gap-1 cursor-pointer shrink-0 ${
-                                muted
-                                  ? "bg-[#1a202b] text-[#909aa8] border-[rgba(168,186,206,0.2)]"
-                                  : "bg-[#f07a62]/14 text-[#f6a595] border-[#f07a62]/35"
-                              }`}
-                            >
-                              <EyeOff className="w-3 h-3" />
-                              {muted ? "Muted" : "Mute Item"}
-                            </button>
-                          )}
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
-              </section>
-            </div>
-          )}
-
-          {/* Open Positions (In Bags / Posted) */}
-          <section className="fv-panel overflow-hidden">
-            <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)]">
-              <h2 className="text-[13px] font-bold text-[#f1efe9]">
-                In Bags / Posted on AH ({openTrades.length})
-              </h2>
-              <p className="text-[11px] text-[#848e9c]">
-                When an auction sells in your mailbox, confirm the sale price and click <strong>Sold</strong> to lock in real net profit.
-              </p>
-            </div>
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead className="fv-table-head">
-                  <tr>
-                    <th className="py-2.5 pl-3.5 pr-2">Item</th>
-                    <th className="py-2.5 px-2 text-right">Bought</th>
-                    <th className="py-2.5 px-2 text-right">Live Horde / BW</th>
-                    <th className="py-2.5 px-2 text-right">Est. Profit Now</th>
-                    <th className="py-2.5 pl-2 pr-3.5 text-right">Mark Sold</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-[rgba(168,186,206,0.08)] text-[12px]">
-                  {openTrades.length === 0 ? (
-                    <tr>
-                      <td colSpan={5} className="py-8 text-center text-[#848e9c]">
-                        No open bag positions yet. Log a buy from your <strong>Gold Goal</strong> or <strong>Trade Now</strong> runs above, or import a TSM / CSV log.
-                      </td>
-                    </tr>
-                  ) : (
-                    openTrades.map(t => {
-                      const floors = t.itemId > 0 ? houseFloors.get(t.itemId) : undefined;
-                      const hordeLive = floors?.horde ?? null;
-                      const bwLive = floors?.neutral ?? null;
-                      const chosenHouse = sellHouses[t.id] ?? "horde";
-                      const defaultGold =
-                        hordeLive && hordeLive > 0
-                          ? (hordeLive / 10_000).toFixed(2)
-                          : ((t.buyUnitCopper * 1.25) / 10_000).toFixed(2);
-                      const draftVal = sellDrafts[t.id] ?? defaultGold;
-                      const sellCopper = Math.max(0, Math.round((Number(draftVal) || 0) * 10_000));
-                      const estNowProfit =
-                        sellCopper > 0
-                          ? computeNetTradeProfit(t.qty, t.buyUnitCopper, sellCopper, chosenHouse)
-                          : null;
-
-                      return (
-                        <tr key={t.id} className="hover:bg-[#121721]">
-                          <td className="py-2.5 pl-3.5 pr-2">
-                            <div className="flex items-center gap-2 min-w-0">
-                              <ItemIcon icon={t.icon} quality={t.quality} size="sm" />
-                              <div className="min-w-0">
-                                <div className={`font-semibold truncate max-w-[220px] ${rarityTextClass(t.quality)}`}>
-                                  {t.itemName}
-                                </div>
-                                <div className="text-[10.5px] text-[#788290]">
-                                  {t.qty}× from {t.buyHouse.toUpperCase()} · {formatAge(t.boughtAtMs)} ago
-                                </div>
-                              </div>
-                            </div>
-                          </td>
-                          <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                            <Money value={t.buyUnitCopper * t.qty} size="sm" tone="gold" />
-                            <div className="text-[10px] text-[#788290]">
-                              <Money value={t.buyUnitCopper} size="xs" tone="muted" /> ea
-                            </div>
-                          </td>
-                          <td className="py-2 px-2 text-right whitespace-nowrap">
-                            <DualHousePrice
-                              hordeFloor={hordeLive}
-                              bwFloor={bwLive}
-                              bwMeta={t.itemId > 0 ? bwMetaMap?.get(t.itemId) ?? null : null}
-                              mode="sell"
-                            />
-                          </td>
-                          <td className="py-2.5 px-2 text-right whitespace-nowrap tabular">
-                            {estNowProfit !== null ? (
-                              <Money
-                                value={Math.abs(estNowProfit)}
-                                size="sm"
-                                tone={estNowProfit >= 0 ? "positive" : "negative"}
-                                sign={estNowProfit >= 0 ? "+" : "−"}
-                              />
-                            ) : (
-                              "—"
-                            )}
-                          </td>
-                          <td className="py-2.5 pl-2 pr-3.5 text-right whitespace-nowrap">
-                            <div className="inline-flex items-center gap-1.5">
-                              <input
-                                type="number"
-                                step="0.01"
-                                min="0"
-                                value={draftVal}
-                                onChange={e =>
-                                  setSellDrafts(prev => ({ ...prev, [t.id]: e.target.value }))
-                                }
-                                aria-label={`Sale price per unit in gold for ${t.itemName}`}
-                                className="fv-input w-[72px] px-1.5 py-1 rounded-[5px] text-[11px] tabular text-right"
-                              />
-                              <select
-                                value={chosenHouse}
-                                onChange={e =>
-                                  setSellHouses(prev => ({
-                                    ...prev,
-                                    [t.id]: e.target.value as TradeHouse
-                                  }))
-                                }
-                                className="fv-input px-1.5 py-1 rounded-[5px] text-[10.5px] font-semibold"
-                              >
-                                <option value="horde">H (−5%)</option>
-                                <option value="bw">BW (−15%)</option>
-                                <option value="vendor">Vend (0%)</option>
-                              </select>
-                              <button
-                                type="button"
-                                onClick={() => onMarkSold(t.id, sellCopper, chosenHouse)}
-                                className="px-2 py-1 rounded-[5px] bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/40 hover:bg-[#8fd494]/25 text-[11px] font-semibold inline-flex items-center gap-1 cursor-pointer"
-                              >
-                                <CheckCircle2 className="w-3 h-3" />
-                                Sold
-                              </button>
-                              <button
-                                type="button"
-                                title="Delete entry"
-                                onClick={() => onDeleteTrade(t.id)}
-                                className="p-1 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
-                              >
-                                <Trash2 className="w-3.5 h-3.5" />
-                              </button>
-                            </div>
-                          </td>
-                        </tr>
-                      );
-                    })
-                  )}
-                </tbody>
-              </table>
-            </div>
+                ))}
+              </div>
+            )}
           </section>
 
-          {/* Closed Trades History */}
-          {closedTrades.length > 0 && (
-            <section className="fv-panel overflow-hidden">
-              <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.12)]">
-                <h2 className="text-[13px] font-bold text-[#f1efe9]">
-                  Closed Sales History ({closedTrades.length})
-                </h2>
+          <section className="fv-panel p-3.5 space-y-2">
+            <h3 className="text-xs font-semibold text-[#f07a62] flex items-center gap-1.5">
+              <AlertTriangle className="w-3.5 h-3.5" />
+              Slow Stock &amp; Losers
+            </h3>
+            {summary.underperformers.length === 0 ? (
+              <p className="text-xs text-[#7d8796]">No stale bags (&gt;5d) or losing items flagged.</p>
+            ) : (
+              <div className="divide-y divide-white/[0.06] text-xs">
+                {summary.underperformers.map(u => {
+                  const muted = u.itemId > 0 && ignoredSet.has(u.itemId);
+                  return (
+                    <div key={u.itemId || u.itemName} className="py-1.5 flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <span className={`font-medium truncate block ${rarityTextClass(u.quality)}`}>
+                          {u.itemName}
+                        </span>
+                        <span className="text-[11px] text-[#7d8796]">
+                          {u.status === "stale"
+                            ? `Unsold ${u.oldestOpenDays}d`
+                            : `Realized loss (${u.losses}L/${u.wins}W)`}
+                        </span>
+                      </div>
+                      {u.itemId > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => onToggleIgnored(u.itemId)}
+                          className={`h-7 px-2 rounded-[6px] text-[11px] font-medium border inline-flex items-center gap-1 cursor-pointer shrink-0 ${
+                            muted
+                              ? "fv-btn-ghost text-[#7d8796]"
+                              : "bg-[#f07a62]/12 text-[#f07a62] border-[#f07a62]/30"
+                          }`}
+                        >
+                          <EyeOff className="w-3 h-3" />
+                          {muted ? "Muted" : "Mute"}
+                        </button>
+                      )}
+                    </div>
+                  );
+                })}
               </div>
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead className="fv-table-head">
-                    <tr>
-                      <th className="py-2.5 pl-3.5 pr-2">Item</th>
-                      <th className="py-2.5 px-2 text-right">Buy Total</th>
-                      <th className="py-2.5 px-2 text-right">Sale Total</th>
-                      <th className="py-2.5 px-2 text-right">Realized Net</th>
-                      <th className="py-2.5 pl-2 pr-3.5 text-right">Action</th>
-                    </tr>
-                  </thead>
-                  <tbody className="divide-y divide-[rgba(168,186,206,0.08)] text-[12px]">
-                    {closedTrades.slice(0, 50).map(t => {
-                      const net = t.netProfitCopper ?? 0;
-                      const buyTotal = t.buyUnitCopper * t.qty;
-                      const sellTotal = (t.sellUnitCopper ?? 0) * t.qty;
-                      return (
-                        <tr key={t.id} className="hover:bg-[#121721]">
-                          <td className="py-2 pl-3.5 pr-2">
-                            <div className="flex items-center gap-2">
-                              <ItemIcon icon={t.icon} quality={t.quality} size="sm" />
-                              <div>
-                                <div className={`font-semibold ${rarityTextClass(t.quality)}`}>
-                                  {t.itemName}
-                                </div>
-                                <div className="text-[10.5px] text-[#788290]">
-                                  {t.qty}× · sold on {(t.sellHouse ?? "horde").toUpperCase()}
-                                  {t.soldAtMs ? ` · ${formatAge(t.soldAtMs)} ago` : ""}
-                                </div>
-                              </div>
+            )}
+          </section>
+        </div>
+      )}
+
+      {/* Open Positions */}
+      <section className="fv-panel overflow-hidden">
+        <div className="px-4 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
+            Open Positions ({openTrades.length})
+          </h2>
+          <span className="text-xs text-[#7d8796]">
+            Confirm mailbox sale price and click Sold to lock in net profit.
+          </span>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                <th className="py-2.5 pl-4 pr-2">Item</th>
+                <th className="py-2.5 px-2 text-right">Bought</th>
+                <th className="py-2.5 px-2 text-right">Live Horde / BW</th>
+                <th className="py-2.5 px-2 text-right">Est. Profit</th>
+                <th className="py-2.5 pl-2 pr-4 text-right">Mark Sold</th>
+              </tr>
+            </thead>
+            <tbody className="text-xs">
+              {openTrades.length === 0 ? (
+                <tr>
+                  <td colSpan={5} className="py-8 text-center text-xs text-[#7d8796]">
+                    No open bag positions yet. Log a buy above or import a TSM / CSV log.
+                  </td>
+                </tr>
+              ) : (
+                openTrades.map(t => {
+                  const floors = t.itemId > 0 ? houseFloors.get(t.itemId) : undefined;
+                  const hordeLive = floors?.horde ?? null;
+                  const bwLive = floors?.neutral ?? null;
+                  const chosenHouse = sellHouses[t.id] ?? "horde";
+                  const defaultGold =
+                    hordeLive && hordeLive > 0
+                      ? (hordeLive / 10_000).toFixed(2)
+                      : ((t.buyUnitCopper * 1.25) / 10_000).toFixed(2);
+                  const draftVal = sellDrafts[t.id] ?? defaultGold;
+                  const sellCopper = Math.max(0, Math.round((Number(draftVal) || 0) * 10_000));
+                  const estNowProfit =
+                    sellCopper > 0
+                      ? computeNetTradeProfit(t.qty, t.buyUnitCopper, sellCopper, chosenHouse)
+                      : null;
+
+                  return (
+                    <tr key={t.id} className="fv-row">
+                      <td className="py-2 pl-4 pr-2">
+                        <div className="flex items-center gap-2 min-w-0">
+                          <ItemIcon icon={t.icon} quality={t.quality} size="sm" />
+                          <div className="min-w-0">
+                            <div className={`font-semibold truncate max-w-[220px] ${rarityTextClass(t.quality)}`}>
+                              {t.itemName}
                             </div>
-                          </td>
-                          <td className="py-2 px-2 text-right tabular">
-                            <Money value={buyTotal} size="sm" tone="muted" />
-                          </td>
-                          <td className="py-2 px-2 text-right tabular">
-                            <Money value={sellTotal} size="sm" tone="gold" />
-                          </td>
-                          <td className="py-2 px-2 text-right tabular">
-                            <Money
-                              value={Math.abs(net)}
-                              size="sm"
-                              tone={net >= 0 ? "positive" : "negative"}
-                              sign={net >= 0 ? "+" : "−"}
-                            />
-                          </td>
-                          <td className="py-2 pl-2 pr-3.5 text-right">
-                            <button
-                              type="button"
-                              title="Remove trade"
-                              onClick={() => onDeleteTrade(t.id)}
-                              className="p-1 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
-                            >
-                              <Trash2 className="w-3.5 h-3.5" />
-                            </button>
-                          </td>
-                        </tr>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </section>
-          )}
+                            <div className="text-[11px] text-[#7d8796]">
+                              {t.qty}× from {t.buyHouse.toUpperCase()} · {formatAge(t.boughtAtMs)} ago
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 text-right whitespace-nowrap tabular">
+                        <Money value={t.buyUnitCopper * t.qty} size="sm" tone="gold" />
+                        <div className="text-[10.5px] text-[#7d8796]">
+                          <Money value={t.buyUnitCopper} size="xs" tone="muted" /> ea
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 text-right whitespace-nowrap">
+                        <DualHousePrice
+                          hordeFloor={hordeLive}
+                          bwFloor={bwLive}
+                          bwMeta={t.itemId > 0 ? bwMetaMap?.get(t.itemId) ?? null : null}
+                          mode="sell"
+                        />
+                      </td>
+                      <td className="py-2 px-2 text-right whitespace-nowrap tabular">
+                        {estNowProfit !== null ? (
+                          <Money
+                            value={Math.abs(estNowProfit)}
+                            size="sm"
+                            tone={estNowProfit >= 0 ? "positive" : "negative"}
+                            sign={estNowProfit >= 0 ? "+" : "−"}
+                          />
+                        ) : (
+                          "—"
+                        )}
+                      </td>
+                      <td className="py-2 pl-2 pr-4 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5">
+                          <input
+                            type="number"
+                            step="0.01"
+                            min="0"
+                            value={draftVal}
+                            onChange={e =>
+                              setSellDrafts(prev => ({ ...prev, [t.id]: e.target.value }))
+                            }
+                            aria-label={`Sale price per unit in gold for ${t.itemName}`}
+                            className="fv-inset w-18 h-7 px-2 rounded-[6px] text-xs text-[#f1efe9] tabular text-right focus:outline-none"
+                          />
+                          <select
+                            value={chosenHouse}
+                            onChange={e =>
+                              setSellHouses(prev => ({
+                                ...prev,
+                                [t.id]: e.target.value as TradeHouse
+                              }))
+                            }
+                            className="fv-inset h-7 px-1.5 rounded-[6px] text-[11px] font-medium text-[#f1efe9] focus:outline-none"
+                          >
+                            <option value="horde" className="bg-[#11141b]">H (−5%)</option>
+                            <option value="bw" className="bg-[#11141b]">BW (−15%)</option>
+                            <option value="vendor" className="bg-[#11141b]">Vend (0%)</option>
+                          </select>
+                          <button
+                            type="button"
+                            onClick={() => onMarkSold(t.id, sellCopper, chosenHouse)}
+                            className="h-7 px-2.5 rounded-[6px] bg-[#7fd693]/14 text-[#7fd693] border border-[#7fd693]/35 hover:bg-[#7fd693]/22 text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+                          >
+                            <CheckCircle2 className="w-3 h-3" />
+                            Sold
+                          </button>
+                          <button
+                            type="button"
+                            title="Delete entry"
+                            onClick={() => onDeleteTrade(t.id)}
+                            className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                          >
+                            <Trash2 className="w-3.5 h-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      {/* Closed Trades History */}
+      {closedTrades.length > 0 && (
+        <section className="fv-panel overflow-hidden">
+          <div className="px-4 py-2.5 border-b border-white/[0.08]">
+            <h2 className="text-xs font-semibold uppercase tracking-wider text-[#f1efe9]">
+              Closed Sales ({closedTrades.length})
+            </h2>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <th className="py-2.5 pl-4 pr-2">Item</th>
+                  <th className="py-2.5 px-2 text-right">Buy Total</th>
+                  <th className="py-2.5 px-2 text-right">Sale Total</th>
+                  <th className="py-2.5 px-2 text-right">Realized Net</th>
+                  <th className="py-2.5 pl-2 pr-4 text-right">Action</th>
+                </tr>
+              </thead>
+              <tbody className="text-xs">
+                {closedTrades.slice(0, 50).map(t => {
+                  const net = t.netProfitCopper ?? 0;
+                  const buyTotal = t.buyUnitCopper * t.qty;
+                  const sellTotal = (t.sellUnitCopper ?? 0) * t.qty;
+                  return (
+                    <tr key={t.id} className="fv-row">
+                      <td className="py-2 pl-4 pr-2">
+                        <div className="flex items-center gap-2">
+                          <ItemIcon icon={t.icon} quality={t.quality} size="sm" />
+                          <div>
+                            <div className={`font-semibold ${rarityTextClass(t.quality)}`}>
+                              {t.itemName}
+                            </div>
+                            <div className="text-[11px] text-[#7d8796]">
+                              {t.qty}× · {(t.sellHouse ?? "horde").toUpperCase()}
+                              {t.soldAtMs ? ` · ${formatAge(t.soldAtMs)} ago` : ""}
+                            </div>
+                          </div>
+                        </div>
+                      </td>
+                      <td className="py-2 px-2 text-right tabular">
+                        <Money value={buyTotal} size="sm" tone="muted" />
+                      </td>
+                      <td className="py-2 px-2 text-right tabular">
+                        <Money value={sellTotal} size="sm" tone="gold" />
+                      </td>
+                      <td className="py-2 px-2 text-right tabular">
+                        <Money
+                          value={Math.abs(net)}
+                          size="sm"
+                          tone={net >= 0 ? "positive" : "negative"}
+                          sign={net >= 0 ? "+" : "−"}
+                        />
+                      </td>
+                      <td className="py-2 pl-2 pr-4 text-right">
+                        <button
+                          type="button"
+                          title="Remove trade"
+                          onClick={() => onDeleteTrade(t.id)}
+                          className="p-1.5 rounded-[5px] text-[#667080] hover:text-[#f07a62] cursor-pointer"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
     </div>
   );
 }

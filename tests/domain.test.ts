@@ -1094,7 +1094,8 @@ describe("Auctionator CBOR parser, waypoints & exports", () => {
       }
     });
     const cappedMats = extractDeMatPrices(deHorde, deHist);
-    expect(cappedMats.get(11134)).toBe(Math.round(700 * 1.05)); // Capped at 1.05x 14d median!
+    // 5 days at 700 + 1 day at 1468 => med14d = 700, avg7d = 828 => capped at round(max(700, 828) * 1.15) = 952
+    expect(cappedMats.get(11134)).toBe(Math.round(828 * 1.15));
     const bwDeSnipes = buildDisenchantSnipes(deBw, cappedMats, { horde: deHorde, neutral: deBw }, "neutral");
     expect(bwDeSnipes).toHaveLength(1);
     expect(bwDeSnipes[0].buyHouse).toBe("neutral");

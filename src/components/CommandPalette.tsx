@@ -27,19 +27,102 @@ interface CommandPaletteProps {
   onInspectLookupQuery: (query: string) => void;
 }
 
-const VIEWS: { id: ViewId; label: string; desc: string }[] = [
-  { id: "sniper", label: "AH Sniper", desc: "Underpriced Horde BoE weapons, DE sniper & rare vendor spawns" },
-  { id: "events", label: "Events & Rep · Darkmoon / Durotar Supply", desc: "Durotar Supply & Logistics rep guide, Tailoring Favor patterns, Waylaid Crates, Writs & Darkmoon Faire" },
-  { id: "timing", label: "Sell timing", desc: "Best days & hours to sell higher · 28d heatmap & 24h intraday clock" },
-  { id: "trade", label: "Trade now", desc: "Fast-selling Horde vendor flips" },
-  { id: "crafting", label: "Crafting profits", desc: "9 professions with vendor-mat & BW hints" },
-  { id: "opportunities", label: "Vendor opportunities", desc: "All vendor-to-AH flips & First Aid books" },
-  { id: "cross", label: "Cross-house", desc: "Horde ↔ Blackwater spreads & Transmutes tab" },
-  { id: "reverse", label: "AH to vendor", desc: "Buy on AH below instant vendor sellback" },
-  { id: "goal", label: "Gold goal", desc: "Character-tailored campaign & cooldown tracker" },
-  { id: "ledger", label: "My Ledger", desc: "Real trade P&L log, open bag inventory & gold earned" },
-  { id: "lookup", label: "Item lookup", desc: "Search every WoW Forever item & variant" },
-  { id: "watchlist", label: "Watchlist & Alerts", desc: "Starred items, hourly AH price alerts & hidden items" }
+interface DeskEntry {
+  id: ViewId;
+  group: "primary" | "utility";
+  label: string;
+  desc: string;
+  keywords: string;
+}
+
+const DESKS: DeskEntry[] = [
+  {
+    id: "trade",
+    group: "primary",
+    label: "Flips",
+    desc: "Fast Flips · All Vendor → AH · AH → Vendor (0% cut)",
+    keywords: "trade now opportunities vendor reverse sellback fast flips"
+  },
+  {
+    id: "crafting",
+    group: "primary",
+    label: "Crafting",
+    desc: "Craft → AH · Craft → DE · Profession Cooldowns",
+    keywords: "recipes professions disenchant shuffle transmute mooncloth salt"
+  },
+  {
+    id: "cross",
+    group: "primary",
+    label: "Cross-House",
+    desc: "Horde ↔ Blackwater routes & Transmutes radar",
+    keywords: "neutral booty bay arbitrage bw spreads transmutes"
+  },
+  {
+    id: "sniper",
+    group: "primary",
+    label: "Sniper",
+    desc: "Gear Snipes · 14d Dips · AH → DE · Rare Vendors",
+    keywords: "boe underpriced disenchant dips rare spawns"
+  },
+  {
+    id: "events",
+    group: "primary",
+    label: "Rep & Events",
+    desc: "Durotar Supply & Logistics · Darkmoon Faire",
+    keywords: "durotar supply crates writs favor dmf darkmoon cards"
+  },
+  {
+    id: "timing",
+    group: "primary",
+    label: "Sell Timing",
+    desc: "Weekly price heatmap, 24h clock & swing table",
+    keywords: "best day hour seasonality peak sell"
+  },
+  {
+    id: "goal",
+    group: "utility",
+    label: "Gold Goal",
+    desc: "Character gold campaign & progress tracker",
+    keywords: "mount target campaign plan"
+  },
+  {
+    id: "ledger",
+    group: "utility",
+    label: "My Ledger",
+    desc: "Realized P&L log & open bag inventory",
+    keywords: "trades profit loss inventory history"
+  },
+  {
+    id: "watchlist",
+    group: "utility",
+    label: "Watchlist",
+    desc: "Starred items, price alerts & ignored items",
+    keywords: "alerts notifications starred hidden"
+  },
+  {
+    id: "lookup",
+    group: "utility",
+    label: "Item Lookup",
+    desc: "Search all EU PvP items & 3-house prices",
+    keywords: "catalog search price check"
+  }
+];
+
+const QUICK_SUB_DESKS: DeskEntry[] = [
+  {
+    id: "opportunities",
+    group: "primary",
+    label: "Flips · All Vendor → AH",
+    desc: "Full vendor-to-AH catalog & First Aid books",
+    keywords: "opportunities all vendor manuals books"
+  },
+  {
+    id: "reverse",
+    group: "primary",
+    label: "Flips · AH → Vendor",
+    desc: "Buy below NPC sellback for 0% cut instant gold",
+    keywords: "reverse sellback instant vendor 0%"
+  }
 ];
 
 export function CommandPalette({
@@ -73,25 +156,36 @@ export function CommandPalette({
     return searchItemLookup(lookupItems, query, "relevance").slice(0, 8);
   }, [lookupItems, query]);
 
-  const viewMatches = useMemo(() => {
+  const { primaryMatches, utilityMatches } = useMemo(() => {
     const q = query.trim().toLowerCase();
-    if (!q) return VIEWS;
-    return VIEWS.filter(v => v.label.toLowerCase().includes(q) || v.desc.toLowerCase().includes(q));
+    const pool = q ? [...DESKS, ...QUICK_SUB_DESKS] : DESKS;
+    const matches = q
+      ? pool.filter(
+          v =>
+            v.label.toLowerCase().includes(q) ||
+            v.desc.toLowerCase().includes(q) ||
+            v.keywords.toLowerCase().includes(q)
+        )
+      : pool;
+    return {
+      primaryMatches: matches.filter(m => m.group === "primary"),
+      utilityMatches: matches.filter(m => m.group === "utility")
+    };
   }, [query]);
 
   if (!open) return null;
 
   return (
     <div
-      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/75 backdrop-blur-sm"
+      className="fixed inset-0 z-50 flex items-start justify-center pt-[10vh] px-4 bg-black/75 backdrop-blur-xs"
       onClick={onClose}
     >
       <div
-        className="fv-panel w-full max-w-2xl overflow-hidden border-[rgba(243,201,95,0.3)]"
+        className="fv-panel w-full max-w-xl overflow-hidden border-[rgba(255,255,255,0.14)]"
         onClick={e => e.stopPropagation()}
       >
-        <div className="flex items-center gap-3 px-4 py-3.5 border-b border-[rgba(168,186,206,0.16)] bg-[#0c0f14]">
-          <Search className="w-4 h-4 text-[#c9a36b] shrink-0" />
+        <div className="flex items-center gap-2.5 px-3.5 h-11 border-b border-[rgba(255,255,255,0.08)] bg-[#0c0f15]">
+          <Search className="w-4 h-4 text-[#e5be67] shrink-0" />
           <input
             ref={inputRef}
             type="text"
@@ -103,23 +197,23 @@ export function CommandPalette({
                 onClose();
               }
             }}
-            placeholder="Search any WoW Forever item, item ID, or jump to a trading desk…"
-            className="flex-1 bg-transparent text-sm text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+            placeholder="Search any item, ID, or jump to a desk…"
+            className="flex-1 bg-transparent text-xs text-[#f1efe9] placeholder:text-[#656e7d] focus:outline-none"
           />
           <button
             type="button"
             onClick={onClose}
-            className="p-1 text-[#909aa8] hover:text-[#f1efe9] rounded cursor-pointer"
+            className="p-1 text-[#8c95a4] hover:text-[#f1efe9] rounded cursor-pointer"
             aria-label="Close command palette"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
-        <div className="max-h-[65vh] overflow-y-auto divide-y divide-[rgba(168,186,206,0.09)]">
+        <div className="max-h-[65vh] overflow-y-auto divide-y divide-[rgba(255,255,255,0.06)]">
           {itemMatches.length > 0 && (
-            <div className="p-2">
-              <div className="px-2.5 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#909aa8]">
+            <div className="p-1.5">
+              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
                 Items on EU PvP ({itemMatches.length})
               </div>
               {itemMatches.map(item => (
@@ -130,7 +224,7 @@ export function CommandPalette({
                     onInspectLookupQuery(item.name);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-[7px] hover:bg-[#f3c95f]/8 text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
                 >
                   <div
                     data-item-id={item.id}
@@ -141,21 +235,21 @@ export function CommandPalette({
                   >
                     <ItemIcon icon={item.icon} quality={item.quality} size="sm" />
                     <div className="min-w-0">
-                      <div className={`font-ui text-sm font-bold truncate ${rarityTextClass(item.quality)}`}>
+                      <div className={`font-ui text-xs font-semibold truncate ${rarityTextClass(item.quality)}`}>
                         {item.name}
                       </div>
-                      <div className="text-[11px] text-[#909aa8]">
+                      <div className="text-[11px] text-[#8c95a4]">
                         #{item.id} · {item.category}
                       </div>
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 text-right">
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde</div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#f07a62]">Horde</div>
                       <Money value={item.prices.horde?.floor} size="sm" />
                     </div>
                     <div>
-                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater</div>
+                      <div className="text-[10px] uppercase tracking-wider text-[#e5be67]">BW</div>
                       <Money value={item.prices.neutral?.floor} size="sm" />
                     </div>
                   </div>
@@ -164,12 +258,12 @@ export function CommandPalette({
             </div>
           )}
 
-          {viewMatches.length > 0 && (
-            <div className="p-2">
-              <div className="px-2.5 py-1.5 text-[10px] font-bold tracking-[0.14em] uppercase text-[#909aa8]">
+          {primaryMatches.length > 0 && (
+            <div className="p-1.5">
+              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
                 Trading Desks
               </div>
-              {viewMatches.map(view => (
+              {primaryMatches.map(view => (
                 <button
                   key={view.id}
                   type="button"
@@ -177,13 +271,38 @@ export function CommandPalette({
                     onSelectView(view.id);
                     onClose();
                   }}
-                  className="w-full flex items-center justify-between gap-3 px-2.5 py-2 rounded-[7px] hover:bg-[#f3c95f]/8 text-left transition-colors cursor-pointer"
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
                 >
-                  <div>
-                    <div className="font-ui text-sm font-bold text-[#f1efe9]">{view.label}</div>
-                    <div className="text-xs text-[#909aa8]">{view.desc}</div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#f1efe9]">{view.label}</div>
+                    <div className="text-[11px] text-[#8c95a4] truncate">{view.desc}</div>
                   </div>
-                  <ArrowRight className="w-3.5 h-3.5 text-[#8f6a3d]" />
+                  <ArrowRight className="w-3.5 h-3.5 text-[#656e7d] shrink-0" />
+                </button>
+              ))}
+            </div>
+          )}
+
+          {utilityMatches.length > 0 && (
+            <div className="p-1.5">
+              <div className="px-2.5 py-1 text-[10px] font-semibold tracking-[0.12em] uppercase text-[#656e7d]">
+                Tools & Ledger
+              </div>
+              {utilityMatches.map(view => (
+                <button
+                  key={view.id}
+                  type="button"
+                  onClick={() => {
+                    onSelectView(view.id);
+                    onClose();
+                  }}
+                  className="w-full flex items-center justify-between gap-3 px-2.5 py-1.5 rounded-[6px] hover:bg-white/[0.04] text-left transition-colors cursor-pointer"
+                >
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[#f1efe9]">{view.label}</div>
+                    <div className="text-[11px] text-[#8c95a4] truncate">{view.desc}</div>
+                  </div>
+                  <ArrowRight className="w-3.5 h-3.5 text-[#656e7d] shrink-0" />
                 </button>
               ))}
             </div>
@@ -196,13 +315,13 @@ export function CommandPalette({
                 onInspectLookupQuery(query.trim());
                 onClose();
               }}
-              className="w-full flex items-center justify-between px-4 py-3 text-xs text-[#f3c95f] hover:bg-[#f3c95f]/10 cursor-pointer"
+              className="w-full flex items-center justify-between px-3.5 py-2.5 text-xs text-[#e5be67] hover:bg-[#e5be67]/10 cursor-pointer"
             >
               <span className="inline-flex items-center gap-2">
                 <Sparkles className="w-3.5 h-3.5" />
-                Open full Item Lookup for “{query.trim()}”
+                Open Item Lookup for “{query.trim()}”
               </span>
-              <kbd className="px-1.5 py-0.5 rounded bg-[#0c0f14] border border-[rgba(168,186,206,0.2)] text-[10px]">
+              <kbd className="px-1.5 py-0.5 rounded bg-[#0c0f15] border border-[rgba(255,255,255,0.14)] text-[10px] text-[#8c95a4]">
                 Enter
               </kbd>
             </button>

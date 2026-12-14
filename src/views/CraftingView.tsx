@@ -4,13 +4,16 @@ import {
   Download,
   ExternalLink,
   EyeOff,
+  Hammer,
   Minus,
   Plus,
   RotateCcw,
   Search,
+  Sparkles,
   Star,
   Store
 } from "lucide-react";
+import { evaluateCooldowns } from "../domain/cooldowns.ts";
 import {
   buildCraftingDeals,
   CRAFTING_HOUSES,
@@ -19,13 +22,24 @@ import {
   isCraftingDealLiquid
 } from "../domain/crafting.ts";
 import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import {
+  buildCraftDisenchantShuffles,
+  DE_MATS,
+  extractDeMatPrices,
+  filterDisenchantDeals,
+  listKeyDeMatPrices,
+  type DeMatPriceSummary,
+  type DisenchantDeal,
+  type DisenchantFilterState
+} from "../domain/disenchant.ts";
 import { getDurotarFavorInfo } from "../domain/durotarSupply.ts";
-import type { ItemHistorySummary } from "../domain/history.ts";
-import { copper, speedLabel, stockDaysText } from "../domain/money.ts";
+import type { BwHouseMeta, ItemHistorySummary } from "../domain/history.ts";
+import { copper, roiPercent, speedLabel, stockDaysText } from "../domain/money.ts";
 import type {
   AuctionScan,
   CraftingDeal,
   CraftingHouseKey,
+  CraftingMaterial,
   CraftingProfession,
   CraftingRecipeFeed,
   HouseKey,
@@ -36,15 +50,19 @@ import type {
 } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { AnomalyBadge } from "../components/AnomalyBadge.tsx";
-import { DualHousePrice } from "../components/DualHousePrice.tsx";
+import { CooldownTracker } from "../components/CooldownTracker.tsx";
 import { CopyButton } from "../components/CopyButton.tsx";
-import { DeskHero } from "../components/DeskHero.tsx";
+import { DeskHero, DeskTabs, MetricStrip, type MetricStripItem } from "../components/DeskHero.tsx";
+import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
+import { OrderBookStrip, type OrderBookHouse } from "../components/OrderBookStrip.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
-import { DESK_ICONS, HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
+
+export type CraftingMode = "all" | "ah" | "de" | "cooldowns";
+type ActiveCraftingTab = "ah" | "de" | "cooldowns";
 
 interface CraftingViewProps {
   recipeData: CraftingRecipeFeed | null;
@@ -56,7 +74,7 @@ interface CraftingViewProps {
   houseScans: HouseScans | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
-  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta>;
+  bwMetaMap?: Map<number, BwHouseMeta>;
   localScan: AuctionScan | null;
   itemCatalog: ItemCatalog | null;
   vendors: VendorCatalog | null;
@@ -72,9 +90,18 @@ interface CraftingViewProps {
   myProfessions: Partial<Record<CraftingProfession, number>>;
   onSetProfessionSkill: (prof: CraftingProfession, skill: number | null) => void;
   onOpenDurotarGuide?: () => void;
+  craftDeShuffles?: DisenchantDeal[];
+  deKeyMatPrices?: DeMatPriceSummary[];
+  cooldownUsedAt?: Readonly<Record<string, number>>;
+  nowMs?: number;
+  onSetCooldownUsed?: (key: string, ts: number | null) => void;
+  initialMode?: CraftingMode;
+  arcaneSalvager?: boolean;
+  onToggleArcaneSalvager?: () => void;
 }
 
-type SortKey = "profit" | "dailyPotential" | "roi" | "demand" | "stockDays" | "cost" | "floor" | "name";
+type AhSortKey = "profit" | "dailyPotential" | "roi" | "demand" | "stockDays" | "cost" | "floor" | "name";
+type DeSortKey = NonNullable<DisenchantFilterState["sort"]>;
 
 const PROF_ORDER: (CraftingProfession | "all")[] = [
   "all",
@@ -89,8 +116,250 @@ const PROF_ORDER: (CraftingProfession | "all")[] = [
   "mining"
 ];
 
+const EMPTY_COOLDOWNS: Readonly<Record<string, number>> = {};
+const NOOP_COOLDOWN = () => {};
+
 function cooldownText(hours: number): string {
   return hours % 24 === 0 ? `${hours / 24}d cd` : `${hours}h cd`;
+}
+
+function expandMaterialsForShopping(
+  materials: CraftingMaterial[],
+  crafts: number
+): {
+  shoppingListText: string;
+  auctionatorTerms: string[];
+  hasAhMat: boolean;
+} {
+  const aggregated = new Map<
+    string,
+    { id: number; name: string; quantity: number; source: "ah" | "vendor" | "missing" }
+  >();
+
+  const pushEntry = (
+    id: number,
+    name: string,
+    quantity: number,
+    source: "ah" | "vendor" | "missing"
+  ) => {
+    const key = `${id}|${source}`;
+    const prev = aggregated.get(key);
+    if (prev) prev.quantity += quantity;
+    else aggregated.set(key, { id, name, quantity, source });
+  };
+
+  for (const m of materials) {
+    if (m.priceSource === "craft" && m.craftIngredients && m.craftIngredients.length > 0) {
+      for (const ing of m.craftIngredients) {
+        pushEntry(ing.id, ing.name, ing.quantity * crafts, ing.priceSource);
+      }
+    } else {
+      pushEntry(
+        m.id,
+        m.name,
+        m.quantity * crafts,
+        m.priceSource === "craft" ? "ah" : m.priceSource
+      );
+    }
+  }
+
+  const lines = [...aggregated.values()].map(
+    entry => `${entry.quantity}x ${entry.name} (${entry.source === "vendor" ? "Vendor" : "AH"})`
+  );
+  const ahNames = [...aggregated.values()]
+    .filter(entry => entry.source !== "vendor")
+    .map(entry => entry.name);
+
+  return {
+    shoppingListText: lines.join("\n"),
+    auctionatorTerms: ahNames,
+    hasAhMat: ahNames.length > 0
+  };
+}
+
+function MaterialRowsList({
+  materials,
+  crafts,
+  house,
+  houseLabel,
+  houseFloors
+}: {
+  materials: CraftingMaterial[];
+  crafts: number;
+  house: CraftingHouseKey;
+  houseLabel: string;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+}) {
+  return (
+    <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06]">
+      {materials.map((mat, idx) => {
+        const subSavePerUnit =
+          mat.priceSource === "craft" && mat.ahUnitPrice && mat.unitPrice !== null
+            ? mat.ahUnitPrice - mat.unitPrice
+            : 0;
+        return (
+          <div key={`${mat.id}-${idx}`} className="flex items-start justify-between gap-3 px-3 py-2">
+            <div
+              data-item-id={mat.id}
+              data-item-name={mat.name}
+              data-item-quality={1}
+              data-item-icon={mat.icon}
+              className="flex items-start gap-2.5 min-w-0"
+            >
+              <ItemIcon icon={mat.icon} quality={1} size="sm" />
+              <div className="min-w-0">
+                <div className="flex items-center gap-1.5 flex-wrap">
+                  <span className="text-xs font-bold text-[#e5be67] tabular">
+                    {mat.quantity * crafts}×
+                  </span>
+                  <a
+                    href={`https://umbralmarket.com/forever/item/${mat.id}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-[13px] font-medium text-[#f1efe9] hover:text-[#e5be67] hover:underline truncate"
+                  >
+                    {mat.name}
+                  </a>
+                  {mat.priceSource === "vendor" && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/30"
+                      title={
+                        mat.ahUnitPrice
+                          ? "Vendor cheaper than AH floor"
+                          : "Bought from vendor (unlisted on AH)"
+                      }
+                    >
+                      <Store className="w-2.5 h-2.5" />
+                      Vendor
+                    </span>
+                  )}
+                  {mat.priceSource === "craft" && (
+                    <span
+                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30"
+                      title={
+                        subSavePerUnit > 0
+                          ? `Self-crafted (${copper(mat.unitPrice ?? 0)}) saves ${copper(subSavePerUnit * mat.quantity * crafts)} vs AH (${copper(mat.ahUnitPrice ?? 0)})`
+                          : "Self-crafted from raw materials"
+                      }
+                    >
+                      <Hammer className="w-2.5 h-2.5" />
+                      Craft{subSavePerUnit > 0 ? ` −${copper(subSavePerUnit * mat.quantity * crafts)}` : ""}
+                    </span>
+                  )}
+                  {mat.priceSource === "ah" &&
+                    house !== "neutral" &&
+                    mat.unitPrice !== null &&
+                    (() => {
+                      const bhFloor = houseFloors.get(mat.id)?.neutral;
+                      const unitSave = bhFloor ? mat.unitPrice - bhFloor : 0;
+                      if (!bhFloor || unitSave < 500) return null;
+                      return (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30"
+                          title={`Blackwater floor is ${copper(bhFloor)} vs ${houseLabel} ${copper(mat.unitPrice)} — save ${copper(unitSave * mat.quantity * crafts)} on this batch`}
+                        >
+                          BW saves {copper(unitSave * mat.quantity * crafts)}
+                        </span>
+                      );
+                    })()}
+                </div>
+
+                {mat.priceSource === "craft" && mat.craftIngredients && mat.craftIngredients.length > 0 ? (
+                  <div className="text-[11px] text-[#8c95a4] mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
+                    <span className="text-[#656e7d]">Uses:</span>
+                    {mat.craftIngredients.map((ing, i) => (
+                      <span key={`${ing.id}-${i}`} className="inline-flex items-center gap-1">
+                        <span className="text-[#f1efe9] font-medium tabular">{ing.quantity * crafts}×</span>
+                        <span>{ing.name}</span>
+                        <span className={ing.priceSource === "vendor" ? "text-[#7fd693]" : "text-[#7d8796]"}>
+                          ({ing.priceSource === "vendor" ? "Vendor" : copper(ing.unitPrice ?? 0)})
+                        </span>
+                      </span>
+                    ))}
+                  </div>
+                ) : (
+                  <div className="text-[11px] text-[#656e7d]">
+                    {mat.priceSource === "vendor"
+                      ? "Vendor supply"
+                      : mat.listedQty > 0
+                        ? `${mat.listedQty.toLocaleString()} listed on ${houseLabel}`
+                        : mat.missingReason || "No AH listing"}
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="text-right shrink-0">
+              {mat.subtotal !== null ? (
+                <>
+                  <Money value={mat.subtotal * crafts} size="sm" />
+                  {mat.quantity * crafts > 1 && mat.unitPrice !== null && (
+                    <div className="text-[10.5px] text-[#656e7d]">
+                      <Money value={mat.unitPrice} size="sm" tone="muted" /> ea
+                    </div>
+                  )}
+                </>
+              ) : (
+                <span className="text-xs text-[#f07a62]">{mat.missingReason || "No price"}</span>
+              )}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function BatchPicker({
+  crafts,
+  onChange
+}: {
+  crafts: number;
+  onChange: (next: number) => void;
+}) {
+  return (
+    <div className="flex items-center gap-1.5">
+      <div className="inline-flex items-center rounded-[6px] fv-inset h-8 px-1">
+        <button
+          type="button"
+          onClick={() => onChange(Math.max(1, crafts - 1))}
+          className="p-1 text-[#c2c8d2] hover:text-[#e5be67] cursor-pointer"
+          aria-label="Decrease crafts"
+        >
+          <Minus className="w-3.5 h-3.5" />
+        </button>
+        <input
+          type="number"
+          min={1}
+          max={999}
+          value={crafts}
+          onChange={e => onChange(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
+          className="w-10 text-center text-xs font-semibold bg-transparent text-[#f1efe9] focus:outline-none tabular"
+          aria-label="Number of crafts"
+        />
+        <button
+          type="button"
+          onClick={() => onChange(Math.min(999, crafts + 1))}
+          className="p-1 text-[#c2c8d2] hover:text-[#e5be67] cursor-pointer"
+          aria-label="Increase crafts"
+        >
+          <Plus className="w-3.5 h-3.5" />
+        </button>
+      </div>
+      {[1, 5, 20, 100].map(preset => (
+        <button
+          key={preset}
+          type="button"
+          onClick={() => onChange(preset)}
+          className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
+            crafts === preset ? "fv-pill-active" : "fv-pill"
+          }`}
+        >
+          ×{preset}
+        </button>
+      ))}
+    </div>
+  );
 }
 
 function RecipeExpandedDetail({
@@ -115,159 +384,50 @@ function RecipeExpandedDetail({
   const totalNet = deal.net !== null ? deal.net * crafts : null;
   const totalProfit = deal.profit !== null ? deal.profit * crafts : null;
 
-  const shoppingListText = deal.materials
-    .map(m => `${m.quantity * crafts}x ${m.name} (${m.priceSource === "vendor" ? "Vendor" : "AH"})`)
-    .join("\n");
-
-  const auctionatorString = buildAuctionatorSearchList(
-    `Craft: ${deal.name}`,
-    deal.materials.filter(m => m.priceSource !== "vendor").map(m => m.name)
+  const { shoppingListText, auctionatorTerms, hasAhMat } = useMemo(
+    () => expandMaterialsForShopping(deal.materials, crafts),
+    [deal.materials, crafts]
   );
 
+  const auctionatorString = useMemo(
+    () => buildAuctionatorSearchList(`Craft: ${deal.name}`, auctionatorTerms),
+    [deal.name, auctionatorTerms]
+  );
+
+  const orderBookHouse: OrderBookHouse =
+    deal.house === "neutral" ? "neutral" : deal.house === "alliance" ? "alliance" : "horde";
+
   return (
-    <div className="fv-det px-5 py-5">
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+    <div className="fv-det px-4 py-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
         {/* Left: Materials & Batch Calculator */}
-        <div className="lg:col-span-7 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="lg:col-span-7 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
             <div>
-              <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
+              <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
                 MATERIALS
               </span>
-              <span className="text-xs text-[#667080] ml-2">
+              <span className="text-xs text-[#656e7d] ml-2">
                 for {crafts} {crafts === 1 ? "craft" : "crafts"} ({crafts * deal.yieldQty} output)
               </span>
             </div>
-
-            <div className="flex items-center gap-1.5">
-              <div className="inline-flex items-center rounded-[7px] fv-inset p-0.5">
-                <button
-                  type="button"
-                  onClick={() => setCrafts(c => Math.max(1, c - 1))}
-                  className="p-1 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
-                  aria-label="Decrease crafts"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                </button>
-                <input
-                  type="number"
-                  min={1}
-                  max={999}
-                  value={crafts}
-                  onChange={e => setCrafts(Math.max(1, Math.min(999, Number(e.target.value) || 1)))}
-                  className="w-11 text-center text-xs font-bold bg-transparent text-[#f1efe9] focus:outline-none tabular"
-                  aria-label="Number of crafts"
-                />
-                <button
-                  type="button"
-                  onClick={() => setCrafts(c => Math.min(999, c + 1))}
-                  className="p-1 text-[#c5cbd6] hover:text-[#ffdf8e] cursor-pointer"
-                  aria-label="Increase crafts"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                </button>
-              </div>
-              {[1, 5, 20, 100].map(preset => (
-                <button
-                  key={preset}
-                  type="button"
-                  onClick={() => setCrafts(preset)}
-                  className={`px-2 py-1 rounded-[6px] text-[11px] font-semibold cursor-pointer ${
-                    crafts === preset ? "fv-pill-active" : "fv-pill"
-                  }`}
-                >
-                  ×{preset}
-                </button>
-              ))}
-            </div>
+            <BatchPicker crafts={crafts} onChange={setCrafts} />
           </div>
 
-          <div className="rounded-[8px] bg-[#0c0f14]/70 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)]">
-            {deal.materials.map((mat, idx) => (
-              <div key={`${mat.id}-${idx}`} className="flex items-center justify-between gap-3 px-3 py-2">
-                <div
-                  data-item-id={mat.id}
-                  data-item-name={mat.name}
-                  data-item-quality={1}
-                  data-item-icon={mat.icon}
-                  className="flex items-center gap-2.5 min-w-0"
-                >
-                  <ItemIcon icon={mat.icon} quality={1} size="sm" />
-                  <div className="min-w-0">
-                    <div className="flex items-center gap-1.5 flex-wrap">
-                      <span className="text-xs font-bold text-[#ffdf8e] tabular">{mat.quantity * crafts}×</span>
-                      <a
-                        href={`https://umbralmarket.com/forever/item/${mat.id}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="text-[13px] font-medium text-[#f1efe9] hover:text-[#ffdf8e] hover:underline truncate"
-                      >
-                        {mat.name}
-                      </a>
-                      {mat.priceSource === "vendor" && (
-                        <span
-                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#8fd494]/12 text-[#8fd494] border border-[#8fd494]/30"
-                          title={
-                            mat.ahUnitPrice
-                              ? `Vendor cheaper than AH floor`
-                              : `Bought from vendor (unlisted on AH)`
-                          }
-                        >
-                          <Store className="w-2.5 h-2.5" />
-                          Vendor
-                        </span>
-                      )}
-                      {mat.priceSource === "ah" &&
-                        deal.house !== "neutral" &&
-                        mat.unitPrice !== null &&
-                        (() => {
-                          const bhFloor = houseFloors.get(mat.id)?.neutral;
-                          const unitSave = bhFloor ? mat.unitPrice - bhFloor : 0;
-                          if (!bhFloor || unitSave < 500) return null;
-                          return (
-                            <span
-                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold bg-[#e0ad4a]/14 text-[#ffdf8e] border border-[#e0ad4a]/35"
-                              title={`Blackwater floor is ${copper(bhFloor)} vs Horde ${copper(mat.unitPrice)} — save ${copper(unitSave * mat.quantity * crafts)} on this batch`}
-                            >
-                              BH saves {copper(unitSave * mat.quantity * crafts)}
-                            </span>
-                          );
-                        })()}
-                    </div>
-                    <div className="text-[11px] text-[#667080]">
-                      {mat.priceSource === "vendor"
-                        ? "Vendor supply"
-                        : mat.listedQty > 0
-                          ? `${mat.listedQty.toLocaleString()} listed on ${CRAFTING_HOUSES[deal.house]}`
-                          : mat.missingReason || "No AH listing"}
-                    </div>
-                  </div>
-                </div>
-                <div className="text-right shrink-0">
-                  {mat.subtotal !== null ? (
-                    <>
-                      <Money value={mat.subtotal * crafts} size="sm" />
-                      {mat.quantity * crafts > 1 && mat.unitPrice !== null && (
-                        <div className="text-[10.5px] text-[#667080]">
-                          <Money value={mat.unitPrice} size="sm" tone="muted" /> ea
-                        </div>
-                      )}
-                    </>
-                  ) : (
-                    <span className="text-xs text-[#f07a62]">{mat.missingReason || "No price"}</span>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+          <MaterialRowsList
+            materials={deal.materials}
+            crafts={crafts}
+            house={deal.house}
+            houseLabel={CRAFTING_HOUSES[deal.house]}
+            houseFloors={houseFloors}
+          />
 
-          {/* Totals Summary */}
-          <div className="rounded-[8px] bg-[#12161d] border border-[rgba(168,186,206,0.14)] px-3.5 py-2.5 space-y-1.5 text-xs">
-            <div className="flex justify-between text-[#909aa8]">
+          <div className="rounded-[6px] bg-[#11141b] border border-white/[0.08] px-3.5 py-2.5 space-y-1.5 text-xs">
+            <div className="flex justify-between text-[#8c95a4]">
               <span>Materials total</span>
               <Money value={totalCost} size="sm" />
             </div>
-            <div className="flex justify-between text-[#909aa8]">
+            <div className="flex justify-between text-[#8c95a4]">
               <span>
                 {deal.vendorBeatsAh
                   ? `Vendor sellback (${crafts * deal.yieldQty}× · 0% cut)`
@@ -275,7 +435,7 @@ function RecipeExpandedDetail({
               </span>
               <Money value={totalNet} size="sm" />
             </div>
-            <div className="flex justify-between items-baseline pt-1.5 border-t border-[rgba(168,186,206,0.11)] font-bold text-[#f1efe9]">
+            <div className="flex justify-between items-baseline pt-1.5 border-t border-white/[0.08] font-semibold text-[#f1efe9]">
               <span>Net profit ({crafts === 1 ? "per craft" : `${crafts} crafts`})</span>
               <Money
                 value={totalProfit}
@@ -287,32 +447,36 @@ function RecipeExpandedDetail({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <CopyButton text={shoppingListText} label="Copy shopping list" size="sm" />
-            {deal.materials.some(m => m.priceSource !== "vendor") && (
-              <CopyButton text={auctionatorString} label="Copy for Auctionator" size="sm" />
+            <CopyButton text={shoppingListText} label="Copy shopping list" size="sm" className="h-8!" />
+            {hasAhMat && (
+              <CopyButton text={auctionatorString} label="Copy for Auctionator" size="sm" className="h-8!" />
             )}
           </div>
         </div>
 
-        {/* Right: Selling Signals & Recipe Source */}
-        <div className="lg:col-span-5 lg:border-l lg:border-[rgba(168,186,206,0.12)] lg:pl-6 space-y-4">
+        {/* Right: Selling Signals, Order Book & Recipe Source */}
+        <div className="lg:col-span-5 lg:border-l lg:border-white/[0.08] lg:pl-5 space-y-3">
           <div>
-            <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
               SELLING SIGNALS
             </span>
-            <span className="text-xs text-[#667080] ml-2">per unit on {CRAFTING_HOUSES[deal.house]}</span>
+            <span className="text-xs text-[#656e7d] ml-2">per unit on {CRAFTING_HOUSES[deal.house]}</span>
           </div>
 
-          <dl className="divide-y divide-[rgba(168,186,206,0.07)] text-xs">
+          {deal.productId && !deal.isBop && !deal.vendorBeatsAh && (
+            <OrderBookStrip itemId={deal.productId} house={orderBookHouse} />
+          )}
+
+          <dl className="divide-y divide-white/[0.06] text-xs">
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Cheapest buyout</dt>
+              <dt className="text-[#8c95a4]">Cheapest buyout ({CRAFTING_HOUSES[deal.house]})</dt>
               <dd><Money value={deal.floor} size="sm" emptyText="Not listed" /></dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#e0ad4a] font-semibold">Blackwater (BW) floor</dt>
+              <dt className="text-[#e5be67] font-medium">Blackwater (BW) floor</dt>
               <dd>
                 <Money
-                  value={deal.productId ? houseFloors.get(deal.productId)?.neutral : null}
+                  value={deal.productId && !deal.isBop ? houseFloors.get(deal.productId)?.neutral : null}
                   size="sm"
                   tone="gold"
                   emptyText="Not listed"
@@ -320,18 +484,18 @@ function RecipeExpandedDetail({
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Market value</dt>
+              <dt className="text-[#8c95a4]">Market value</dt>
               <dd><Money value={deal.market} size="sm" tone="muted" /></dd>
             </div>
             {deal.med14d && (
               <div className="flex justify-between py-1.5">
-                <dt className="text-[#909aa8]">14-day median (Horde)</dt>
+                <dt className="text-[#8c95a4]">14-day median (Horde)</dt>
                 <dd><Money value={deal.med14d} size="sm" tone="gold" /></dd>
               </div>
             )}
             {deal.deposit24h && !deal.vendorBeatsAh && (
               <div className="flex justify-between py-1.5">
-                <dt className="text-[#909aa8]">
+                <dt className="text-[#8c95a4]">
                   24h AH deposit{deal.house === "neutral" ? " (BW 3×)" : ""}
                 </dt>
                 <dd>
@@ -344,29 +508,29 @@ function RecipeExpandedDetail({
               </div>
             )}
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">On sale now</dt>
+              <dt className="text-[#8c95a4]">On sale now</dt>
               <dd className="text-[#f1efe9] tabular">{deal.stockQty !== null ? `${deal.stockQty.toLocaleString()} units` : "—"}</dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Est. sold per day (TSM)</dt>
+              <dt className="text-[#8c95a4]">Est. sold per day</dt>
               <dd className="text-[#f1efe9] tabular">
                 {deal.demand !== null ? `≈${deal.demand.toLocaleString("en-US", { maximumFractionDigits: 1 })}` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Regional sale rate</dt>
+              <dt className="text-[#8c95a4]">Regional sale rate</dt>
               <dd className="text-[#f1efe9] tabular">
                 {deal.saleRate !== null ? `${Math.round(deal.saleRate * 100)}%` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Stock speed</dt>
+              <dt className="text-[#8c95a4]">Stock speed</dt>
               <dd className="text-[#f1efe9] tabular">
                 {deal.stockDays !== null ? `${stockDaysText(deal.stockDays)}d · ${speedLabel(deal.stockDays)}` : "—"}
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">A vendor pays ({deal.yieldQty}×)</dt>
+              <dt className="text-[#8c95a4]">Vendor pays ({deal.yieldQty}×)</dt>
               <dd>
                 <Money
                   value={deal.vendorSellValue}
@@ -376,27 +540,26 @@ function RecipeExpandedDetail({
               </dd>
             </div>
             <div className="flex justify-between py-1.5">
-              <dt className="text-[#909aa8]">Daily potential (capped)</dt>
+              <dt className="text-[#8c95a4]">Daily potential</dt>
               <dd><Money value={deal.dailyPotential} size="sm" tone={deal.dailyPotential && deal.dailyPotential > 0 ? "gold" : "muted"} /></dd>
             </div>
           </dl>
 
-          {/* Where to get recipe */}
-          <div className="pt-2 border-t border-[rgba(168,186,206,0.12)] space-y-2">
-            <span className="text-[10.5px] font-bold tracking-[0.15em] uppercase text-[#c9a36b]">
+          <div className="pt-2 border-t border-white/[0.08] space-y-2">
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
               RECIPE SOURCE
             </span>
             {deal.taughtBy.length === 0 ? (
-              <p className="text-xs text-[#909aa8]">Learned from a profession trainer or quest/spell.</p>
+              <p className="text-xs text-[#8c95a4]">Learned from a profession trainer or quest/spell.</p>
             ) : (
               <div className="space-y-1.5">
                 {deal.taughtBy.map((id, i) => (
-                  <div key={id} className="p-2.5 rounded-[7px] bg-[#0c0f14]/70 border border-[rgba(168,186,206,0.12)] space-y-1">
+                  <div key={id} className="p-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] space-y-1">
                     <a
                       href={`https://umbralmarket.com/forever/item/${id}`}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="text-xs font-semibold text-[#ffdf8e] hover:underline inline-flex items-center gap-1"
+                      className="text-xs font-medium text-[#e5be67] hover:underline inline-flex items-center gap-1"
                     >
                       {deal.taughtByNames[i] || `Recipe #${id}`}
                       <ExternalLink className="w-3 h-3" />
@@ -410,14 +573,14 @@ function RecipeExpandedDetail({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-1">
             {deal.productId && (
               <>
                 <a
                   href={`https://umbralmarket.com/forever/item/${deal.productId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1"
+                  className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                 >
                   Umbral Item <ExternalLink className="w-3 h-3" />
                 </a>
@@ -425,7 +588,7 @@ function RecipeExpandedDetail({
                   href={`https://www.wowhead.com/forever/item=${deal.productId}`}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1"
+                  className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
                 >
                   Wowhead <ExternalLink className="w-3 h-3" />
                 </a>
@@ -434,17 +597,17 @@ function RecipeExpandedDetail({
             <button
               type="button"
               onClick={() => onToggleWatchlist(deal.id)}
-              className={`px-2.5 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer ${
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
                 isWatched ? "fv-pill-active" : "fv-btn-ghost"
               }`}
             >
-              <Star className={`w-3.5 h-3.5 ${isWatched ? "fill-[#f3c95f]" : ""}`} />
+              <Star className={`w-3.5 h-3.5 ${isWatched ? "fill-[#e5be67]" : ""}`} />
               {isWatched ? "Watched" : "Watch"}
             </button>
             <button
               type="button"
               onClick={() => onToggleIgnored(deal.id)}
-              className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
             >
               <EyeOff className="w-3.5 h-3.5" />
               {isIgnored ? "Unhide" : "Hide"}
@@ -453,6 +616,335 @@ function RecipeExpandedDetail({
         </div>
       </div>
     </div>
+  );
+}
+
+function DeCraftExpandedDetail({
+  deal,
+  vendors,
+  houseFloors,
+  isWatched,
+  isIgnored,
+  onToggleWatchlist,
+  onToggleIgnored
+}: {
+  deal: DisenchantDeal;
+  vendors: VendorCatalog | null;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  isWatched: boolean;
+  isIgnored: boolean;
+  onToggleWatchlist: (id: number) => void;
+  onToggleIgnored: (id: number) => void;
+}) {
+  const [crafts, setCrafts] = useState(1);
+  const materials = deal.materials ?? [];
+  const totalCost = deal.cost * crafts;
+  const totalDeNet = deal.expectedDeNet * crafts;
+  const totalProfit = deal.profit * crafts;
+
+  const { shoppingListText, auctionatorTerms, hasAhMat } = useMemo(
+    () =>
+      materials.length > 0
+        ? expandMaterialsForShopping(materials, crafts)
+        : {
+            shoppingListText: deal.reagentsSummary || deal.name,
+            auctionatorTerms: [],
+            hasAhMat: false
+          },
+    [materials, crafts, deal.reagentsSummary, deal.name]
+  );
+
+  const auctionatorString = useMemo(
+    () => buildAuctionatorSearchList(`Craft→DE: ${deal.name}`, auctionatorTerms),
+    [deal.name, auctionatorTerms]
+  );
+
+  return (
+    <div className="fv-det px-4 py-4">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+        {/* Left: Materials & Batch Calculator */}
+        <div className="lg:col-span-7 space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
+                CRAFTING MATERIALS
+              </span>
+              <span className="text-xs text-[#656e7d] ml-2">
+                for {crafts} {crafts === 1 ? "craft" : "crafts"} → Disenchant
+              </span>
+            </div>
+            <BatchPicker crafts={crafts} onChange={setCrafts} />
+          </div>
+
+          {materials.length > 0 ? (
+            <MaterialRowsList
+              materials={materials}
+              crafts={crafts}
+              house="horde"
+              houseLabel="Horde"
+              houseFloors={houseFloors}
+            />
+          ) : (
+            <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] px-3 py-2.5 text-xs text-[#c2c8d2]">
+              {deal.reagentsSummary || "Reagents unavailable"}
+            </div>
+          )}
+
+          <div className="rounded-[6px] bg-[#11141b] border border-white/[0.08] px-3.5 py-2.5 space-y-1.5 text-xs">
+            <div className="flex justify-between text-[#8c95a4]">
+              <span>Materials total</span>
+              <Money value={totalCost} size="sm" />
+            </div>
+            <div className="flex justify-between text-[#8c95a4]">
+              <span>Expected DE payout (after 5% Horde mat cut)</span>
+              <Money value={totalDeNet} size="sm" />
+            </div>
+            <div className="flex justify-between items-baseline pt-1.5 border-t border-white/[0.08] font-semibold text-[#f1efe9]">
+              <span>Expected DE profit ({crafts === 1 ? "per craft" : `${crafts} crafts`})</span>
+              <Money value={totalProfit} sign="+" tone="positive" size="md" />
+            </div>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <CopyButton text={shoppingListText} label="Copy shopping list" size="sm" className="h-8!" />
+            {hasAhMat && (
+              <CopyButton text={auctionatorString} label="Copy for Auctionator" size="sm" className="h-8!" />
+            )}
+          </div>
+        </div>
+
+        {/* Right: DE Yield Probability Table & Recipe Source */}
+        <div className="lg:col-span-5 lg:border-l lg:border-white/[0.08] lg:pl-5 space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
+              DISENCHANT YIELD ODDS{deal.arcaneSalvager ? " · SALVAGER ON" : ""}
+            </span>
+            <span className="text-[11px] text-[#656e7d] tabular">
+              iLvl {deal.itemLevel} · Req Ench {deal.reqEnchanting}
+            </span>
+          </div>
+
+          <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06]">
+            {deal.yields.map(y => {
+              const hasSalvagerBonus =
+                Boolean(deal.arcaneSalvager) && (y.kind === "dust" || y.kind === "essence");
+              return (
+                <div key={y.matId} className="flex items-center justify-between gap-2 px-3 py-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <ItemIcon icon={y.icon} quality={y.kind === "crystal" ? 4 : y.kind === "shard" ? 3 : 2} size="sm" />
+                    <div className="min-w-0">
+                      <div className="font-medium text-[#f1efe9] truncate">
+                        {y.name}
+                        {hasSalvagerBonus && (
+                          <span className="ml-1.5 text-[10px] font-semibold text-[#e5be67]">
+                            +0.5 Salvager
+                          </span>
+                        )}
+                      </div>
+                      <div className="text-[11px] text-[#656e7d] tabular">
+                        {y.chancePct}% · {y.minQty === y.maxQty ? `${y.minQty}×` : `${y.minQty}–${y.maxQty}×`}
+                        {hasSalvagerBonus ? ` (avg ${y.avgQty.toFixed(1)}×)` : ""} @{" "}
+                        <Money value={y.unitPrice} size="xs" tone="muted" />
+                      </div>
+                    </div>
+                  </div>
+                  <div className="text-right shrink-0">
+                    <Money value={y.expectedValue * crafts} size="sm" tone="gold" />
+                    <div className="text-[10.5px] text-[#656e7d]">EV contrib</div>
+                  </div>
+                </div>
+              );
+            })}
+            <div className="flex items-center justify-between px-3 py-2 text-xs bg-[#11141b]">
+              <span className="text-[#8c95a4]">Gross EV / Net (−5%)</span>
+              <span className="tabular">
+                <Money value={deal.expectedDeGross * crafts} size="xs" tone="muted" />
+                <span className="text-[#656e7d] mx-1">→</span>
+                <Money value={totalDeNet} size="sm" tone="positive" />
+              </span>
+            </div>
+          </div>
+
+          {deal.hordeFloor !== null && !deal.isBop && (
+            <div className="rounded-[6px] bg-[#0c0f15] border border-white/[0.08] px-3 py-2 flex items-center justify-between text-xs">
+              <span className="text-[#8c95a4]">Direct Horde AH floor ({deal.hordeQty} listed)</span>
+              <Money value={deal.hordeFloor} size="sm" />
+            </div>
+          )}
+
+          {deal.isBop && (
+            <div className="rounded-[6px] bg-[#e5be67]/10 border border-[#e5be67]/30 px-3 py-2 text-xs text-[#e5be67]">
+              Bind on Pickup — requires {deal.profession ? CRAFTING_PROFESSIONS[deal.profession as CraftingProfession] ?? deal.profession : "crafting"} and Enchanting ({deal.reqEnchanting}+) on the same character.
+            </div>
+          )}
+
+          <div className="pt-1 border-t border-white/[0.08] space-y-2">
+            <span className="text-[11px] font-semibold tracking-wider uppercase text-[#e5be67]">
+              RECIPE SOURCE
+            </span>
+            {!deal.taughtBy || deal.taughtBy.length === 0 ? (
+              <p className="text-xs text-[#8c95a4]">Learned from a profession trainer or quest.</p>
+            ) : (
+              <div className="space-y-1.5">
+                {deal.taughtBy.map((id, i) => (
+                  <div key={id} className="p-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] space-y-1">
+                    <a
+                      href={`https://umbralmarket.com/forever/item/${id}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-xs font-medium text-[#e5be67] hover:underline inline-flex items-center gap-1"
+                    >
+                      {deal.taughtByNames?.[i] || `Recipe #${id}`}
+                      <ExternalLink className="w-3 h-3" />
+                    </a>
+                    <div>
+                      <VendorBadge item={{ id }} vendors={vendors} />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2 pt-1">
+            <a
+              href={`https://umbralmarket.com/forever/item/${deal.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+            >
+              Umbral Item <ExternalLink className="w-3 h-3" />
+            </a>
+            <a
+              href={`https://www.wowhead.com/forever/item=${deal.id}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1"
+            >
+              Wowhead <ExternalLink className="w-3 h-3" />
+            </a>
+            <button
+              type="button"
+              onClick={() => onToggleWatchlist(deal.id)}
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer ${
+                isWatched ? "fv-pill-active" : "fv-btn-ghost"
+              }`}
+            >
+              <Star className={`w-3.5 h-3.5 ${isWatched ? "fill-[#e5be67]" : ""}`} />
+              {isWatched ? "Watched" : "Watch"}
+            </button>
+            <button
+              type="button"
+              onClick={() => onToggleIgnored(deal.id)}
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1 cursor-pointer"
+            >
+              <EyeOff className="w-3.5 h-3.5" />
+              {isIgnored ? "Unhide" : "Hide"}
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function SellPriceCell({
+  deal,
+  house,
+  houseFloors,
+  bwMetaMap
+}: {
+  deal: CraftingDeal;
+  house: CraftingHouseKey;
+  houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
+  bwMetaMap?: Map<number, BwHouseMeta>;
+}) {
+  if (deal.vendorBeatsAh) {
+    const unitVendor =
+      deal.vendorSellValue !== null && deal.yieldQty > 1
+        ? Math.round(deal.vendorSellValue / deal.yieldQty)
+        : null;
+    return (
+      <div className="inline-flex flex-col items-end min-w-[136px]">
+        <div className="w-full rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+          <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#7fd693]/80 bg-[#7fd693]/[0.05]">
+            <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#7fd693] leading-none shrink-0">
+              Vendor
+            </span>
+            <Money value={deal.vendorSellValue} size="xs" tone="positive" />
+          </div>
+          {deal.gross !== null && (
+            <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-white/[0.12]">
+              <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#656e7d] leading-none shrink-0">
+                AH
+              </span>
+              <Money value={deal.gross} size="xs" tone="muted" />
+            </div>
+          )}
+        </div>
+        <div className="text-[9.5px] text-[#7d8796] text-right leading-none mt-1 pr-0.5 tabular">
+          0% cut{unitVendor !== null ? ` · ×${deal.yieldQty} (${copper(unitVendor)})` : ""}
+        </div>
+      </div>
+    );
+  }
+
+  const hordeUnit =
+    deal.productId && !deal.isBop ? houseFloors.get(deal.productId)?.horde ?? null : null;
+  const bwUnit =
+    deal.productId && !deal.isBop ? houseFloors.get(deal.productId)?.neutral ?? null : null;
+  const bwTotal = bwUnit !== null ? bwUnit * deal.yieldQty : null;
+  const hordeTotal = hordeUnit !== null ? hordeUnit * deal.yieldQty : null;
+
+  const subNote =
+    deal.gross !== null
+      ? deal.yieldQty > 1
+        ? `×${deal.yieldQty} (${copper(deal.floor ?? 0)} ea) · −${deal.cutPercent}%`
+        : `−${deal.cutPercent}% cut`
+      : "unlisted";
+
+  if (house === "neutral" || house === "alliance") {
+    const isBw = house === "neutral";
+    return (
+      <div className="inline-flex flex-col items-end min-w-[136px]">
+        <div className="w-full rounded-[6px] bg-[#0c0f15] border border-white/[0.08] divide-y divide-white/[0.06] overflow-hidden">
+          <div
+            className={`flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 ${
+              isBw ? "border-l-[#e5be67]/80" : "border-l-[#569bf0]/80"
+            }`}
+          >
+            <span
+              className={`text-[9.5px] font-bold tracking-wider uppercase leading-none shrink-0 ${
+                isBw ? "text-[#e5be67]" : "text-[#569bf0]"
+              }`}
+            >
+              {isBw ? "BW" : "A"}
+            </span>
+            <Money value={deal.gross} size="xs" tone="gold" />
+          </div>
+          <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#b85249]/60">
+            <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#8c95a4] leading-none shrink-0">
+              {isBw ? "H" : "BW"}
+            </span>
+            <Money value={isBw ? hordeTotal : bwTotal} size="xs" tone="muted" />
+          </div>
+        </div>
+        <div className="text-[9.5px] text-[#7d8796] text-right leading-none mt-1 pr-0.5 tabular">
+          {subNote}
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <DualHousePrice
+      hordeLabel={house === "local" ? "Local" : "H"}
+      hordeFloor={deal.gross}
+      bwFloor={bwTotal}
+      bwMeta={deal.productId && !deal.isBop ? bwMetaMap?.get(deal.productId) ?? null : null}
+      mode="sell"
+      subNote={subNote}
+    />
   );
 }
 
@@ -481,22 +973,63 @@ export function CraftingView({
   onToggleIgnored,
   myProfessions,
   onSetProfessionSkill,
-  onOpenDurotarGuide
+  onOpenDurotarGuide,
+  craftDeShuffles,
+  deKeyMatPrices,
+  cooldownUsedAt = EMPTY_COOLDOWNS,
+  nowMs,
+  onSetCooldownUsed = NOOP_COOLDOWN,
+  initialMode,
+  arcaneSalvager,
+  onToggleArcaneSalvager
 }: CraftingViewProps) {
+  const [mode, setMode] = useSessionState<ActiveCraftingTab>(
+    "crafting:mode:v2",
+    initialMode && initialMode !== "all" ? initialMode : "ah"
+  );
+  useEffect(() => {
+    if (initialMode) {
+      setMode(initialMode === "all" ? "ah" : initialMode);
+    }
+  }, [initialMode, setMode]);
+
   const [house, setHouse] = useSessionState<CraftingHouseKey>("crafting:house", "horde");
   const [profession, setProfession] = useSessionState<CraftingProfession | "all">("crafting:prof", "all");
   const [query, setQuery] = useSessionState("crafting:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [profitableOnly, setProfitableOnly] = useSessionState("crafting:profOnly", false);
+
+  // Craft -> AH state (fresh v2 key defaults profitableOnly to true!)
+  const [profitableOnly, setProfitableOnly] = useSessionState("crafting:profOnly:v2", true);
+  const [craftSubMats, setCraftSubMats] = useSessionState("crafting:subMats:v1", true);
   const [minProfit, setMinProfit] = useSessionState("crafting:minProfit", "");
   const [minDaily, setMinDaily] = useSessionState("crafting:minDaily", "");
   const [minSaleRate, setMinSaleRate] = useSessionState("crafting:minSaleRate", 0);
   const [maxStockDays, setMaxStockDays] = useSessionState("crafting:maxStock", "");
   const [sourceFilter, setSourceFilter] = useSessionState<"all" | "trainer" | "item" | "durotar">("crafting:source", "all");
-  const [sort, setSort] = useSessionState<SortKey>("crafting:sort", "profit");
+  const [sort, setSort] = useSessionState<AhSortKey>("crafting:sort", "profit");
   const [direction, setDirection] = useSessionState<"asc" | "desc">("crafting:dir", "desc");
   const [limit, setLimit] = useState(60);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
+
+  // Craft -> DE state
+  const [deCategory, setDeCategory] = useSessionState<"all" | "weapon" | "armor">("crafting:de:cat", "all");
+  const [deQuality, setDeQuality] = useSessionState<"all" | "2" | "3" | "4">("crafting:de:qual", "all");
+  const [deTargetMatId, setDeTargetMatId] = useSessionState<number | "all">("crafting:de:mat", "all");
+  const [deMaxEnchSkill, setDeMaxEnchSkill] = useSessionState("crafting:de:enchSkill", "");
+  const [deMinProfitSilver, setDeMinProfitSilver] = useSessionState("crafting:de:minS", "1");
+  const [deMinRoiPct, setDeMinRoiPct] = useSessionState("crafting:de:minRoi", "0");
+  const [deIncludeBop, setDeIncludeBop] = useSessionState("crafting:de:bop", false);
+  const [deSort, setDeSort] = useSessionState<DeSortKey>("crafting:de:sort", "profit");
+  const [deDir, setDeDir] = useSessionState<"asc" | "desc">("crafting:de:dir", "desc");
+  const [deLimit, setDeLimit] = useState(60);
+  const [deMatsOpen, setDeMatsOpen] = useState(false);
+  const [localArcaneSalvager, setLocalArcaneSalvager] = useSessionState(
+    "crafting:de:salvager:v1",
+    false
+  );
+  const effectiveArcaneSalvager = arcaneSalvager ?? localArcaneSalvager;
+  const handleToggleArcaneSalvager =
+    onToggleArcaneSalvager ?? (() => setLocalArcaneSalvager(v => !v));
 
   const prevLocalActiveRef = useRef(false);
   const localActive = Boolean(isLocalLiveScan && localScan);
@@ -528,20 +1061,91 @@ export function CraftingView({
         historyMap,
         houseFloors,
         useVendorReagents,
-        honoredDiscount
+        honoredDiscount,
+        craftSubMats
       });
     } catch {
       return [];
     }
-  }, [recipeData, selectedScan, house, itemCatalog, vendors, sellbacks, historyMap, houseFloors, useVendorReagents, honoredDiscount]);
+  }, [
+    recipeData,
+    selectedScan,
+    house,
+    itemCatalog,
+    vendors,
+    sellbacks,
+    historyMap,
+    houseFloors,
+    useVendorReagents,
+    honoredDiscount,
+    craftSubMats
+  ]);
 
-  const profCounts = useMemo(() => {
-    const counts: Record<string, number> = { all: allDeals.length };
-    for (const d of allDeals) counts[d.profession] = (counts[d.profession] || 0) + 1;
-    return counts;
-  }, [allDeals]);
+  // DE mat prices & Craft -> DE shuffles (computed from Horde/active scan when recipeData is available,
+  // or falls back to craftDeShuffles prop if recipeData isn't loaded yet)
+  const deSourceScan = useMemo(() => {
+    if (house === "local" && localScan) return localScan;
+    return activeScan ?? onlineScan ?? selectedScan ?? null;
+  }, [house, localScan, activeScan, onlineScan, selectedScan]);
+
+  const computedMatPrices = useMemo(
+    () => extractDeMatPrices(deSourceScan, historyMap),
+    [deSourceScan, historyMap]
+  );
+
+  const keyMatPrices = useMemo(() => {
+    const derived = listKeyDeMatPrices(computedMatPrices);
+    return derived.length > 0 ? derived : deKeyMatPrices ?? [];
+  }, [computedMatPrices, deKeyMatPrices]);
+
+  const allCraftDeShuffles = useMemo(() => {
+    if (recipeData && deSourceScan && computedMatPrices.size > 0) {
+      return buildCraftDisenchantShuffles(recipeData, deSourceScan, {
+        itemCatalog,
+        vendors,
+        honoredDiscount,
+        useVendorReagents,
+        craftSubMats,
+        arcaneSalvager: effectiveArcaneSalvager,
+        matPrices: computedMatPrices,
+        houseScans
+      });
+    }
+    return craftDeShuffles ?? [];
+  }, [
+    recipeData,
+    deSourceScan,
+    computedMatPrices,
+    itemCatalog,
+    vendors,
+    honoredDiscount,
+    useVendorReagents,
+    craftSubMats,
+    effectiveArcaneSalvager,
+    houseScans,
+    craftDeShuffles
+  ]);
 
   const activeSkillCap = profession !== "all" ? myProfessions[profession] ?? "" : "";
+
+  const profCounts = useMemo(() => {
+    const counts: Record<string, number> = { all: 0 };
+    if (mode === "de") {
+      for (const d of allCraftDeShuffles) {
+        if (ignoredSet.has(d.id)) continue;
+        if (d.isBop && !deIncludeBop) continue;
+        counts.all++;
+        if (d.profession) counts[d.profession] = (counts[d.profession] || 0) + 1;
+      }
+      return counts;
+    }
+    for (const d of allDeals) {
+      if (d.isBop) continue;
+      counts.all++;
+      counts[d.profession] = (counts[d.profession] || 0) + 1;
+    }
+    return counts;
+  }, [mode, allDeals, allCraftDeShuffles, ignoredSet, deIncludeBop]);
 
   const filtered = useMemo(
     () =>
@@ -558,6 +1162,7 @@ export function CraftingView({
         direction,
         profitableOnly,
         hideSpikes,
+        hideBop: true,
         ignoredIds: ignoredSet
       }),
     [
@@ -578,13 +1183,60 @@ export function CraftingView({
     ]
   );
 
-  const stats = useMemo(() => {
+  const filteredDe = useMemo(() => {
+    const base = filterDisenchantDeals(allCraftDeShuffles, {
+      source: "craft",
+      category: deCategory,
+      quality: deQuality,
+      profession,
+      targetMatId: deTargetMatId,
+      maxEnchantingSkill: deMaxEnchSkill,
+      minProfitSilver: deMinProfitSilver,
+      minRoiPct: deMinRoiPct,
+      includeBop: deIncludeBop,
+      query: deferredQuery,
+      sort: deSort,
+      direction: deDir,
+      ignoredIds: ignoredSet
+    });
+    if (activeSkillCap === "" || Number(activeSkillCap) >= 300) return base;
+    const cap = Number(activeSkillCap);
+    if (!Number.isFinite(cap) || cap <= 0) return base;
+    return base.filter(d => d.recipeSkill !== undefined && d.recipeSkill <= cap);
+  }, [
+    allCraftDeShuffles,
+    deCategory,
+    deQuality,
+    profession,
+    deTargetMatId,
+    deMaxEnchSkill,
+    deMinProfitSilver,
+    deMinRoiPct,
+    deIncludeBop,
+    deferredQuery,
+    deSort,
+    deDir,
+    ignoredSet,
+    activeSkillCap
+  ]);
+
+  const effectiveNowMs = nowMs ?? Date.now();
+  const cooldownEval = useMemo(
+    () => evaluateCooldowns(houseFloors, cooldownUsedAt, effectiveNowMs, undefined, historyMap),
+    [houseFloors, cooldownUsedAt, effectiveNowMs, historyMap]
+  );
+
+  // MetricStrip stats — strictly scoped to selected profession!
+  const ahStats = useMemo(() => {
+    let total = 0;
     let profitable = 0;
     let sellsWell = 0;
     let vendorShuffles = 0;
     let bestBet: CraftingDeal | null = null;
     for (const d of allDeals) {
-      if (ignoredSet.has(d.id)) continue;
+      if (d.isBop || ignoredSet.has(d.id)) continue;
+      if (profession !== "all" && d.profession !== profession) continue;
+      total++;
       if (hideSpikes && d.anomaly.level === "spike") continue;
       if (d.profit !== null && d.profit > 0) {
         profitable++;
@@ -596,10 +1248,121 @@ export function CraftingView({
         }
       }
     }
-    return { profitable, sellsWell, vendorShuffles, bestBet };
-  }, [allDeals, ignoredSet, hideSpikes]);
+    return { total, profitable, sellsWell, vendorShuffles, bestBet };
+  }, [allDeals, ignoredSet, hideSpikes, profession]);
 
-  const toggleSort = (col: SortKey) => {
+  const deStats = useMemo(() => {
+    let boeCount = 0;
+    let bopCount = 0;
+    let best: DisenchantDeal | null = null;
+    let roiSum = 0;
+    for (const d of allCraftDeShuffles) {
+      if (ignoredSet.has(d.id)) continue;
+      if (profession !== "all" && d.profession !== profession) continue;
+      if (d.isBop) bopCount++;
+      else boeCount++;
+      if (d.isBop && !deIncludeBop) continue;
+      if (!best || d.profit > best.profit) best = d;
+      roiSum += d.roi;
+    }
+    const visibleTotal = deIncludeBop ? boeCount + bopCount : boeCount;
+    return {
+      boeCount,
+      bopCount,
+      best,
+      avgRoi: visibleTotal > 0 ? roiSum / visibleTotal : 0
+    };
+  }, [allCraftDeShuffles, ignoredSet, profession, deIncludeBop]);
+
+  const cdStats = useMemo(() => {
+    const tracked = cooldownEval.filter(c => c.usedAtMs !== null);
+    const ready = tracked.filter(c => c.isReady).length;
+    const best = cooldownEval.reduce<typeof cooldownEval[number] | null>(
+      (acc, cur) =>
+        (cur.dailyProfit ?? 0) > (acc?.dailyProfit ?? 0) ? cur : acc,
+      null
+    );
+    return { tracked: tracked.length, ready, total: cooldownEval.length, best };
+  }, [cooldownEval]);
+
+  const metricsItems: MetricStripItem[] = useMemo(() => {
+    const profLabel = profession === "all" ? "Recipes" : CRAFTING_PROFESSIONS[profession];
+    if (mode === "de") {
+      return [
+        {
+          label: profession === "all" ? "BoE shuffles" : `${profLabel} BoE`,
+          value: deStats.boeCount.toLocaleString(),
+          sub: deStats.bopCount > 0 ? `+${deStats.bopCount} BoP` : undefined
+        },
+        { label: "Matching", value: filteredDe.length.toLocaleString() },
+        {
+          label: "Top DE",
+          value: deStats.best ? <Money value={deStats.best.profit} size="sm" sign="+" tone="positive" /> : "—",
+          sub: deStats.best?.name
+        },
+        {
+          label: "Avg ROI",
+          value: deStats.avgRoi > 0 ? `${Math.round(deStats.avgRoi * 100)}%` : "—",
+          sub: `5% mat cut${craftSubMats ? " · sub-crafts" : ""}${effectiveArcaneSalvager ? " · Salvager +0.5" : ""}`
+        }
+      ];
+    }
+    if (mode === "cooldowns") {
+      return [
+        { label: "Cooldowns", value: cdStats.total },
+        { label: "Running", value: cdStats.tracked },
+        { label: "Ready", value: cdStats.ready },
+        {
+          label: "Best daily",
+          value: cdStats.best?.dailyProfit ? (
+            <Money value={cdStats.best.dailyProfit} size="sm" sign="+" tone="positive" />
+          ) : (
+            "—"
+          ),
+          sub: cdStats.best?.def.name
+        }
+      ];
+    }
+    return [
+      {
+        label: profLabel,
+        value: allDeals.length ? ahStats.total.toLocaleString() : "—"
+      },
+      {
+        label: "Profitable",
+        value: allDeals.length ? ahStats.profitable.toLocaleString() : "—",
+        sub: `${ahStats.sellsWell} fast · ${ahStats.vendorShuffles} vendor`
+      },
+      {
+        label: "Best bet",
+        value: ahStats.bestBet ? (
+          <Money value={ahStats.bestBet.profit} size="sm" sign="+" tone="positive" />
+        ) : (
+          "—"
+        ),
+        sub: ahStats.bestBet?.name
+      },
+      {
+        label: "House",
+        value: CRAFTING_HOUSES[house],
+        sub: `${house === "neutral" ? "15%" : "5%"} cut · ${useVendorReagents ? "vendor mats" : "AH mats"}${craftSubMats ? " · sub-crafts" : ""}`
+      }
+    ];
+  }, [
+    mode,
+    profession,
+    allDeals.length,
+    ahStats,
+    deStats,
+    filteredDe.length,
+    cdStats,
+    house,
+    useVendorReagents,
+    craftSubMats,
+    effectiveArcaneSalvager
+  ]);
+
+  const toggleAhSort = (col: AhSortKey) => {
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
     else {
       setSort(col);
@@ -608,9 +1371,19 @@ export function CraftingView({
     setLimit(60);
   };
 
-  const resetFilters = () => {
+  const toggleDeSort = (col: DeSortKey) => {
+    if (deSort === col) setDeDir(d => (d === "asc" ? "desc" : "asc"));
+    else {
+      setDeSort(col);
+      setDeDir(["name", "cost"].includes(col) ? "asc" : "desc");
+    }
+    setDeLimit(60);
+  };
+
+  const resetAhFilters = () => {
     setQuery("");
-    setProfitableOnly(false);
+    setProfitableOnly(true);
+    setCraftSubMats(true);
     setMinProfit("");
     setMinDaily("");
     setMinSaleRate(0);
@@ -621,7 +1394,23 @@ export function CraftingView({
     setLimit(60);
   };
 
+  const resetDeFilters = () => {
+    setQuery("");
+    setDeCategory("all");
+    setDeQuality("all");
+    setDeTargetMatId("all");
+    setDeMaxEnchSkill("");
+    setDeMinProfitSilver("1");
+    setDeMinRoiPct("0");
+    setDeIncludeBop(false);
+    setCraftSubMats(true);
+    setDeSort("profit");
+    setDeDir("desc");
+    setDeLimit(60);
+  };
+
   const applyFastPreset = () => {
+    setMode("ah");
     setProfitableOnly(true);
     setMinProfit("0.05");
     setMinDaily("10");
@@ -633,16 +1422,39 @@ export function CraftingView({
   };
 
   const exportCsv = () => {
+    if (mode === "de") {
+      downloadCsv(
+        "vendor-ledger-craft-de.csv",
+        ["item", "id", "profession", "skill", "ilvl", "req_ench", "bop", "cost_copper", "de_net_copper", "profit_copper", "roi_pct", "primary_mat", "reagents"],
+        filteredDe.map(d => [
+          d.name,
+          d.id,
+          d.profession ?? "",
+          d.recipeSkill ?? "",
+          d.itemLevel,
+          d.reqEnchanting,
+          d.isBop ? "BoP" : "BoE",
+          d.cost,
+          d.expectedDeNet,
+          d.profit,
+          Math.round(d.roi * 100),
+          d.primaryMatName,
+          d.reagentsSummary ?? ""
+        ])
+      );
+      return;
+    }
     downloadCsv(
       `vendor-ledger-crafting-${house}.csv`,
-      ["recipe", "product_id", "profession", "skill", "materials_copper", "sell_floor_copper", "net_profit_copper", "roi_pct", "est_sales_day", "sale_rate_pct", "daily_potential_copper"],
+      ["recipe", "product_id", "profession", "skill", "yield_qty", "materials_copper", "sell_gross_copper", "net_profit_copper", "roi_pct", "est_sales_day", "sale_rate_pct", "daily_potential_copper"],
       filtered.map(d => [
         d.recipeName,
         d.productId ?? "",
         d.profession,
         d.skill ?? "",
+        d.yieldQty,
         d.cost ?? "",
-        d.floor ?? "",
+        d.vendorBeatsAh ? d.vendorSellValue ?? "" : d.gross ?? "",
         d.profit ?? "",
         d.roi !== null ? Math.round(d.roi * 100) : "",
         d.demand ?? "",
@@ -652,7 +1464,7 @@ export function CraftingView({
     );
   };
 
-  // Partition into semantic tiers FIRST (before pagination) so all fast-selling & instant-vendor crafts appear at the top!
+  // Partition Craft -> AH into semantic tiers BEFORE pagination
   const { grouped, visibleCount } = useMemo(() => {
     const useGroups = (sort === "profit" || sort === "dailyPotential") && direction === "desc";
     if (!useGroups) {
@@ -743,590 +1555,1057 @@ export function CraftingView({
     };
   }, [filtered, sort, direction, limit]);
 
+  const visibleDe = filteredDe.slice(0, deLimit);
+  const deMatFilterOptions = useMemo(() => {
+    const ids = new Set<number>();
+    for (const d of allCraftDeShuffles) {
+      for (const y of d.yields) ids.add(y.matId);
+    }
+    return [...ids]
+      .map(id => DE_MATS[id])
+      .filter((m): m is NonNullable<typeof m> => Boolean(m))
+      .sort((a, b) => a.name.localeCompare(b.name));
+  }, [allCraftDeShuffles]);
+
+  const topDeShoppingList = useMemo(() => {
+    const sample = filteredDe.slice(0, 15);
+    const allMats = sample.flatMap(d => d.materials ?? []);
+    if (!allMats.length) return "";
+    const { auctionatorTerms } = expandMaterialsForShopping(allMats, 1);
+    return buildAuctionatorSearchList("Craft→DE Top Mats", auctionatorTerms);
+  }, [filteredDe]);
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3">
       <DeskHero
-        icon={DESK_ICONS.crafting}
-        eyebrow="GOLD MAKING"
-        eyebrowRight="EU PVP HORDE"
-        title="Crafting profits"
-        description="Every WoW Forever recipe across 9 professions priced against live auction floors — with automatic vendor-reagent pricing for vials, threads, fluxes, and spices."
-        accentRgba="rgba(243,201,95,0.12)"
-        actions={
-          <>
-            <button
-              type="button"
-              onClick={applyFastPreset}
-              className="fv-btn-primary h-8 px-3 rounded-[8px] text-xs cursor-pointer"
-            >
-              Best sellers preset
-            </button>
-            <button
-              type="button"
-              onClick={exportCsv}
-              disabled={!filtered.length}
-              className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
-            >
-              <Download className="w-3.5 h-3.5" />
-              Export CSV
-            </button>
-          </>
+        title="Crafting"
+        description={
+          mode === "de"
+            ? "Craft green, blue & epic gear and disenchant for profit with live sub-mat pricing."
+            : mode === "cooldowns"
+              ? "Track 24h–96h profession cooldowns with cheapest mat sourcing."
+              : "Every WoW Forever recipe priced against live AH floors, vendor mats, and self-crafted intermediates."
         }
-      >
-        {/* Seamless 4-stat Umbral strip */}
-        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">RECIPES</div>
-            <div className="text-[21px] font-bold text-[#f1efe9] mt-0.5 tabular">
-              {allDeals.length ? allDeals.length.toLocaleString() : "—"}
-            </div>
-            <div className="text-[11px] text-[#667080]">Nine professions (incl. Smelting)</div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">WORTH CRAFTING</div>
-            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">
-              {allDeals.length ? stats.profitable.toLocaleString() : "—"}
-            </div>
-            <div className="text-[11px] text-[#667080]">
-              {stats.sellsWell} fast AH · {stats.vendorShuffles} instant vendor
-            </div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST BET</div>
-            <div className="mt-1 truncate">
-              {stats.bestBet ? (
-                <Money value={stats.bestBet.profit} sign="+" tone="positive" size="md" />
-              ) : (
-                <span className="text-[21px] font-bold text-[#667080]">—</span>
-              )}
-            </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">
-              {stats.bestBet ? stats.bestBet.name : "Waiting for prices"}
-            </div>
-          </div>
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">SELLING HOUSE</div>
-            <div className="text-[18px] font-bold text-[#ffdf8e] mt-0.5">
-              {CRAFTING_HOUSES[house]}
-            </div>
-            <div className="text-[11px] text-[#667080]">
-              {house === "neutral" ? "15% Blackwater cut" : "5% faction cut"} ·{" "}
-              {useVendorReagents ? "Vendor mats ON" : "AH mats only"}
-            </div>
-          </div>
-        </div>
-      </DeskHero>
-
-      {/* Compact Profession Filter Chips (fits cleanly on 1 row at 1440px!) */}
-      <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Professions">
-        {PROF_ORDER.map(prof => {
-          const active = profession === prof;
-          const label = prof === "all" ? "All" : CRAFTING_PROFESSIONS[prof];
-          const count = profCounts[prof] ?? 0;
-          return (
-            <button
-              key={prof}
-              type="button"
-              onClick={() => {
-                setProfession(prof);
-                setLimit(60);
-              }}
-              className={`h-[30px] pl-1.5 pr-2 rounded-[7px] inline-flex items-center gap-1 text-[11px] font-ui font-semibold whitespace-nowrap cursor-pointer ${
-                active ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              <WowIcon icon={PROFESSION_ICONS[prof]} size={16} ring={active ? "gold" : "bronze"} />
-              <span>{label}</span>
-              <span className={`text-[10px] font-sans font-medium tabular ${active ? "text-[#ffdf8e]/85" : "text-[#667080]"}`}>
-                {count.toLocaleString()}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* Main Table Panel */}
-      <section className="fv-panel overflow-hidden">
-        {/* Toolbar */}
-        <div className="p-3 sm:p-3.5 border-b border-[rgba(168,186,206,0.12)] space-y-2.5">
+        actions={
           <div className="flex flex-wrap items-center gap-2">
-            <div className="fv-inset rounded-[8px] flex items-center gap-2 px-3 h-8 flex-1 min-w-[260px]">
-              <Search className="w-3.5 h-3.5 text-[#909aa8] shrink-0" />
-              <input
-                type="search"
-                value={query}
-                onChange={e => {
-                  setQuery(e.target.value);
-                  setLimit(60);
-                }}
-                placeholder="Search recipes, items, or mats…"
-                className="w-full bg-transparent text-[12.5px] text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
-              />
-            </div>
-
-            {/* Price source segmented pills with House Crests */}
-            <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
-              {(["horde", "neutral", "alliance", "local"] as CraftingHouseKey[]).map(h => (
-                <button
-                  key={h}
-                  type="button"
-                  onClick={() => setHouse(h)}
-                  className={`px-2.5 h-8 rounded-[6px] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer ${
-                    house === h
-                      ? h === "horde"
-                        ? "fv-horde-pill"
-                        : "fv-pill-active"
-                      : "text-[#909aa8] hover:text-[#f1efe9]"
-                  }`}
-                >
-                  <WowIcon
-                    icon={HOUSE_ICONS[h]}
-                    size={16}
-                    ring={h === "horde" ? "horde" : h === "alliance" ? "alliance" : h === "neutral" ? "neutral" : "bronze"}
-                  />
-                  <span>{h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}</span>
-                </button>
-              ))}
-            </div>
-
-            <select
-              value={sourceFilter}
-              onChange={e => setSourceFilter(e.target.value as "all" | "trainer" | "item" | "durotar")}
-              aria-label="Recipe source"
-              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
-            >
-              <option value="all" className="bg-[#12161d]">Any source</option>
-              <option value="trainer" className="bg-[#12161d]">Trainer / spell</option>
-              <option value="item" className="bg-[#12161d]">Recipe item</option>
-              <option value="durotar" className="bg-[#12161d]">Durotar Supply (Favor)</option>
-            </select>
-
-            <button
-              type="button"
-              onClick={() => setSourceFilter(s => (s === "durotar" ? "all" : "durotar"))}
-              title="Filter to Durotar Supply and Logistics Merchant's Favor patterns (shows Favor cost on each recipe)"
-              className={`h-9 px-2.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                sourceFilter === "durotar" ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              <span>Durotar Supply</span>
-            </button>
-
-            {onOpenDurotarGuide && (
+            <DeskTabs
+              active={mode}
+              onChange={next => {
+                setMode(next as ActiveCraftingTab);
+                setExpandedKey(null);
+              }}
+              tabs={[
+                { id: "ah", label: "Craft → AH", count: ahStats.profitable || undefined },
+                { id: "de", label: "Craft → DE", count: deStats.boeCount || undefined },
+                { id: "cooldowns", label: "Cooldowns", count: cdStats.ready > 0 ? `${cdStats.ready} ready` : cdStats.total }
+              ]}
+            />
+            {mode === "ah" && (
               <button
                 type="button"
-                onClick={onOpenDurotarGuide}
-                className="h-9 px-2.5 rounded-[8px] text-xs font-semibold fv-btn-ghost text-[#ffdf8e] border-[#f3c95f]/30 hover:border-[#f3c95f]/60 inline-flex items-center gap-1 cursor-pointer"
+                onClick={applyFastPreset}
+                className="fv-btn-primary h-8 px-3 rounded-[6px] text-xs cursor-pointer"
               >
-                <span>Rep &amp; Favor Guide →</span>
+                Best sellers
               </button>
             )}
-
-            <select
-              value={sort}
-              onChange={e => {
-                const next = e.target.value as SortKey;
-                setSort(next);
-                setDirection(["name", "cost", "stockDays"].includes(next) ? "asc" : "desc");
-              }}
-              aria-label="Sort recipes"
-              className="fv-inset rounded-[8px] h-9 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
-            >
-              <option value="profit" className="bg-[#12161d]">Order: Best profit</option>
-              <option value="dailyPotential" className="bg-[#12161d]">Order: Daily potential</option>
-              <option value="roi" className="bg-[#12161d]">Order: Highest ROI</option>
-              <option value="demand" className="bg-[#12161d]">Order: Most sales/day</option>
-              <option value="stockDays" className="bg-[#12161d]">Order: Fastest stock</option>
-              <option value="name" className="bg-[#12161d]">Order: Recipe name</option>
-            </select>
-          </div>
-
-          {/* Row 2: Skill, thresholds, vendor-mat toggle */}
-          <div className="flex flex-wrap items-center gap-3 text-xs text-[#909aa8]">
-            {profession !== "all" && (
-              <label className="inline-flex items-center gap-2">
-                <span>Your {CRAFTING_PROFESSIONS[profession]} skill</span>
-                <input
-                  type="number"
-                  min={1}
-                  max={300}
-                  value={activeSkillCap}
-                  onChange={e =>
-                    onSetProfessionSkill(
-                      profession,
-                      e.target.value === "" ? null : Number(e.target.value)
-                    )
-                  }
-                  placeholder="300"
-                  className="fv-inset w-16 h-7 px-2 rounded-[6px] text-center text-[#ffdf8e] font-bold tabular focus:outline-none"
-                />
-              </label>
+            {mode !== "cooldowns" && (
+              <button
+                type="button"
+                onClick={exportCsv}
+                disabled={mode === "de" ? !filteredDe.length : !filtered.length}
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+              >
+                <Download className="w-3.5 h-3.5" />
+                CSV
+              </button>
             )}
+          </div>
+        }
+      >
+        <MetricStrip items={metricsItems} />
+      </DeskHero>
 
-            <label className="inline-flex items-center gap-1.5">
-              <span>Min profit (g)</span>
-              <input
-                type="number"
-                step="0.05"
-                value={minProfit}
-                onChange={e => setMinProfit(e.target.value)}
-                placeholder="Any"
-                className="fv-inset w-18 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-              />
-            </label>
-
-            <label className="inline-flex items-center gap-1.5">
-              <span>Min sales/d</span>
-              <input
-                type="number"
-                min={0}
-                step="1"
-                value={minDaily}
-                onChange={e => setMinDaily(e.target.value)}
-                placeholder="Any"
-                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-              />
-            </label>
-
-            <label className="inline-flex items-center gap-1.5">
-              <span>Max stock (d)</span>
-              <input
-                type="number"
-                min={0.1}
-                step="0.5"
-                value={maxStockDays}
-                onChange={e => setMaxStockDays(e.target.value)}
-                placeholder="Any"
-                className="fv-inset w-16 h-7 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
-              />
-            </label>
-
-            <div className="inline-flex items-center gap-1">
-              <span className="mr-1">Sale rate:</span>
-              {[0, 33, 50].map(r => (
+      {mode === "cooldowns" ? (
+        <CooldownTracker
+          houseFloors={houseFloors}
+          historyMap={historyMap}
+          myProfessions={myProfessions}
+          cooldownUsedAt={cooldownUsedAt}
+          nowMs={effectiveNowMs}
+          onSetCooldownUsed={onSetCooldownUsed}
+        />
+      ) : (
+        <>
+          {/* Compact Flat Profession Filter Chips (h-8, zero WowIcon rings) */}
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Professions">
+            {PROF_ORDER.map(prof => {
+              const active = profession === prof;
+              const label = prof === "all" ? "All" : CRAFTING_PROFESSIONS[prof];
+              const count = profCounts[prof] ?? 0;
+              return (
                 <button
-                  key={r}
+                  key={prof}
                   type="button"
-                  onClick={() => setMinSaleRate(r)}
-                  className={`px-2 h-7 rounded-[6px] text-[11px] font-semibold cursor-pointer ${
-                    minSaleRate === r ? "fv-pill-active" : "fv-pill"
+                  onClick={() => {
+                    setProfession(prof);
+                    setLimit(60);
+                    setDeLimit(60);
+                  }}
+                  className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    active ? "fv-pill-active" : "fv-pill"
                   }`}
                 >
-                  {r === 0 ? "Any" : `≥${r}%`}
+                  <span>{label}</span>
+                  <span className={`text-[11px] tabular ${active ? "text-[#e5be67]" : "text-[#656e7d]"}`}>
+                    {count.toLocaleString()}
+                  </span>
                 </button>
-              ))}
-            </div>
-
-            <button
-              type="button"
-              onClick={() => setProfitableOnly(p => !p)}
-              className={`px-2.5 h-7 rounded-[6px] text-[11px] font-semibold cursor-pointer ${
-                profitableOnly ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              Profitable only
-            </button>
-
-            <button
-              type="button"
-              onClick={onToggleVendorReagents}
-              title="Price vendor-sold reagents (vials, threads, dyes, fluxes) at vendor cost when cheaper than AH"
-              className={`px-2.5 h-7 rounded-[6px] text-[11px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
-                useVendorReagents ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              <Store className="w-3 h-3" />
-              Vendor mats: {useVendorReagents ? "ON" : "OFF"}
-            </button>
-
-            <button
-              type="button"
-              onClick={resetFilters}
-              className="ml-auto inline-flex items-center gap-1 text-[11px] text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer"
-            >
-              <RotateCcw className="w-3 h-3" />
-              Reset
-            </button>
+              );
+            })}
           </div>
-        </div>
 
-        {/* Status Banner */}
-        {(recipeError || (house === "local" && !localScan)) && (
-          <div className="px-4 py-2.5 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
-            {recipeError ||
-              "No saved Horde Auctionator scan connected yet. Start the local companion and run a Full Scan + /reload."}
-          </div>
-        )}
-
-        {/* Table */}
-        <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[780px]">
-            <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-3 pl-4 pr-3 text-left">
-                  <button type="button" onClick={() => toggleSort("name")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    RECIPE {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-3 text-right w-[155px] hidden xl:table-cell">SOURCE</th>
-                <th className="py-3 px-3 text-right w-[135px]">
-                  <button type="button" onClick={() => toggleSort("cost")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    MATERIALS {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-3 text-right w-[135px]">
-                  <button type="button" onClick={() => toggleSort("floor")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    SELLS FOR {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-3 text-right w-[145px]">
-                  <button type="button" onClick={() => toggleSort("profit")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 px-3 text-right w-[125px]">
-                  <button type="button" onClick={() => toggleSort("demand")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
-                  </button>
-                </th>
-                <th className="py-3 pl-1 pr-3 w-8" aria-label="Expand" />
-              </tr>
-            </thead>
-            <tbody>
-              {recipeLoading && !allDeals.length ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    Loading WoW Forever recipes from Umbral Market…
-                  </td>
-                </tr>
-              ) : !visibleCount ? (
-                <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    No recipes match your current filters.{" "}
-                    <button type="button" onClick={resetFilters} className="text-[#f3c95f] hover:underline ml-1 cursor-pointer">
-                      Reset filters
-                    </button>
-                  </td>
-                </tr>
-              ) : (
-                grouped.map(group => (
-                  <Fragment key={group.id}>
-                    {group.title && (
-                      <tr className="fv-group-head">
-                        <td colSpan={7} className="px-4 py-2">
-                          <div className="flex items-baseline justify-between gap-3">
-                            <div className="flex items-baseline gap-2.5">
-                              <span
-                                className={`font-ui text-[13.5px] font-semibold ${
-                                  group.tone === "up"
-                                    ? "text-[#8fd494]"
-                                    : group.tone === "gold"
-                                      ? "text-[#f3c95f]"
-                                      : group.tone === "down"
-                                        ? "text-[#f07a62]"
-                                        : "text-[#909aa8]"
-                                }`}
-                              >
-                                {group.title}
-                              </span>
-                              <span className="text-xs text-[#667080] tabular">{group.totalCount}</span>
-                            </div>
-                            <span className="text-[11px] text-[#667080] hidden sm:inline">{group.subtitle}</span>
-                          </div>
-                        </td>
-                      </tr>
-                    )}
-                    {group.items.map(deal => {
-                      const rowKey = `${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
-                      const open = expandedKey === rowKey;
-                      return (
-                        <Fragment key={rowKey}>
-                          <tr
-                            onClick={() => setExpandedKey(open ? null : rowKey)}
-                            className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
-                          >
-                            <td className="py-2.5 pl-4 pr-3">
-                              <div
-                                data-item-id={deal.productId ?? deal.id}
-                                data-item-name={deal.name}
-                                data-item-quality={deal.quality ?? 1}
-                                data-item-icon={deal.icon}
-                                className="flex items-center gap-3 min-w-0"
-                              >
-                                <ItemIcon
-                                  icon={deal.icon}
-                                  quality={deal.quality ?? 1}
-                                  category="recipes"
-                                  badge={deal.yieldQty > 1 ? deal.yieldQty : null}
-                                />
-                                <div className="min-w-0">
-                                  <div className="flex items-center gap-2 flex-wrap">
-                                    <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(deal.quality)}`}>
-                                      {deal.name}
-                                    </span>
-                                    <AnomalyBadge anomaly={deal.anomaly} />
-                                  </div>
-                                  <div className="flex items-center flex-wrap text-[11.5px] text-[#909aa8] mt-0.5">
-                                    {deal.skill !== null && (
-                                      <span className="font-bold text-[#e8a25a] tabular">{deal.skill}</span>
-                                    )}
-                                    {deal.skill !== null && <span className="fv-sep" />}
-                                    <span>{CRAFTING_PROFESSIONS[deal.profession]}</span>
-                                    {deal.usesVendorReagent && (
-                                      <>
-                                        <span className="fv-sep" />
-                                        <span className="text-[#8fd494]">vendor mat</span>
-                                      </>
-                                    )}
-                                    {deal.cooldownHours && (
-                                      <>
-                                        <span className="fv-sep" />
-                                        <span className="text-[#eea08e]">{cooldownText(deal.cooldownHours)}</span>
-                                      </>
-                                    )}
-                                    {(() => {
-                                      const favor = getDurotarFavorInfo(deal.name, deal.profession);
-                                      if (!favor) return null;
-                                      return (
-                                        <>
-                                          <span className="fv-sep" />
-                                          <span
-                                            title={
-                                              favor.tradeable
-                                                ? `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — AH-tradeable gold-maker`
-                                                : `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — BoP personal gear`
-                                            }
-                                            className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/35"
-                                          >
-                                            {favor.favorCost} Favor{favor.tradeable ? " · AH" : " · BoP"}
-                                          </span>
-                                        </>
-                                      );
-                                    })()}
-                                  </div>
-                                </div>
-                              </div>
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right hidden xl:table-cell">
-                              {(() => {
-                                const favor = getDurotarFavorInfo(deal.name, deal.profession);
-                                return favor ? (
-                                  <>
-                                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#ffdf8e]">
-                                      DUROTAR SUPPLY
-                                    </div>
-                                    <div className="text-[11px] text-[#c9a36b] truncate max-w-[145px] ml-auto">
-                                      {favor.favorCost} Merchant's Favor
-                                    </div>
-                                  </>
-                                ) : (
-                                  <>
-                                    <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#c9a36b]">
-                                      {deal.taughtBy.length ? "RECIPE ITEM" : "TRAINER"}
-                                    </div>
-                                    <div className="text-[11px] text-[#667080] truncate max-w-[145px] ml-auto">
-                                      {deal.taughtByNames[0] || "Profession trainer"}
-                                    </div>
-                                  </>
-                                );
-                              })()}
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right align-middle">
-                              <Money value={deal.cost} emptyText="Missing" />
-                              <div className="text-[11px] text-[#667080] mt-0.5">
-                                {deal.cost === null
-                                  ? `${deal.materials.filter(m => m.subtotal === null).length} missing`
-                                  : `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}`}
-                              </div>
-                            </td>
-
-                            <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
-                              <DualHousePrice
-                                hordeFloor={deal.floor}
-                                bwFloor={deal.productId ? houseFloors.get(deal.productId)?.neutral : null}
-                                bwMeta={deal.productId ? bwMetaMap?.get(deal.productId) ?? null : null}
-                                mode="sell"
-                                subNote={
-                                  deal.vendorBeatsAh
-                                    ? "vendor pays more"
-                                    : deal.floor !== null
-                                      ? `−${deal.cutPercent}% cut`
-                                      : "unlisted"
-                                }
-                              />
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right align-middle">
-                              <ProfitCell profit={deal.profit} roi={deal.roi} />
-                            </td>
-
-                            <td className="py-2.5 px-3 text-right align-middle">
-                              {deal.vendorBeatsAh ? (
-                                <div className="flex flex-col items-end">
-                                  <span className="text-[13.5px] font-bold text-[#8fd494]">Always</span>
-                                  <span className="text-[11px] text-[#667080]">to a vendor</span>
-                                </div>
-                              ) : (
-                                <StockSpeed
-                                  demand={deal.demand}
-                                  stockDays={deal.stockDays}
-                                  stockQty={deal.stockQty}
-                                  saleRate={deal.saleRate}
-                                  bwMeta={deal.productId ? bwMetaMap?.get(deal.productId) ?? null : null}
-                                />
-                              )}
-                            </td>
-
-                            <td className="py-2.5 pl-1 pr-3 text-right">
-                              <ChevronDown
-                                className={`w-4 h-4 text-[#667080] transition-transform duration-150 inline-block ${
-                                  open ? "rotate-180 text-[#f3c95f]" : ""
-                                }`}
-                              />
-                            </td>
-                          </tr>
-                          {open && (
-                            <tr>
-                              <td colSpan={7} className="p-0">
-                                <RecipeExpandedDetail
-                                  deal={deal}
-                                  vendors={vendors}
-                                  houseFloors={houseFloors}
-                                  isWatched={watchlistSet.has(deal.id)}
-                                  isIgnored={ignoredSet.has(deal.id)}
-                                  onToggleWatchlist={onToggleWatchlist}
-                                  onToggleIgnored={onToggleIgnored}
-                                />
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </Fragment>
-                ))
+          {/* Collapsible Key DE Mat Prices strip on Craft -> DE */}
+          {mode === "de" && keyMatPrices.length > 0 && (
+            <section className="fv-panel px-3.5 py-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <button
+                  type="button"
+                  onClick={() => setDeMatsOpen(o => !o)}
+                  className="inline-flex items-center gap-2 text-xs font-medium text-[#f1efe9] hover:text-[#e5be67] cursor-pointer"
+                >
+                  <Sparkles className="w-3.5 h-3.5 text-[#e5be67]" />
+                  <span>Live Horde DE mat values (14d/7d spike-capped · bidirectional 3:1 essences)</span>
+                  <ChevronDown className={`w-3.5 h-3.5 text-[#656e7d] transition-transform ${deMatsOpen ? "rotate-180" : ""}`} />
+                </button>
+                <div className="flex flex-wrap items-center gap-3 text-xs">
+                  {keyMatPrices.slice(0, 4).map(m => (
+                    <span key={m.matId} className="inline-flex items-center gap-1 text-[#8c95a4]">
+                      <span>{m.shortName}:</span>
+                      <Money value={m.price} size="xs" tone="gold" />
+                    </span>
+                  ))}
+                </div>
+              </div>
+              {deMatsOpen && (
+                <div className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-6 gap-2 pt-2.5 mt-2 border-t border-white/[0.06]">
+                  {keyMatPrices.map(m => (
+                    <div
+                      key={m.matId}
+                      className="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] text-xs"
+                    >
+                      <span className="text-[#c2c8d2] truncate">{m.shortName}</span>
+                      <Money value={m.price} size="xs" tone="gold" />
+                    </div>
+                  ))}
+                </div>
               )}
-            </tbody>
-          </table>
-        </div>
-
-        <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-[rgba(168,186,206,0.12)] text-xs text-[#909aa8]">
-          <span>
-            Showing {visibleCount.toLocaleString()} of {filtered.length.toLocaleString()} matching recipes
-          </span>
-          {filtered.length > limit && (
-            <button
-              type="button"
-              onClick={() => setLimit(l => l + 60)}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold cursor-pointer"
-            >
-              Show 60 more ({(filtered.length - limit).toLocaleString()} remaining)
-            </button>
+            </section>
           )}
-        </div>
-      </section>
+
+          {/* Main Table Panel */}
+          <section className="fv-panel overflow-hidden">
+            {mode === "ah" ? (
+              <>
+                {/* Craft -> AH Toolbar */}
+                <div className="p-3 border-b border-white/[0.08] space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="fv-inset flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[240px]">
+                      <Search className="w-3.5 h-3.5 text-[#8c95a4] shrink-0" />
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={e => {
+                          setQuery(e.target.value);
+                          setLimit(60);
+                        }}
+                        placeholder="Search recipes, items, or mats…"
+                        className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#656e7d] focus:outline-none"
+                      />
+                    </div>
+
+                    {/* House source segmented bar */}
+                    <div className="fv-tabs h-8">
+                      {(["horde", "neutral", "alliance", "local"] as CraftingHouseKey[]).map(h => (
+                        <button
+                          key={h}
+                          type="button"
+                          onClick={() => setHouse(h)}
+                          className={`fv-tab ${house === h ? "fv-tab-active" : ""}`}
+                        >
+                          {h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      value={sourceFilter}
+                      onChange={e => setSourceFilter(e.target.value as "all" | "trainer" | "item" | "durotar")}
+                      aria-label="Recipe source"
+                      className="fv-inset h-8 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
+                    >
+                      <option value="all" className="bg-[#11141b]">Any source</option>
+                      <option value="trainer" className="bg-[#11141b]">Trainer / spell</option>
+                      <option value="item" className="bg-[#11141b]">Recipe item</option>
+                      <option value="durotar" className="bg-[#11141b]">Durotar Supply (Favor)</option>
+                    </select>
+
+                    {onOpenDurotarGuide && (
+                      <button
+                        type="button"
+                        onClick={onOpenDurotarGuide}
+                        className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium text-[#e5be67] inline-flex items-center gap-1 cursor-pointer"
+                      >
+                        Rep &amp; Favor →
+                      </button>
+                    )}
+
+                    <select
+                      value={sort}
+                      onChange={e => {
+                        const next = e.target.value as AhSortKey;
+                        setSort(next);
+                        setDirection(["name", "cost", "stockDays"].includes(next) ? "asc" : "desc");
+                      }}
+                      aria-label="Sort recipes"
+                      className="fv-inset h-8 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
+                    >
+                      <option value="profit" className="bg-[#11141b]">Sort: Best profit</option>
+                      <option value="dailyPotential" className="bg-[#11141b]">Sort: Daily potential</option>
+                      <option value="roi" className="bg-[#11141b]">Sort: Highest ROI</option>
+                      <option value="demand" className="bg-[#11141b]">Sort: Most sales/day</option>
+                      <option value="stockDays" className="bg-[#11141b]">Sort: Fastest stock</option>
+                      <option value="name" className="bg-[#11141b]">Sort: Recipe name</option>
+                    </select>
+                  </div>
+
+                  {/* Row 2: Skill, thresholds & toggles (all h-8) */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+                    {profession !== "all" && (
+                      <label className="inline-flex items-center gap-1.5">
+                        <span>{CRAFTING_PROFESSIONS[profession]} skill</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={300}
+                          value={activeSkillCap}
+                          onChange={e =>
+                            onSetProfessionSkill(
+                              profession,
+                              e.target.value === "" ? null : Number(e.target.value)
+                            )
+                          }
+                          placeholder="300"
+                          className="fv-inset w-14 h-8 px-2 text-center text-xs text-[#e5be67] font-semibold tabular focus:outline-none"
+                        />
+                      </label>
+                    )}
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Min profit (g)</span>
+                      <input
+                        type="number"
+                        step="0.05"
+                        value={minProfit}
+                        onChange={e => setMinProfit(e.target.value)}
+                        placeholder="Any"
+                        className="fv-inset w-16 h-8 px-2 text-xs text-[#f1efe9] tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Min sales/d</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        value={minDaily}
+                        onChange={e => setMinDaily(e.target.value)}
+                        placeholder="Any"
+                        className="fv-inset w-14 h-8 px-2 text-xs text-[#f1efe9] tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Max stock (d)</span>
+                      <input
+                        type="number"
+                        min={0.1}
+                        step="0.5"
+                        value={maxStockDays}
+                        onChange={e => setMaxStockDays(e.target.value)}
+                        placeholder="Any"
+                        className="fv-inset w-14 h-8 px-2 text-xs text-[#f1efe9] tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <div className="inline-flex items-center gap-1">
+                      <span className="mr-0.5">Sale rate:</span>
+                      {[0, 33, 50].map(r => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setMinSaleRate(r)}
+                          className={`h-8 px-2 rounded-[6px] text-xs font-medium cursor-pointer ${
+                            minSaleRate === r ? "fv-pill-active" : "fv-pill"
+                          }`}
+                        >
+                          {r === 0 ? "Any" : `≥${r}%`}
+                        </button>
+                      ))}
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() => setProfitableOnly(p => !p)}
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
+                        profitableOnly ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      Profitable only
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setCraftSubMats(v => !v)}
+                      title="Price intermediate reagents (bolts, bars, grinding stones, hides) from raw mats when cheaper than AH"
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        craftSubMats ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <Hammer className="w-3 h-3" />
+                      Craft sub-mats
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onToggleVendorReagents}
+                      title="Price vendor-sold reagents (vials, threads, dyes, fluxes) at vendor cost when cheaper than AH"
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        useVendorReagents ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <Store className="w-3 h-3" />
+                      Vendor mats
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={resetAhFilters}
+                      className="ml-auto h-8 px-2 inline-flex items-center gap-1 text-xs text-[#8c95a4] hover:text-[#e5be67] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* Status Banner */}
+                {(recipeError || (house === "local" && !localScan)) && (
+                  <div className="px-4 py-2.5 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
+                    {recipeError ||
+                      "No saved Horde Auctionator scan connected yet. Start the local companion and run a Full Scan + /reload."}
+                  </div>
+                )}
+
+                {/* Craft -> AH Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="fv-table-head">
+                        <th className="py-2.5 pl-4 pr-3 text-left">
+                          <button type="button" onClick={() => toggleAhSort("name")} className="hover:text-[#e5be67] cursor-pointer">
+                            RECIPE {sort === "name" ? (direction === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[155px] hidden xl:table-cell">SOURCE</th>
+                        <th className="py-2.5 px-3 text-right w-[130px]">
+                          <button type="button" onClick={() => toggleAhSort("cost")} className="hover:text-[#e5be67] cursor-pointer">
+                            MATERIALS {sort === "cost" ? (direction === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[150px]">
+                          <button type="button" onClick={() => toggleAhSort("floor")} className="hover:text-[#e5be67] cursor-pointer">
+                            SELLS FOR {sort === "floor" ? (direction === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[140px]">
+                          <button type="button" onClick={() => toggleAhSort("profit")} className="hover:text-[#e5be67] cursor-pointer">
+                            PROFIT {sort === "profit" ? (direction === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[125px]">
+                          <button type="button" onClick={() => toggleAhSort("demand")} className="hover:text-[#e5be67] cursor-pointer">
+                            SELLS {sort === "demand" ? (direction === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 pl-1 pr-3 w-8" aria-label="Expand" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recipeLoading && !allDeals.length ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-xs text-[#8c95a4]">
+                            Loading WoW Forever recipes from Umbral Market…
+                          </td>
+                        </tr>
+                      ) : !visibleCount ? (
+                        <tr>
+                          <td colSpan={7} className="py-12 text-center text-xs text-[#8c95a4]">
+                            No recipes match your current filters.{" "}
+                            <button type="button" onClick={resetAhFilters} className="text-[#e5be67] hover:underline ml-1 cursor-pointer">
+                              Reset filters
+                            </button>
+                          </td>
+                        </tr>
+                      ) : (
+                        grouped.map(group => (
+                          <Fragment key={group.id}>
+                            {group.title && (
+                              <tr className="fv-group-head">
+                                <td colSpan={7} className="px-4 py-2">
+                                  <div className="flex items-baseline justify-between gap-3">
+                                    <div className="flex items-baseline gap-2.5">
+                                      <span
+                                        className={`font-ui text-[13px] font-semibold ${
+                                          group.tone === "up"
+                                            ? "text-[#7fd693]"
+                                            : group.tone === "gold"
+                                              ? "text-[#e5be67]"
+                                              : group.tone === "down"
+                                                ? "text-[#f07a62]"
+                                                : "text-[#8c95a4]"
+                                        }`}
+                                      >
+                                        {group.title}
+                                      </span>
+                                      <span className="text-xs text-[#656e7d] tabular">{group.totalCount}</span>
+                                    </div>
+                                    <span className="text-[11px] text-[#656e7d] hidden sm:inline">{group.subtitle}</span>
+                                  </div>
+                                </td>
+                              </tr>
+                            )}
+                            {group.items.map(deal => {
+                              const rowKey = `${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
+                              const open = expandedKey === rowKey;
+                              const usesSubCraft = deal.materials.some(m => m.priceSource === "craft");
+                              return (
+                                <Fragment key={rowKey}>
+                                  <tr
+                                    onClick={() => setExpandedKey(open ? null : rowKey)}
+                                    className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                                  >
+                                    <td className="py-2 pl-4 pr-3">
+                                      <div
+                                        data-item-id={deal.productId ?? deal.id}
+                                        data-item-name={deal.name}
+                                        data-item-quality={deal.quality ?? 1}
+                                        data-item-icon={deal.icon}
+                                        className="flex items-center gap-3 min-w-0"
+                                      >
+                                        <ItemIcon
+                                          icon={deal.icon}
+                                          quality={deal.quality ?? 1}
+                                          category="recipes"
+                                          badge={deal.yieldQty > 1 ? deal.yieldQty : null}
+                                        />
+                                        <div className="min-w-0">
+                                          <div className="flex items-center gap-2 flex-wrap">
+                                            <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(deal.quality)}`}>
+                                              {deal.name}
+                                            </span>
+                                            {deal.yieldQty > 1 && (
+                                              <span className="text-[11px] font-semibold text-[#e5be67] tabular">
+                                                ×{deal.yieldQty}
+                                              </span>
+                                            )}
+                                            <AnomalyBadge anomaly={deal.anomaly} />
+                                          </div>
+                                          <div className="flex items-center flex-wrap text-[11px] text-[#8c95a4] mt-0.5">
+                                            {deal.skill !== null && (
+                                              <span className="font-semibold text-[#e5be67] tabular">
+                                                {deal.skillEstimated ? `~${deal.skill}` : deal.skill}
+                                              </span>
+                                            )}
+                                            {deal.skill !== null && <span className="fv-sep" />}
+                                            <span>{CRAFTING_PROFESSIONS[deal.profession]}</span>
+                                            {deal.usesVendorReagent && (
+                                              <>
+                                                <span className="fv-sep" />
+                                                <span className="text-[#7fd693]">vendor mat</span>
+                                              </>
+                                            )}
+                                            {usesSubCraft && (
+                                              <>
+                                                <span className="fv-sep" />
+                                                <span className="text-[#e5be67]">sub-craft</span>
+                                              </>
+                                            )}
+                                            {deal.cooldownHours && (
+                                              <>
+                                                <span className="fv-sep" />
+                                                <span className="text-[#f07a62]">{cooldownText(deal.cooldownHours)}</span>
+                                              </>
+                                            )}
+                                            {(() => {
+                                              const favor = getDurotarFavorInfo(deal.name, deal.profession);
+                                              if (!favor) return null;
+                                              return (
+                                                <>
+                                                  <span className="fv-sep" />
+                                                  <span
+                                                    title={
+                                                      favor.tradeable
+                                                        ? `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — AH-tradeable`
+                                                        : `Durotar Supply & Logistics (${favor.favorCost} Merchant's Favor) — BoP`
+                                                    }
+                                                    className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30"
+                                                  >
+                                                    {favor.favorCost} Favor{favor.tradeable ? " · AH" : " · BoP"}
+                                                  </span>
+                                                </>
+                                              );
+                                            })()}
+                                          </div>
+                                        </div>
+                                      </div>
+                                    </td>
+
+                                    <td className="py-2 px-3 text-right hidden xl:table-cell">
+                                      {(() => {
+                                        const favor = getDurotarFavorInfo(deal.name, deal.profession);
+                                        return favor ? (
+                                          <>
+                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#e5be67]">
+                                              DUROTAR SUPPLY
+                                            </div>
+                                            <div className="text-[11px] text-[#c2a05a] truncate max-w-[145px] ml-auto">
+                                              {favor.favorCost} Merchant's Favor
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <>
+                                            <div className="text-[10px] font-semibold uppercase tracking-wider text-[#c2a05a]">
+                                              {deal.taughtBy.length ? "RECIPE ITEM" : "TRAINER"}
+                                            </div>
+                                            <div className="text-[11px] text-[#656e7d] truncate max-w-[145px] ml-auto">
+                                              {deal.taughtByNames[0] || "Profession trainer"}
+                                            </div>
+                                          </>
+                                        );
+                                      })()}
+                                    </td>
+
+                                    <td className="py-2 px-3 text-right align-middle">
+                                      <Money value={deal.cost} emptyText="Missing" />
+                                      <div className="text-[11px] text-[#656e7d] mt-0.5">
+                                        {deal.cost === null
+                                          ? `${deal.materials.filter(m => m.subtotal === null).length} missing`
+                                          : `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}`}
+                                      </div>
+                                    </td>
+
+                                    <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                                      <SellPriceCell
+                                        deal={deal}
+                                        house={house}
+                                        houseFloors={houseFloors}
+                                        bwMetaMap={bwMetaMap}
+                                      />
+                                    </td>
+
+                                    <td className="py-2 px-3 text-right align-middle">
+                                      <ProfitCell profit={deal.profit} roi={deal.roi} />
+                                    </td>
+
+                                    <td className="py-2 px-3 text-right align-middle">
+                                      {deal.vendorBeatsAh ? (
+                                        <div className="flex flex-col items-end">
+                                          <span className="text-[13px] font-semibold text-[#7fd693]">Always</span>
+                                          <span className="text-[11px] text-[#656e7d]">to a vendor</span>
+                                        </div>
+                                      ) : (
+                                        <StockSpeed
+                                          demand={deal.demand}
+                                          stockDays={deal.stockDays}
+                                          stockQty={deal.stockQty}
+                                          saleRate={deal.saleRate}
+                                          bwMeta={deal.productId ? bwMetaMap?.get(deal.productId) ?? null : null}
+                                        />
+                                      )}
+                                    </td>
+
+                                    <td className="py-2 pl-1 pr-3 text-right">
+                                      <ChevronDown
+                                        className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                          open ? "rotate-180 text-[#e5be67]" : ""
+                                        }`}
+                                      />
+                                    </td>
+                                  </tr>
+                                  {open && (
+                                    <tr>
+                                      <td colSpan={7} className="p-0">
+                                        <RecipeExpandedDetail
+                                          deal={deal}
+                                          vendors={vendors}
+                                          houseFloors={houseFloors}
+                                          isWatched={watchlistSet.has(deal.id)}
+                                          isIgnored={ignoredSet.has(deal.id)}
+                                          onToggleWatchlist={onToggleWatchlist}
+                                          onToggleIgnored={onToggleIgnored}
+                                        />
+                                      </td>
+                                    </tr>
+                                  )}
+                                </Fragment>
+                              );
+                            })}
+                          </Fragment>
+                        ))
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+                  <span>
+                    Showing {visibleCount.toLocaleString()} of {filtered.length.toLocaleString()} matching recipes
+                  </span>
+                  {filtered.length > limit && (
+                    <button
+                      type="button"
+                      onClick={() => setLimit(l => l + 60)}
+                      className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
+                    >
+                      Show 60 more ({(filtered.length - limit).toLocaleString()} remaining)
+                    </button>
+                  )}
+                </div>
+              </>
+            ) : (
+              <>
+                {/* Craft -> DE Toolbar */}
+                <div className="p-3 border-b border-white/[0.08] space-y-2">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="fv-inset flex items-center gap-2 px-2.5 h-8 flex-1 min-w-[220px]">
+                      <Search className="w-3.5 h-3.5 text-[#8c95a4] shrink-0" />
+                      <input
+                        type="search"
+                        value={query}
+                        onChange={e => {
+                          setQuery(e.target.value);
+                          setDeLimit(60);
+                        }}
+                        placeholder="Search crafted gear, DE mat, or reagents…"
+                        className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#656e7d] focus:outline-none"
+                      />
+                    </div>
+
+                    <div className="fv-tabs h-8">
+                      {(
+                        [
+                          ["all", "All gear"],
+                          ["armor", "Armor"],
+                          ["weapon", "Weapons"]
+                        ] as const
+                      ).map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setDeCategory(k)}
+                          className={`fv-tab ${deCategory === k ? "fv-tab-active" : ""}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <div className="fv-tabs h-8">
+                      {(
+                        [
+                          ["all", "All"],
+                          ["2", "Green"],
+                          ["3", "Blue"],
+                          ["4", "Epic"]
+                        ] as const
+                      ).map(([k, label]) => (
+                        <button
+                          key={k}
+                          type="button"
+                          onClick={() => setDeQuality(k)}
+                          className={`fv-tab ${deQuality === k ? "fv-tab-active" : ""}`}
+                        >
+                          {label}
+                        </button>
+                      ))}
+                    </div>
+
+                    <select
+                      value={String(deTargetMatId)}
+                      onChange={e =>
+                        setDeTargetMatId(e.target.value === "all" ? "all" : Number(e.target.value))
+                      }
+                      aria-label="Target disenchant mat"
+                      className="fv-inset h-8 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
+                    >
+                      <option value="all" className="bg-[#11141b]">Any DE mat</option>
+                      {deMatFilterOptions.map(m => (
+                        <option key={m.id} value={String(m.id)} className="bg-[#11141b]">
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+
+                    <select
+                      value={deSort}
+                      onChange={e => {
+                        const next = e.target.value as DeSortKey;
+                        setDeSort(next);
+                        setDeDir(["name", "cost"].includes(next) ? "asc" : "desc");
+                      }}
+                      aria-label="Sort Craft to DE shuffles"
+                      className="fv-inset h-8 px-2.5 text-xs text-[#f1efe9] focus:outline-none cursor-pointer"
+                    >
+                      <option value="profit" className="bg-[#11141b]">Sort: Best profit</option>
+                      <option value="roi" className="bg-[#11141b]">Sort: Highest ROI</option>
+                      <option value="expectedDeNet" className="bg-[#11141b]">Sort: Best DE value</option>
+                      <option value="cost" className="bg-[#11141b]">Sort: Lowest craft cost</option>
+                      <option value="itemLevel" className="bg-[#11141b]">Sort: Item level</option>
+                      <option value="name" className="bg-[#11141b]">Sort: Item name</option>
+                    </select>
+                  </div>
+
+                  {/* Row 2: Skill, thresholds, toggles & top Auctionator list */}
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-[#8c95a4]">
+                    {profession !== "all" && (
+                      <label className="inline-flex items-center gap-1.5">
+                        <span>{CRAFTING_PROFESSIONS[profession]} skill</span>
+                        <input
+                          type="number"
+                          min={1}
+                          max={300}
+                          value={activeSkillCap}
+                          onChange={e =>
+                            onSetProfessionSkill(
+                              profession,
+                              e.target.value === "" ? null : Number(e.target.value)
+                            )
+                          }
+                          placeholder="300"
+                          className="fv-inset w-14 h-8 px-2 text-center text-xs text-[#e5be67] font-semibold tabular focus:outline-none"
+                        />
+                      </label>
+                    )}
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Ench skill</span>
+                      <input
+                        type="number"
+                        min={1}
+                        max={300}
+                        value={deMaxEnchSkill}
+                        onChange={e => setDeMaxEnchSkill(e.target.value)}
+                        placeholder="300"
+                        className="fv-inset w-14 h-8 px-2 text-center text-xs text-[#e5be67] font-semibold tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Min profit (s)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="1"
+                        value={deMinProfitSilver}
+                        onChange={e => setDeMinProfitSilver(e.target.value)}
+                        placeholder="1"
+                        className="fv-inset w-14 h-8 px-2 text-xs text-[#f1efe9] tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <label className="inline-flex items-center gap-1.5">
+                      <span>Min ROI (%)</span>
+                      <input
+                        type="number"
+                        min={0}
+                        step="5"
+                        value={deMinRoiPct}
+                        onChange={e => setDeMinRoiPct(e.target.value)}
+                        placeholder="0"
+                        className="fv-inset w-14 h-8 px-2 text-xs text-[#f1efe9] tabular focus:outline-none"
+                      />
+                    </label>
+
+                    <button
+                      type="button"
+                      onClick={() => setCraftSubMats(v => !v)}
+                      title="Price intermediate reagents (bolts, bars, grinding stones, hides) from raw mats when cheaper than AH"
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        craftSubMats ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <Hammer className="w-3 h-3" />
+                      Craft sub-mats
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={onToggleVendorReagents}
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        useVendorReagents ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <Store className="w-3 h-3" />
+                      Vendor mats
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={handleToggleArcaneSalvager}
+                      title="Arcane Salvager (Ench 140 campfire deployable): 50% chance for +1 extra Dust or Essence on Dust/Essence DE rolls (+0.5 expected; +0 on Shards/Crystals)"
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        effectiveArcaneSalvager ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <Sparkles className="w-3 h-3" />
+                      Arcane Salvager
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setDeIncludeBop(v => !v)}
+                      title="Show Bind-on-Pickup crafts that can only be disenchanted if Crafter and Enchanter are on the same character"
+                      className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
+                        deIncludeBop ? "fv-pill-active" : "fv-pill"
+                      }`}
+                    >
+                      <span>Include BoP (same-char Ench)</span>
+                      {deStats.bopCount > 0 && (
+                        <span className="text-[11px] opacity-80 tabular">{deStats.bopCount}</span>
+                      )}
+                    </button>
+
+                    {topDeShoppingList && (
+                      <CopyButton
+                        text={topDeShoppingList}
+                        label="Copy Auctionator top mats"
+                        size="sm"
+                        className="h-8!"
+                      />
+                    )}
+
+                    <button
+                      type="button"
+                      onClick={resetDeFilters}
+                      className="ml-auto h-8 px-2 inline-flex items-center gap-1 text-xs text-[#8c95a4] hover:text-[#e5be67] cursor-pointer"
+                    >
+                      <RotateCcw className="w-3 h-3" />
+                      Reset
+                    </button>
+                  </div>
+                </div>
+
+                {/* Craft -> DE Table */}
+                <div className="overflow-x-auto">
+                  <table className="w-full border-collapse min-w-[780px]">
+                    <thead>
+                      <tr className="fv-table-head">
+                        <th className="py-2.5 pl-4 pr-3 text-left">
+                          <button type="button" onClick={() => toggleDeSort("name")} className="hover:text-[#e5be67] cursor-pointer">
+                            CRAFTED GEAR {deSort === "name" ? (deDir === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[130px]">
+                          <button type="button" onClick={() => toggleDeSort("cost")} className="hover:text-[#e5be67] cursor-pointer">
+                            CRAFT COST {deSort === "cost" ? (deDir === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[190px]">
+                          <button type="button" onClick={() => toggleDeSort("expectedDeNet")} className="hover:text-[#e5be67] cursor-pointer">
+                            EXPECTED DE (−5%) {deSort === "expectedDeNet" ? (deDir === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 px-3 text-right w-[120px] hidden xl:table-cell">HORDE AH</th>
+                        <th className="py-2.5 px-3 text-right w-[140px]">
+                          <button type="button" onClick={() => toggleDeSort("profit")} className="hover:text-[#e5be67] cursor-pointer">
+                            PROFIT {deSort === "profit" ? (deDir === "asc" ? "↑" : "↓") : ""}
+                          </button>
+                        </th>
+                        <th className="py-2.5 pl-1 pr-3 w-8" aria-label="Expand" />
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {recipeLoading && !allCraftDeShuffles.length ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-xs text-[#8c95a4]">
+                            Loading Craft → DE shuffles…
+                          </td>
+                        </tr>
+                      ) : !visibleDe.length ? (
+                        <tr>
+                          <td colSpan={6} className="py-12 text-center text-xs text-[#8c95a4]">
+                            No Craft → DE shuffles match your current filters.{" "}
+                            <button type="button" onClick={resetDeFilters} className="text-[#e5be67] hover:underline ml-1 cursor-pointer">
+                              Reset filters
+                            </button>
+                          </td>
+                        </tr>
+                      ) : (
+                        visibleDe.map(deal => {
+                          const rowKey = `de-${deal.id}`;
+                          const open = expandedKey === rowKey;
+                          const profLabel = deal.profession
+                            ? CRAFTING_PROFESSIONS[deal.profession as CraftingProfession] ?? deal.profession
+                            : "";
+                          return (
+                            <Fragment key={rowKey}>
+                              <tr
+                                onClick={() => setExpandedKey(open ? null : rowKey)}
+                                className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
+                              >
+                                <td className="py-2 pl-4 pr-3">
+                                  <div
+                                    data-item-id={deal.id}
+                                    data-item-name={deal.name}
+                                    data-item-quality={deal.quality}
+                                    data-item-icon={deal.icon}
+                                    className="flex items-center gap-3 min-w-0"
+                                  >
+                                    <ItemIcon icon={deal.icon} quality={deal.quality} />
+                                    <div className="min-w-0">
+                                      <div className="flex items-center gap-2 flex-wrap">
+                                        <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(deal.quality)}`}>
+                                          {deal.name}
+                                        </span>
+                                        {deal.isBop && (
+                                          <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#e5be67]/12 text-[#e5be67] border border-[#e5be67]/30">
+                                            BoP (same char)
+                                          </span>
+                                        )}
+                                      </div>
+                                      <div className="flex items-center flex-wrap text-[11px] text-[#8c95a4] mt-0.5">
+                                        {profLabel && (
+                                          <>
+                                            <span>
+                                              {profLabel}
+                                              {deal.recipeSkill ? ` ${deal.recipeSkillEstimated ? `~${deal.recipeSkill}` : deal.recipeSkill}` : ""}
+                                            </span>
+                                            <span className="fv-sep" />
+                                          </>
+                                        )}
+                                        <span className="tabular">iLvl {deal.itemLevel}</span>
+                                        <span className="fv-sep" />
+                                        <span className="tabular">Ench {deal.reqEnchanting}</span>
+                                        {deal.usesCraftedSubMat && (
+                                          <>
+                                            <span className="fv-sep" />
+                                            <span className="text-[#e5be67]">sub-craft</span>
+                                          </>
+                                        )}
+                                        {deal.usesVendorReagent && (
+                                          <>
+                                            <span className="fv-sep" />
+                                            <span className="text-[#7fd693]">vendor mat</span>
+                                          </>
+                                        )}
+                                      </div>
+                                      {deal.reagentsSummary && (
+                                        <div className="text-[11px] text-[#656e7d] truncate max-w-[440px]">
+                                          {deal.reagentsSummary}
+                                        </div>
+                                      )}
+                                    </div>
+                                  </div>
+                                </td>
+
+                                <td className="py-2 px-3 text-right align-middle">
+                                  <Money value={deal.cost} />
+                                  <div className="text-[11px] text-[#656e7d] mt-0.5">
+                                    {deal.materials ? `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}` : "craft"}
+                                  </div>
+                                </td>
+
+                                <td className="py-2 px-3 text-right align-middle">
+                                  <Money value={deal.expectedDeNet} tone="gold" />
+                                  <div className="text-[11px] text-[#8c95a4] mt-0.5 truncate max-w-[185px] ml-auto">
+                                    {deal.yields[0]
+                                      ? `${deal.yields[0].chancePct}% ${deal.yields[0].shortName}`
+                                      : deal.primaryMatName}
+                                  </div>
+                                </td>
+
+                                <td className="py-2 px-3 text-right align-middle hidden xl:table-cell">
+                                  {deal.isBop ? (
+                                    <span className="text-[11px] text-[#656e7d]">BoP</span>
+                                  ) : deal.hordeFloor !== null ? (
+                                    <>
+                                      <Money value={deal.hordeFloor} size="sm" tone="muted" />
+                                      <div className="text-[11px] text-[#656e7d]">{deal.hordeQty} listed</div>
+                                    </>
+                                  ) : (
+                                    <span className="text-[11px] text-[#656e7d]">Unlisted</span>
+                                  )}
+                                </td>
+
+                                <td className="py-2 px-3 text-right align-middle">
+                                  <ProfitCell profit={deal.profit} roi={deal.roi} />
+                                  <div className="text-[10.5px] text-[#656e7d] mt-0.5 tabular">
+                                    {roiPercent(deal.roi)} ROI
+                                  </div>
+                                </td>
+
+                                <td className="py-2 pl-1 pr-3 text-right">
+                                  <ChevronDown
+                                    className={`w-4 h-4 text-[#656e7d] transition-transform duration-150 inline-block ${
+                                      open ? "rotate-180 text-[#e5be67]" : ""
+                                    }`}
+                                  />
+                                </td>
+                              </tr>
+                              {open && (
+                                <tr>
+                                  <td colSpan={6} className="p-0">
+                                    <DeCraftExpandedDetail
+                                      deal={deal}
+                                      vendors={vendors}
+                                      houseFloors={houseFloors}
+                                      isWatched={watchlistSet.has(deal.id)}
+                                      isIgnored={ignoredSet.has(deal.id)}
+                                      onToggleWatchlist={onToggleWatchlist}
+                                      onToggleIgnored={onToggleIgnored}
+                                    />
+                                  </td>
+                                </tr>
+                              )}
+                            </Fragment>
+                          );
+                        })
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-3 border-t border-white/[0.08] text-xs text-[#8c95a4]">
+                  <span>
+                    Showing {visibleDe.length.toLocaleString()} of {filteredDe.length.toLocaleString()} Craft → DE shuffles
+                  </span>
+                  {filteredDe.length > deLimit && (
+                    <button
+                      type="button"
+                      onClick={() => setDeLimit(l => l + 60)}
+                      className="fv-btn-ghost h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer"
+                    >
+                      Show 60 more ({(filteredDe.length - deLimit).toLocaleString()} remaining)
+                    </button>
+                  )}
+                </div>
+              </>
+            )}
+          </section>
+        </>
+      )}
     </div>
   );
 }

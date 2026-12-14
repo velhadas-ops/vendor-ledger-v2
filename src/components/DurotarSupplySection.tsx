@@ -2,12 +2,9 @@ import { useMemo, useState } from "react";
 import {
   CheckCircle2,
   ChevronDown,
-  Compass,
   ExternalLink,
   MapPin,
-  Package,
-  Sparkles,
-  Store
+  Search
 } from "lucide-react";
 import { buildAuctionatorCappedShoppingList } from "../domain/csv.ts";
 import {
@@ -20,6 +17,7 @@ import {
 import type { WritTier } from "../domain/craftsmanWrits.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "./CopyButton.tsx";
+import { DeskTabs } from "./DeskHero.tsx";
 import { ItemIcon, rarityTextClass } from "./ItemIcon.tsx";
 import { Money } from "./Money.tsx";
 import { ProfitCell } from "./ProfitCell.tsx";
@@ -118,7 +116,10 @@ export function DurotarSupplySection({
     const sorted = [...list];
     sorted.sort((a, b) => {
       if (writSort === "gross") {
-        return (a.grossBuyCost ?? Infinity) - (b.grossBuyCost ?? Infinity) || a.reqItemName.localeCompare(b.reqItemName);
+        return (
+          (a.grossBuyCost ?? Infinity) - (b.grossBuyCost ?? Infinity) ||
+          a.reqItemName.localeCompare(b.reqItemName)
+        );
       }
       if (writSort === "best") {
         return (
@@ -135,7 +136,11 @@ export function DurotarSupplySection({
   }, [report.evaluatedWrits, writTier, writSort, writQuery]);
 
   const writShoppingList = useMemo(
-    () => buildWritBundleShoppingList("VL Top Writs + Quest Items", filteredWrits.filter(w => w.grossBuyCost !== null).slice(0, 8)),
+    () =>
+      buildWritBundleShoppingList(
+        "VL Top Writs + Quest Items",
+        filteredWrits.filter(w => w.grossBuyCost !== null).slice(0, 8)
+      ),
     [filteredWrits]
   );
 
@@ -200,47 +205,42 @@ export function DurotarSupplySection({
   );
 
   return (
-    <div className="space-y-4">
-      {/* 1. Interactive "What Do I Do Next?" Rep Stage Roadmap */}
-      <section className="fv-panel p-4 sm:p-5 space-y-4">
-        <div className="flex flex-wrap items-start justify-between gap-3">
+    <div className="space-y-3">
+      {/* 1. Interactive 5-Stage Rep Roadmap */}
+      <section className="fv-panel p-3.5 space-y-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="text-[10.5px] font-bold uppercase tracking-[0.14em] text-[#c9a36b]">
-              DUROTAR SUPPLY &amp; LOGISTICS · HORDE REP ROADMAP
-            </div>
-            <h2 className="font-display text-lg font-bold text-[#f1efe9] mt-0.5">
-              What to do next for Tailoring &amp; Horde vendors
-            </h2>
-            <p className="text-xs text-[#909aa8] mt-1 max-w-[74ch]">
-              Pick your current reputation stage below to see the exact next step, waypoints, and live EU PvP Horde AH prices.
-              Remember the core rule: <strong className="text-[#ffdf8e]">Waylaid Crates</strong> give <strong className="text-[#ffdf8e]">Merchant's Favor</strong> (currency), while <strong className="text-[#9ee0ad]">Craftsman's Writs</strong> (and Friendly Forged Receipts) give <strong className="text-[#9ee0ad]">Reputation</strong>.
+            <h2 className="text-sm font-semibold text-[#f1efe9]">Rep Stage Roadmap</h2>
+            <p className="text-xs text-[#8c95a4]">
+              Crates give <span className="text-[#e5be67]">Merchant&apos;s Favor</span> · Writs &amp;
+              Forged Receipts give <span className="text-[#7fd693]">Reputation</span>.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <label className="fv-inset px-3 py-1.5 rounded-[8px] inline-flex items-center gap-2 text-xs text-[#c5cbd6] cursor-pointer">
+            <label className="fv-inset h-8 px-2.5 rounded-[6px] inline-flex items-center gap-2 text-xs text-[#c2c8d2] cursor-pointer">
               <input
                 type="checkbox"
                 checked={legacyBonus}
                 onChange={e => setLegacyBonus(e.target.checked)}
-                className="accent-[#f3c95f] w-3.5 h-3.5 cursor-pointer"
+                className="accent-[#e5be67] w-3.5 h-3.5 cursor-pointer"
               />
-              <span>+10% Legacy Rep Bonus</span>
+              <span>+10% Legacy Rep</span>
             </label>
             <a
               href="https://www.wowhead.com/forever/guide/durotar-supply-and-logistics-reputation-professions"
               target="_blank"
               rel="noopener noreferrer"
-              className="fv-btn-ghost h-8 px-2.5 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1.5 text-[#c9a36b]"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5"
             >
               <ExternalLink className="w-3.5 h-3.5" />
-              Wowhead Guide
+              Guide
             </a>
           </div>
         </div>
 
-        {/* Stage selector pills */}
-        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+        {/* 5-Stage selector */}
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-1.5">
           {DUROTAR_STAGE_ROADMAP.map(s => {
             const active = s.id === activeStage.id;
             return (
@@ -248,126 +248,107 @@ export function DurotarSupplySection({
                 key={s.id}
                 type="button"
                 onClick={() => setStage(s.id)}
-                className={`px-3 py-2 rounded-[8px] text-left transition-colors cursor-pointer border ${
+                className={`px-2.5 py-2 rounded-[6px] text-left transition-colors cursor-pointer border ${
                   active
                     ? "fv-pill-active"
-                    : "bg-[#12161e] border-[rgba(168,186,206,0.16)] text-[#c5cbd6] hover:border-[rgba(243,201,95,0.38)]"
+                    : "bg-[#0c0f15] border-white/[0.08] text-[#c2c8d2] hover:border-white/[0.18]"
                 }`}
               >
-                <div className="text-[11.5px] font-bold leading-tight">{s.shortLabel}</div>
-                <div className="text-[10px] text-[#909aa8] mt-0.5 truncate">{s.repRange}</div>
+                <div className="text-xs font-semibold leading-tight">{s.shortLabel}</div>
+                <div className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate">{s.repRange}</div>
               </button>
             );
           })}
         </div>
 
-        {/* Active stage actionable briefing */}
-        <div className="fv-inset rounded-[10px] p-4 space-y-3 border border-[rgba(243,201,95,0.22)]">
+        {/* Active stage briefing */}
+        <div className="fv-inset rounded-[6px] p-3 space-y-2.5">
           <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <div className="text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#ffdf8e]">
-                NEXT STEP · {activeStage.repRange}
+              <div className="text-xs font-semibold text-[#f1efe9]">
+                {activeStage.title}{" "}
+                <span className="text-[11px] font-normal text-[#e5be67]">
+                  · {activeStage.repRange}
+                </span>
               </div>
-              <div className="font-ui text-[15px] font-bold text-[#f1efe9] mt-0.5">
-                {activeStage.title}
-              </div>
-              <p className="text-xs text-[#9ee0ad] mt-1 font-medium">{activeStage.nextAction}</p>
+              <p className="text-xs text-[#7fd693] mt-0.5">{activeStage.nextAction}</p>
             </div>
             {activeStage.waypoint && (
               <CopyButton text={activeStage.waypoint} label="Copy /way" size="sm" />
             )}
           </div>
 
-          <ul className="space-y-1.5 text-xs text-[#c5cbd6]">
+          <ul className="space-y-1 text-xs text-[#c2c8d2]">
             {activeStage.bullets.map((b, i) => (
               <li key={i} className="flex items-start gap-2">
-                <CheckCircle2 className="w-3.5 h-3.5 text-[#8fd494] shrink-0 mt-0.5" />
+                <CheckCircle2 className="w-3.5 h-3.5 text-[#7fd693] shrink-0 mt-0.5" />
                 <span>{b}</span>
               </li>
             ))}
           </ul>
 
-          {/* Live dynamic math strip for the selected stage */}
-          <div className="pt-2 border-t border-[rgba(168,186,206,0.12)] grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs">
-            <div className="rounded-[8px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] px-3 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#909aa8]">
-                1ST CRATE → FRIENDLY GAP
+          <div className="pt-2 border-t border-white/[0.08] grid grid-cols-1 sm:grid-cols-3 gap-2 text-xs">
+            <div className="rounded-[6px] bg-[#11141b] border border-white/[0.08] px-2.5 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8c95a4]">
+                1st Crate → Friendly
               </div>
-              <div className="text-[#f1efe9] font-bold mt-0.5 tabular">
-                +{firstCrateRep.toLocaleString()} rep → {remainingToFriendly.toLocaleString()} left
+              <div className="text-[#f1efe9] font-semibold mt-0.5 tabular">
+                +{firstCrateRep.toLocaleString()} rep · {remainingToFriendly.toLocaleString()} left
               </div>
-              <div className="text-[10.5px] text-[#667080]">
+              <div className="text-[10.5px] text-[#656e7d]">
                 ~{Math.ceil(remainingToFriendly / (legacyBonus ? 220 : 200))} Artisan or{" "}
                 {Math.ceil(remainingToFriendly / (legacyBonus ? 138 : 125))} Expert writs
               </div>
             </div>
 
-            <div className="rounded-[8px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] px-3 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#909aa8]">
-                FRIENDLY → HONORED (RECEIPTS)
+            <div className="rounded-[6px] bg-[#11141b] border border-white/[0.08] px-2.5 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8c95a4]">
+                Friendly → Honored
               </div>
-              <div className="text-[#ffdf8e] font-bold mt-0.5 tabular">
+              <div className="text-[#e5be67] font-semibold mt-0.5 tabular">
                 {receiptsToHonored} crates · {favorToHonored.toLocaleString()} Favor
               </div>
-              <div className="text-[10.5px] text-[#667080] flex items-center gap-1">
+              <div className="text-[10.5px] text-[#656e7d] flex items-center gap-1">
                 <span>Empty crate cost:</span>
-                {receiptsCrateCost !== null ? (
-                  <Money value={receiptsCrateCost} />
-                ) : (
-                  <span>—</span>
-                )}
+                {receiptsCrateCost !== null ? <Money value={receiptsCrateCost} size="sm" /> : "—"}
               </div>
             </div>
 
-            <div className="rounded-[8px] bg-[#0c1017] border border-[rgba(168,186,206,0.12)] px-3 py-2">
-              <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#909aa8]">
-                IN-GAME ADDON COMPANION
+            <div className="rounded-[6px] bg-[#11141b] border border-white/[0.08] px-2.5 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wider text-[#8c95a4]">
+                Addon Helper
               </div>
-              <div className="text-[#9ee0ad] font-bold mt-0.5">Waylaid &amp; Writs (CurseForge)</div>
-              <div className="text-[10.5px] text-[#667080]">
-                Zone-bundled writ turn-ins, coin pouch est. &amp; 1-click bag combine
+              <div className="text-[#7fd693] font-semibold mt-0.5">Waylaid &amp; Writs</div>
+              <div className="text-[10.5px] text-[#656e7d]">
+                Zone bundles &amp; 1-click bag combine
               </div>
             </div>
           </div>
         </div>
       </section>
 
-      {/* 1b. Live Forgery Loop Calculator (All 30 Waylaid Crates: Fill -> 15 Favor -> Forged Receipt = 50/55 Rep) */}
+      {/* 2. Live Forgery Loop Calculator */}
       {report.forgeryLoopRoutes.length > 0 && (
-        <section className="fv-panel overflow-hidden border-[rgba(143,212,148,0.28)]">
-          <div className="px-4 py-3.5 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
+        <section className="fv-panel overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#9ee0ad]">
-                AFTER FRIENDLY · ZERO-TRAVEL FORGERY LOOP (ALL 30 CRATES)
-              </div>
-              <h3 className="font-ui text-sm font-bold text-[#f1efe9] mt-0.5">
-                Cheapest Fill Mats → 15 Favor → Forged Receipt (+{receiptRep} Rep)
+              <h3 className="text-sm font-semibold text-[#f1efe9]">
+                Forgery Loop · Fill → 15 Favor → Receipt (+{receiptRep} Rep)
               </h3>
-              <p className="text-xs text-[#909aa8] mt-0.5">
-                Ranks all 30 Waylaid Crates (Apprentice 5/10F → Artisan 20/40F) by cheapest gold per 15 Favor + 1 throwaway empty crate for <strong className="text-[#9ee0ad]">+{receiptRep} rep</strong>.
+              <p className="text-xs text-[#8c95a4]">
+                Cheapest gold per 15 Favor + 1 empty crate across all 30 Waylaid Crates.
               </p>
             </div>
             <div className="flex flex-wrap items-center gap-1.5">
-              <div className="fv-inset rounded-[8px] p-0.5 inline-flex items-center gap-0.5">
-                {(
-                  [
-                    [60, "All (Lv 35+)"],
-                    [20, "Lv 20+"],
-                    [10, "Lv 10+"]
-                  ] as const
-                ).map(([lv, label]) => (
-                  <button
-                    key={lv}
-                    type="button"
-                    onClick={() => setMaxCrateLevel(lv)}
-                    className={`h-7 px-2 rounded-[6px] text-[11px] font-semibold cursor-pointer ${
-                      maxCrateLevel === lv ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
+              <DeskTabs
+                active={String(maxCrateLevel)}
+                onChange={id => setMaxCrateLevel(Number(id))}
+                tabs={[
+                  { id: "60", label: "All (Lv 35+)" },
+                  { id: "20", label: "Lv 20+" },
+                  { id: "10", label: "Lv 10+" }
+                ]}
+              />
               {bestForgery && bestForgeryShoppingList && (
                 <CopyButton
                   text={bestForgeryShoppingList}
@@ -379,48 +360,53 @@ export function DurotarSupplySection({
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse min-w-[700px]">
+            <table className="w-full border-collapse min-w-[680px]">
               <thead>
-                <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                  <th className="py-2.5 pl-4 pr-2 text-left">CRATE + FILL BUNDLE (FOR 15 FAVOR)</th>
-                  <th className="py-2.5 px-2 text-right w-[105px]">MAT / EA</th>
-                  <th className="py-2.5 px-2 text-right w-[120px]">15 FAVOR COST</th>
-                  <th className="py-2.5 px-2 text-right w-[125px]">COST / +{receiptRep} REP</th>
-                  <th className="py-2.5 pl-2 pr-4 text-right w-[155px]">
-                    FRIENDLY → HONORED ({receiptsToHonored}×)
+                <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <th className="py-2.5 pl-3.5 pr-2 text-left">CRATE + FILL BUNDLE</th>
+                  <th className="py-2.5 px-2 text-right w-[100px]">MAT / EA</th>
+                  <th className="py-2.5 px-2 text-right w-[112px]">15 FAVOR</th>
+                  <th className="py-2.5 px-2 text-right w-[118px]">PER +{receiptRep} REP</th>
+                  <th className="py-2.5 pl-2 pr-3.5 text-right w-[148px]">
+                    TO HONORED ({receiptsToHonored}×)
                   </th>
                 </tr>
               </thead>
               <tbody>
                 {filteredForgeryRoutes.slice(0, 10).map((r, idx) => (
-                  <tr key={`${r.crateId}-${r.fillItemId}`} className={`fv-row text-xs ${idx === 0 ? "bg-[#8fd494]/[0.05]" : ""}`}>
-                    <td className="py-2 pl-4 pr-2">
+                  <tr
+                    key={`${r.crateId}-${r.fillItemId}`}
+                    className={`fv-row text-xs ${idx === 0 ? "bg-[#7fd693]/[0.04]" : ""}`}
+                  >
+                    <td className="py-2 pl-3.5 pr-2">
                       <div className="flex items-center gap-2 flex-wrap">
                         {idx === 0 && (
-                          <span className="px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#8fd494]/18 text-[#9ee0ad] border border-[#8fd494]/40">
-                            CHEAPEST
+                          <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-semibold bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/35">
+                            BEST
                           </span>
                         )}
                         <span className="font-semibold text-[#f1efe9]">
                           {r.fillQtyPerCrate}× {r.fillItemName}
                         </span>
-                        <span className="text-[11px] text-[#667080]">
-                          in {r.crateName.replace(/^Waylaid Crate:\s*/i, "")} ({r.favorPerCrate}F · Lv {r.reqLevel})
+                        <span className="text-[11px] text-[#656e7d]">
+                          {r.crateName.replace(/^Waylaid Crate:\s*/i, "")} ({r.favorPerCrate}F · Lv{" "}
+                          {r.reqLevel})
                         </span>
                       </div>
                     </td>
                     <td className="py-2 px-2 text-right">
-                      <Money value={r.fillUnitFloor} />
+                      <Money value={r.fillUnitFloor} size="sm" />
                     </td>
                     <td className="py-2 px-2 text-right">
-                      <Money value={r.costPer15Favor} />
+                      <Money value={r.costPer15Favor} size="sm" />
                     </td>
                     <td className="py-2 px-2 text-right font-semibold">
-                      <Money value={r.costPerReceipt} tone={idx === 0 ? "positive" : "default"} />
+                      <Money value={r.costPerReceipt} size="sm" tone={idx === 0 ? "positive" : "default"} />
                     </td>
-                    <td className="py-2 pl-2 pr-4 text-right font-bold">
+                    <td className="py-2 pl-2 pr-3.5 text-right font-semibold">
                       <Money
                         value={legacyBonus ? r.costToHonoredLegacy : r.costToHonoredBase}
+                        size="sm"
                         tone={idx === 0 ? "gold" : "default"}
                       />
                     </td>
@@ -432,84 +418,91 @@ export function DurotarSupplySection({
         </section>
       )}
 
-      {/* 1c. Best Craftsman's Writs & Quest Items to Buy (All 150 Writs priced: Writ + Quest Item - Coin Pouch) */}
+      {/* 3. Craftsman's Writs (150 Writs + 1-Trip Zone Bundles) */}
       {buyableWrits.length > 0 && (
-        <section id="craftsman-writs-table" className="fv-panel overflow-hidden border-[rgba(243,201,95,0.28)]">
-          <div className="px-4 py-3.5 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-start justify-between gap-3">
+        <section id="craftsman-writs-table" className="fv-panel overflow-hidden">
+          <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
             <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#ffdf8e]">
-                BEST QUEST ITEMS TO BUY · ALL {report.evaluatedWrits.length} CRAFTSMAN&apos;S WRITS
-              </div>
-              <h3 className="font-ui text-sm font-bold text-[#f1efe9] mt-0.5">
-                Cheapest Craftsman&apos;s Writs + Required Quest Items (No Profession Required)
+              <h3 className="text-sm font-semibold text-[#f1efe9]">
+                Craftsman&apos;s Writs ({report.evaluatedWrits.length} priced)
               </h3>
-              <p className="text-xs text-[#909aa8] mt-0.5 max-w-[82ch]">
-                Prices <strong className="text-[#f1efe9]">BOTH the Writ + its exact Quest Item qty</strong> on live Horde AH (and compares against crafting it yourself), then subtracts the guaranteed Coin Pouch (~35s / 75s / 1.5g) to rank true net copper per rep.
+              <p className="text-xs text-[#8c95a4]">
+                Writ + quest item cost minus Coin Pouch (~35s / 75s / 1.5g), ranked by net cost/rep.
               </p>
             </div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {writShoppingList && (
-                <CopyButton text={writShoppingList} label="Copy Top 8 (Writs + Items)" size="sm" />
-              )}
-            </div>
+            {writShoppingList && (
+              <CopyButton text={writShoppingList} label="Copy Top 8 (AH)" size="sm" />
+            )}
           </div>
 
-          {/* Best Multi-Writ Zone Turn-In Bundles */}
+          {/* 1-Trip Zone Bundles */}
           {report.writZoneBundles.length > 0 && (
-            <div className="px-4 py-3 border-b border-[rgba(168,186,206,0.1)] bg-[#0c1017]/60 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[10.5px]">
-                <span className="font-bold uppercase tracking-[0.12em] text-[#9ee0ad]">
-                  Best 1-Trip Zone Bundles (Fly Once · Turn In 2–5 Cheap Writs)
+            <div className="px-3.5 py-2.5 border-b border-white/[0.08] bg-[#0c0f15]/60 space-y-2">
+              <div className="flex items-center justify-between gap-2 text-[11px]">
+                <span className="font-semibold uppercase tracking-wider text-[#7fd693]">
+                  1-Trip Zone Bundles
                 </span>
-                <span className="text-[#667080]">Click a zone to filter the table below</span>
+                <span className="text-[#656e7d]">Click a zone to filter</span>
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                 {report.writZoneBundles.slice(0, 4).map(bundle => {
-                  const repGain = legacyBonus ? Math.round(bundle.totalRepBase * 1.1) : bundle.totalRepBase;
+                  const repGain = legacyBonus
+                    ? Math.round(bundle.totalRepBase * 1.1)
+                    : bundle.totalRepBase;
                   const netPerRep = repGain > 0 ? Math.round(bundle.totalNetBuyCost / repGain) : 0;
                   const bundleAh = buildWritBundleShoppingList(`VL ${bundle.zone} Writs`, bundle.writs);
                   return (
                     <div
                       key={bundle.zone}
-                      className="rounded-[8px] p-2.5 bg-[#10151e] border border-[rgba(168,186,206,0.14)] hover:border-[rgba(243,201,95,0.38)] flex flex-col justify-between gap-2"
+                      className="rounded-[6px] p-2.5 bg-[#11141b] border border-white/[0.08] hover:border-white/[0.18] flex flex-col justify-between gap-2"
                     >
                       <div>
                         <div className="flex items-center justify-between gap-1.5">
                           <button
                             type="button"
-                            onClick={() => setWritQuery(writQuery.toLowerCase() === bundle.zone.toLowerCase() ? "" : bundle.zone)}
-                            className="font-ui text-xs font-bold text-[#f1efe9] hover:text-[#ffdf8e] text-left truncate cursor-pointer"
+                            onClick={() =>
+                              setWritQuery(
+                                writQuery.toLowerCase() === bundle.zone.toLowerCase()
+                                  ? ""
+                                  : bundle.zone
+                              )
+                            }
+                            className="text-xs font-semibold text-[#f1efe9] hover:text-[#e5be67] text-left truncate cursor-pointer"
                           >
                             {bundle.zone}
                           </button>
-                          <span className="px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#8fd494]/16 text-[#9ee0ad] border border-[#8fd494]/35 shrink-0 tabular">
-                            {bundle.writs.length} writs · +{repGain}r
+                          <span className="text-[10.5px] font-semibold text-[#7fd693] shrink-0 tabular">
+                            {bundle.writs.length}w · +{repGain}r
                           </span>
                         </div>
-                        <div className="text-[10.5px] text-[#909aa8] mt-1 truncate" title={bundle.writs.map(w => w.reqItemName).join(", ")}>
+                        <div
+                          className="text-[10.5px] text-[#8c95a4] mt-0.5 truncate"
+                          title={bundle.writs.map(w => w.reqItemName).join(", ")}
+                        >
                           {bundle.writs.map(w => w.reqItemName).join(" · ")}
                         </div>
-                        <div className="text-[10.5px] text-[#c5cbd6] mt-1 flex items-center gap-1.5 flex-wrap">
-                          <span>Net:</span>
+                        <div className="text-[10.5px] text-[#c2c8d2] mt-1 flex items-center gap-1.5 flex-wrap">
+                          <span>Net</span>
                           {bundle.totalNetBuyCost <= 0 ? (
-                            <span className="font-bold text-[#9ee0ad]">
-                              +<Money value={Math.abs(bundle.totalNetBuyCost)} tone="positive" /> profit
-                            </span>
+                            <Money
+                              value={Math.abs(bundle.totalNetBuyCost)}
+                              size="sm"
+                              sign="+"
+                              tone="positive"
+                            />
                           ) : (
-                            <Money value={bundle.totalNetBuyCost} tone="gold" />
+                            <Money value={bundle.totalNetBuyCost} size="sm" tone="gold" />
                           )}
-                          <span className="text-[#667080]">
-                            ({(netPerRep / 100).toFixed(1)}s/rep)
-                          </span>
+                          <span className="text-[#656e7d]">({(netPerRep / 100).toFixed(1)}s/r)</span>
                         </div>
                       </div>
-                      <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-[rgba(168,186,206,0.1)]">
+                      <div className="flex items-center justify-between gap-1.5 pt-1.5 border-t border-white/[0.06]">
                         {bundle.waypointMacro ? (
                           <CopyButton text={bundle.waypointMacro} label="/way" size="sm" />
                         ) : (
                           <span />
                         )}
-                        {bundleAh && <CopyButton text={bundleAh} label="Copy AH" size="sm" />}
+                        {bundleAh && <CopyButton text={bundleAh} label="AH" size="sm" />}
                       </div>
                     </div>
                   );
@@ -519,11 +512,11 @@ export function DurotarSupplySection({
           )}
 
           {/* Filter & Sort Toolbar */}
-          <div className="px-4 py-2.5 border-b border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2">
+          <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
             <div className="flex flex-wrap items-center gap-1.5">
               {(
                 [
-                  ["all", `All Tiers (${buyableWrits.length})`],
+                  ["all", `All (${buyableWrits.length})`],
                   ["Artisan", `Artisan (+${legacyBonus ? 220 : 200}r)`],
                   ["Expert", `Expert (+${legacyBonus ? 138 : 125}r)`],
                   ["Journeyman", `Journeyman (+${legacyBonus ? 82 : 75}r)`]
@@ -533,7 +526,7 @@ export function DurotarSupplySection({
                   key={k}
                   type="button"
                   onClick={() => setWritTier(k)}
-                  className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+                  className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
                     writTier === k ? "fv-pill-active" : "fv-pill"
                   }`}
                 >
@@ -543,46 +536,38 @@ export function DurotarSupplySection({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div className="fv-inset rounded-[7px] p-0.5 inline-flex items-center text-[11px]">
-                {(
-                  [
-                    ["netRep", "Best g/Rep (Net)"],
-                    ["gross", "Lowest Buy Cost"],
-                    ["best", "Incl. Self-Craft"]
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setWritSort(k)}
-                    className={`px-2 py-0.5 rounded-[5px] font-semibold cursor-pointer ${
-                      writSort === k ? "fv-pill-active" : "text-[#909aa8] hover:text-[#f1efe9]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
-              </div>
-              <input
-                type="search"
-                value={writQuery}
-                onChange={e => setWritQuery(e.target.value)}
-                placeholder="Filter item, zone, NPC…"
-                className="fv-inset rounded-[7px] h-7 px-2.5 text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none w-44"
+              <DeskTabs
+                active={writSort}
+                onChange={id => setWritSort(id as "netRep" | "gross" | "best")}
+                tabs={[
+                  { id: "netRep", label: "g/Rep (Net)" },
+                  { id: "gross", label: "Lowest Buy" },
+                  { id: "best", label: "Self-Craft" }
+                ]}
               />
+              <div className="fv-inset rounded-[6px] flex items-center gap-1.5 px-2.5 h-8 w-44">
+                <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+                <input
+                  type="search"
+                  value={writQuery}
+                  onChange={e => setWritQuery(e.target.value)}
+                  placeholder="Item, zone, NPC…"
+                  className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+                />
+              </div>
             </div>
           </div>
 
           <div className="overflow-x-auto">
-            <table className="w-full border-collapse min-w-[820px]">
+            <table className="w-full border-collapse min-w-[800px]">
               <thead>
-                <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                  <th className="py-2.5 pl-4 pr-2 text-left">WRIT &amp; REQUIRED QUEST ITEM</th>
-                  <th className="py-2.5 px-2 text-right w-[90px]">WRIT AH</th>
-                  <th className="py-2.5 px-2 text-right w-[125px]">QUEST ITEM</th>
-                  <th className="py-2.5 px-2 text-right w-[140px]">TOTAL → NET (-POUCH)</th>
-                  <th className="py-2.5 px-2 text-right w-[112px]">REP · NET/REP</th>
-                  <th className="py-2.5 pl-2 pr-4 text-right w-[190px]">TURN-IN NPC &amp; /WAY</th>
+                <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                  <th className="py-2.5 pl-3.5 pr-2 text-left">WRIT &amp; QUEST ITEM</th>
+                  <th className="py-2.5 px-2 text-right w-[88px]">WRIT</th>
+                  <th className="py-2.5 px-2 text-right w-[120px]">ITEM</th>
+                  <th className="py-2.5 px-2 text-right w-[134px]">GROSS → NET</th>
+                  <th className="py-2.5 px-2 text-right w-[108px]">REP · /REP</th>
+                  <th className="py-2.5 pl-2 pr-3.5 text-right w-[184px]">NPC &amp; /WAY</th>
                 </tr>
               </thead>
               <tbody>
@@ -599,9 +584,9 @@ export function DurotarSupplySection({
                   return (
                     <tr
                       key={w.writId}
-                      className={`fv-row text-xs ${idx < 3 && !writQuery ? "bg-[#f3c95f]/[0.035]" : ""}`}
+                      className={`fv-row text-xs ${idx < 3 && !writQuery ? "bg-[#e5be67]/[0.03]" : ""}`}
                     >
-                      <td className="py-2 pl-4 pr-2">
+                      <td className="py-2 pl-3.5 pr-2">
                         <div className="flex items-center gap-2 min-w-0">
                           <ItemIcon icon={w.itemIcon || w.icon} quality={w.quality} size="sm" />
                           <div className="min-w-0">
@@ -611,78 +596,84 @@ export function DurotarSupplySection({
                                 {w.reqItemName}
                               </span>
                               <span
-                                className={`px-1.5 py-[1px] rounded-[4px] text-[9.5px] font-bold border ${
+                                className={`px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium border ${
                                   w.tier === "Artisan"
-                                    ? "bg-[#b589f7]/14 text-[#e4c2ff] border-[#b589f7]/35"
+                                    ? "bg-[#c67df7]/12 text-[#c67df7] border-[#c67df7]/30"
                                     : w.tier === "Expert"
-                                      ? "bg-[#4f93ea]/14 text-[#8cc0fb] border-[#4f93ea]/35"
-                                      : "bg-[#8fd494]/14 text-[#9ee0ad] border-[#8fd494]/35"
+                                      ? "bg-[#569bf0]/12 text-[#569bf0] border-[#569bf0]/30"
+                                      : "bg-[#7fd693]/12 text-[#7fd693] border-[#7fd693]/30"
                                 }`}
                               >
                                 {w.tier}
                               </span>
-                              {w.reqQty > 1 && (
-                                <span className="px-1 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#f3c95f]/15 text-[#ffdf8e]">
-                                  Qty {w.reqQty}
-                                </span>
-                              )}
                             </div>
-                            <div className="text-[10.5px] text-[#667080]">
-                              {w.professions.join(" / ") || "Crafted"} · {w.writQty} writs · {w.itemQty} items on AH
+                            <div className="text-[10.5px] text-[#656e7d]">
+                              {w.professions.join(" / ") || "Crafted"} · {w.writQty}w · {w.itemQty}i
                             </div>
                           </div>
                         </div>
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap">
-                        <Money value={w.writFloor} emptyText="Unlisted" />
+                        <Money value={w.writFloor} size="sm" emptyText="—" />
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap">
-                        <div>
-                          <Money value={w.ahItemTotal} emptyText="Unlisted" />
-                        </div>
+                        <Money value={w.ahItemTotal} size="sm" emptyText="—" />
                         {craftCheaper && w.craftItemTotal !== null && (
-                          <div className="text-[10px] text-[#9ee0ad] tabular">
-                            Craft: <Money value={w.craftItemTotal} size="sm" tone="positive" />
+                          <div className="text-[10px] text-[#7fd693] tabular">
+                            Craft <Money value={w.craftItemTotal} size="sm" tone="positive" />
                           </div>
                         )}
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap">
                         {grossCost !== null && netCost !== null ? (
                           <div>
-                            <div className="text-[10.5px] text-[#909aa8]">
-                              <Money value={grossCost} size="sm" tone="muted" /> gross
+                            <div className="text-[10.5px] text-[#8c95a4]">
+                              <Money value={grossCost} size="sm" tone="muted" />
                             </div>
-                            <div className="font-bold">
+                            <div className="font-semibold">
                               {netCost <= 0 ? (
-                                <span className="text-[#9ee0ad]">
-                                  +<Money value={Math.abs(netCost)} tone="positive" /> net
-                                </span>
+                                <Money
+                                  value={Math.abs(netCost)}
+                                  size="sm"
+                                  sign="+"
+                                  tone="positive"
+                                />
                               ) : (
-                                <Money value={netCost} tone={netCost <= 5000 ? "positive" : "default"} />
+                                <Money
+                                  value={netCost}
+                                  size="sm"
+                                  tone={netCost <= 5000 ? "positive" : "default"}
+                                />
                               )}
                             </div>
                           </div>
                         ) : (
-                          <span className="text-[#667080]">—</span>
+                          <span className="text-[#656e7d]">—</span>
                         )}
                       </td>
                       <td className="py-2 px-2 text-right whitespace-nowrap tabular">
-                        <div className="font-semibold text-[#9ee0ad]">+{repGain} rep</div>
-                        <div className="text-[10.5px] text-[#909aa8]">
+                        <div className="font-semibold text-[#7fd693]">+{repGain}r</div>
+                        <div className="text-[10.5px] text-[#8c95a4]">
                           {netPerRep !== null
                             ? netPerRep <= 0
-                              ? "Free / profit"
-                              : `${(netPerRep / 100).toFixed(1)}s/rep`
+                              ? "Free"
+                              : `${(netPerRep / 100).toFixed(1)}s/r`
                             : "—"}
                         </div>
                       </td>
-                      <td className="py-2 pl-2 pr-4 text-right">
+                      <td className="py-2 pl-2 pr-3.5 text-right">
                         <div className="flex items-center justify-end gap-1.5">
                           <div className="text-right min-w-0">
-                            <div className="text-[11px] font-semibold text-[#f1efe9] truncate max-w-[118px]" title={`${w.npc ?? "Unknown"} (${w.zone ?? "—"})`}>
+                            <div
+                              className="text-[11px] font-medium text-[#f1efe9] truncate max-w-[112px]"
+                              title={`${w.npc ?? "Unknown"} (${w.zone ?? "—"})`}
+                            >
                               {w.zone || "High-tier"}
                             </div>
-                            <div className="text-[10px] text-[#667080] truncate max-w-[118px]" title={w.npc ?? ""}>
+                            <div
+                              className="text-[10px] text-[#656e7d] truncate max-w-[112px]"
+                              title={w.npc ?? ""}
+                            >
                               {w.npc || "—"}
                             </div>
                           </div>
@@ -695,7 +686,7 @@ export function DurotarSupplySection({
                 })}
                 {!filteredWrits.length && (
                   <tr>
-                    <td colSpan={6} className="py-8 text-center text-xs text-[#667080]">
+                    <td colSpan={6} className="py-8 text-center text-xs text-[#656e7d]">
                       No Craftsman&apos;s Writs match this filter.
                     </td>
                   </tr>
@@ -704,68 +695,50 @@ export function DurotarSupplySection({
             </table>
           </div>
 
-          <div className="px-4 py-2.5 border-t border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2 text-[11px] text-[#909aa8]">
-            <span>
-              Coin Pouch est.: Journeyman ~35s · Expert ~75s · Artisan ~1g 50s · 24h CD per unique writ
-            </span>
+          <div className="px-3.5 py-2 border-t border-white/[0.08] flex flex-wrap items-center justify-between gap-2 text-xs text-[#8c95a4]">
+            <span>Pouch: Journeyman ~35s · Expert ~75s · Artisan ~1g 50s · 24h CD</span>
             {filteredWrits.length > 15 && (
               <button
                 type="button"
                 onClick={() => setShowAllWrits(s => !s)}
-                className="text-[#ffdf8e] hover:underline font-semibold cursor-pointer"
+                className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer"
               >
-                {showAllWrits ? "Show top 15" : `Show all ${filteredWrits.length} writs`}
+                {showAllWrits ? "Show top 15" : `Show all ${filteredWrits.length}`}
               </button>
             )}
           </div>
         </section>
       )}
 
-      {/* 2. Live Horde AH Market Trackers: Empty Crates · Orgrimmar City Cloth */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Cheapest Empty Waylaid Crates + Cheapest Fill Item for Each Crate */}
-        <section className="fv-panel p-4 flex flex-col justify-between gap-3">
-          <div className="space-y-2.5">
+      {/* 4. 2-Col Crates & Orgrimmar Cloth Strip */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+        <section className="fv-panel p-3.5 flex flex-col justify-between gap-2.5">
+          <div className="space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Package className="w-4 h-4 text-[#f3c95f]" />
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f1efe9]">
-                    Cheapest Crates &amp; Fill Items
-                  </div>
-                  <div className="text-[10.5px] text-[#667080]">
-                    {report.totalCratesListed} listed · click any crate for all fills
-                  </div>
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
+                  Empty Crates &amp; Fills
+                </h3>
+                <div className="text-[11px] text-[#656e7d]">
+                  {report.totalCratesListed} listed · click row for fills
                 </div>
               </div>
               <div className="flex items-center gap-1.5">
-                <div className="fv-inset rounded-[6px] p-0.5 inline-flex items-center text-[10px]">
-                  <button
-                    type="button"
-                    onClick={() => setCrateSort("empty")}
-                    className={`px-1.5 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
-                      crateSort === "empty" ? "fv-pill-active" : "text-[#909aa8]"
-                    }`}
-                  >
-                    Empty
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setCrateSort("favor")}
-                    className={`px-1.5 py-0.5 rounded-[4px] font-semibold cursor-pointer ${
-                      crateSort === "favor" ? "fv-pill-active" : "text-[#909aa8]"
-                    }`}
-                  >
-                    g/Favor
-                  </button>
-                </div>
+                <DeskTabs
+                  active={crateSort}
+                  onChange={id => setCrateSort(id as "empty" | "favor")}
+                  tabs={[
+                    { id: "empty", label: "Empty" },
+                    { id: "favor", label: "g/Favor" }
+                  ]}
+                />
                 {crateShoppingList && (
                   <CopyButton text={crateShoppingList} label="Copy AH" size="sm" />
                 )}
               </div>
             </div>
 
-            <div className="divide-y divide-[rgba(168,186,206,0.08)] text-xs">
+            <div className="divide-y divide-white/[0.06] text-xs">
               {(showAllCrates ? sortedCrates : sortedCrates.slice(0, 8)).map(c => {
                 const open = expandedCrateId === c.id;
                 const best = c.bestFill;
@@ -774,66 +747,80 @@ export function DurotarSupplySection({
                     <button
                       type="button"
                       onClick={() => setExpandedCrateId(open ? null : c.id)}
-                      className="w-full text-left flex items-start justify-between gap-2 cursor-pointer group"
+                      className="w-full text-left flex items-start justify-between gap-2 cursor-pointer"
                     >
                       <div className="flex items-start gap-2 min-w-0">
                         <ItemIcon icon={c.icon} quality={c.quality} size="sm" />
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className={`truncate font-semibold ${rarityTextClass(c.quality)}`}>
+                            <span
+                              className={`truncate font-semibold ${rarityTextClass(c.quality)}`}
+                            >
                               {c.name.replace(/^Waylaid Crate:\s*/i, "")}
                             </span>
                             {c.favorPerCrate && (
-                              <span className="px-1 py-[1px] rounded-[4px] text-[9.5px] font-bold bg-[#f3c95f]/14 text-[#ffdf8e] border border-[#f3c95f]/30 shrink-0">
+                              <span className="text-[10px] font-semibold text-[#e5be67] shrink-0">
                                 {c.favorPerCrate}F
                               </span>
                             )}
                           </div>
                           {best && best.totalFillCost !== null ? (
-                            <div className="text-[10.5px] text-[#9ee0ad] truncate mt-0.5">
-                              Fill: <span className="font-semibold">{best.qty}× {best.itemName}</span>{" "}
-                              <span className="text-[#909aa8]">(</span>
-                              <Money value={best.totalFillCost} />
-                              <span className="text-[#909aa8]">)</span>
+                            <div className="text-[10.5px] text-[#7fd693] truncate">
+                              {best.qty}× {best.itemName} (
+                              <Money value={best.totalFillCost} size="sm" />)
                             </div>
                           ) : (
-                            <div className="text-[10.5px] text-[#667080] mt-0.5">
-                              {c.qty.toLocaleString()} empty listed
+                            <div className="text-[10.5px] text-[#656e7d]">
+                              {c.qty.toLocaleString()} listed
                             </div>
                           )}
                         </div>
                       </div>
                       <div className="text-right shrink-0 flex items-start gap-1">
                         <div>
-                          <Money value={c.floor} />
-                          <div className="text-[10px] text-[#667080] tabular">
+                          <Money value={c.floor} size="sm" />
+                          <div className="text-[10px] text-[#656e7d] tabular">
                             {best?.copperPerFavor ? (
                               <>
-                                <Money value={best.copperPerFavor} />/F
+                                <Money value={best.copperPerFavor} size="sm" />/F
                               </>
                             ) : (
-                              `${c.qty.toLocaleString()} listed`
+                              `${c.qty.toLocaleString()}`
                             )}
                           </div>
                         </div>
                         <ChevronDown
-                          className={`w-3.5 h-3.5 text-[#667080] mt-0.5 transition-transform ${
-                            open ? "rotate-180 text-[#ffdf8e]" : ""
+                          className={`w-3.5 h-3.5 text-[#656e7d] mt-0.5 transition-transform ${
+                            open ? "rotate-180 text-[#e5be67]" : ""
                           }`}
                         />
                       </div>
                     </button>
 
                     {open && c.fillOptions && c.fillOptions.length > 0 && (
-                      <div className="mt-2 ml-7 p-2 rounded-[7px] bg-[#0c1017] border border-[rgba(168,186,206,0.14)] space-y-1">
-                        <div className="flex items-center justify-between text-[10px] font-bold uppercase tracking-[0.08em] text-[#909aa8] pb-1 border-b border-[rgba(168,186,206,0.08)]">
-                          <span>All fill bundles (pick 1)</span>
+                      <div className="mt-2 ml-7 p-2 rounded-[6px] bg-[#0c0f15] border border-white/[0.08] space-y-1">
+                        <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-[#8c95a4] pb-1 border-b border-white/[0.06]">
+                          <span>Fill options</span>
                           {best && best.unitFloor && (
                             <CopyButton
-                              text={buildAuctionatorCappedShoppingList(`VL Fill ${c.name.replace(/^Waylaid Crate:\s*/i, "")}`, [
-                                { name: c.name, maxPriceCopper: Math.max(100, Math.round(c.floor * 1.25)), quantity: 5 },
-                                { name: best.itemName, maxPriceCopper: Math.max(50, Math.round(best.unitFloor * 1.15)), quantity: best.qty * 5 }
-                              ])}
+                              text={buildAuctionatorCappedShoppingList(
+                                `VL Fill ${c.name.replace(/^Waylaid Crate:\s*/i, "")}`,
+                                [
+                                  {
+                                    name: c.name,
+                                    maxPriceCopper: Math.max(100, Math.round(c.floor * 1.25)),
+                                    quantity: 5
+                                  },
+                                  {
+                                    name: best.itemName,
+                                    maxPriceCopper: Math.max(
+                                      50,
+                                      Math.round(best.unitFloor * 1.15)
+                                    ),
+                                    quantity: best.qty * 5
+                                  }
+                                ]
+                              )}
                               label="Copy 5×"
                               size="sm"
                             />
@@ -843,7 +830,7 @@ export function DurotarSupplySection({
                           <div
                             key={opt.itemId}
                             className={`flex items-center justify-between gap-2 text-[11px] ${
-                              idx === 0 ? "text-[#9ee0ad] font-semibold" : "text-[#c5cbd6]"
+                              idx === 0 ? "text-[#7fd693] font-medium" : "text-[#c2c8d2]"
                             }`}
                           >
                             <span className="truncate">
@@ -852,9 +839,9 @@ export function DurotarSupplySection({
                             </span>
                             <span className="shrink-0 tabular">
                               {opt.totalFillCost !== null ? (
-                                <Money value={opt.totalFillCost} />
+                                <Money value={opt.totalFillCost} size="sm" />
                               ) : (
-                                <span className="text-[#667080]">Unlisted</span>
+                                <span className="text-[#656e7d]">—</span>
                               )}
                             </span>
                           </div>
@@ -865,18 +852,18 @@ export function DurotarSupplySection({
                 );
               })}
               {!sortedCrates.length && (
-                <div className="py-6 text-center text-[#667080]">Loading Horde crates…</div>
+                <div className="py-6 text-center text-[#656e7d]">Loading Horde crates…</div>
               )}
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[rgba(168,186,206,0.1)] flex items-center justify-between gap-2 text-[10.5px] text-[#909aa8]">
+          <div className="pt-2 border-t border-white/[0.08] flex items-center justify-between gap-2 text-[11px] text-[#8c95a4]">
             <span>Green: 10–40F · White: 5–20F</span>
             {sortedCrates.length > 8 && (
               <button
                 type="button"
                 onClick={() => setShowAllCrates(s => !s)}
-                className="text-[#ffdf8e] hover:underline font-semibold cursor-pointer"
+                className="text-[#e5be67] hover:underline font-medium cursor-pointer"
               >
                 {showAllCrates ? "Show top 8" : `Show all ${sortedCrates.length}`}
               </button>
@@ -884,40 +871,36 @@ export function DurotarSupplySection({
           </div>
         </section>
 
-        {/* Orgrimmar City Rep Cloth Cost (Honored -10% Discount) */}
-        <section className="fv-panel p-4 flex flex-col justify-between gap-3">
-          <div className="space-y-2.5">
+        <section className="fv-panel p-3.5 flex flex-col justify-between gap-2.5">
+          <div className="space-y-2">
             <div className="flex items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
-                <Store className="w-4 h-4 text-[#e0503f]" />
-                <div>
-                  <div className="text-[11px] font-bold uppercase tracking-[0.12em] text-[#f1efe9]">
-                    Orgrimmar City Cloth (−10%)
-                  </div>
-                  <div className="text-[10.5px] text-[#667080]">
-                    Rashona Straglash · The Drag (63.5, 51.1)
-                  </div>
+              <div>
+                <h3 className="text-xs font-semibold uppercase tracking-wider text-[#f07a62]">
+                  Orgrimmar City Cloth (−10%)
+                </h3>
+                <div className="text-[11px] text-[#656e7d]">
+                  Rashona Straglash · The Drag (63.5, 51.1)
                 </div>
               </div>
               <CopyButton text="/way Orgrimmar 63.5 51.1 Rashona Straglash" label="/way" size="sm" />
             </div>
 
-            <div className="divide-y divide-[rgba(168,186,206,0.08)] text-xs">
+            <div className="divide-y divide-white/[0.06] text-xs">
               {report.orgrimmarCloth.map(c => (
-                <div key={c.id} className="py-2 flex items-center justify-between gap-2">
+                <div key={c.id} className="py-1.5 flex items-center justify-between gap-2">
                   <div>
                     <div className="font-semibold text-[#f1efe9]">
                       {c.qty}× {c.name}
                     </div>
-                    <div className="text-[10.5px] text-[#667080]">
-                      +{legacyBonus ? Math.round(c.rep * 1.1) : c.rep} Orgrimmar rep (1-time)
+                    <div className="text-[10.5px] text-[#656e7d]">
+                      +{legacyBonus ? Math.round(c.rep * 1.1) : c.rep} rep (1-time)
                     </div>
                   </div>
                   <div className="text-right">
-                    <Money value={c.totalCost} emptyText="—" />
+                    <Money value={c.totalCost} size="sm" emptyText="—" />
                     {c.unitFloor !== null && (
-                      <div className="text-[10px] text-[#667080]">
-                        <Money value={c.unitFloor} /> /ea
+                      <div className="text-[10px] text-[#656e7d]">
+                        <Money value={c.unitFloor} size="sm" /> /ea
                       </div>
                     )}
                   </div>
@@ -926,60 +909,57 @@ export function DurotarSupplySection({
             </div>
           </div>
 
-          <div className="pt-2 border-t border-[rgba(168,186,206,0.1)] space-y-1 text-[11px]">
-            <div className="flex items-center justify-between text-[#c5cbd6]">
-              <span>All 4 initial turn-ins (+{legacyBonus ? "1,540" : "1,400"} rep):</span>
-              <Money value={report.orgrimmarInitialClothTotal} emptyText="—" />
+          <div className="pt-2 border-t border-white/[0.08] space-y-1 text-xs">
+            <div className="flex items-center justify-between text-[#c2c8d2]">
+              <span>Initial 4 turn-ins (+{legacyBonus ? "1,540" : "1,400"} rep)</span>
+              <Money value={report.orgrimmarInitialClothTotal} size="sm" emptyText="—" />
             </div>
-            <div className="flex items-center justify-between text-[#909aa8]">
-              <span>Repeatable Runecloth per 1,000 rep:</span>
-              <Money value={report.runeclothCostPer1000Rep} emptyText="—" />
+            <div className="flex items-center justify-between text-[#8c95a4]">
+              <span>Repeatable Runecloth / 1,000 rep</span>
+              <Money value={report.runeclothCostPer1000Rep} size="sm" emptyText="—" />
             </div>
           </div>
         </section>
       </div>
 
-      {/* 3. Durotar Supply Tailoring Recipes (67 Patterns + Certification) */}
+      {/* 5. Tailoring Vendor Catalog (67 Patterns) */}
       <section className="fv-panel overflow-hidden">
-        <div className="px-4 py-3.5 border-b border-[rgba(168,186,206,0.12)] flex flex-wrap items-center justify-between gap-3">
+        <div className="px-3.5 py-2.5 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
           <div>
-            <div className="flex items-center gap-2">
-              <Sparkles className="w-4 h-4 text-[#f3c95f]" />
-              <h3 className="font-ui text-sm font-bold text-[#f1efe9]">
-                Durotar Supply Tailoring Vendor Catalog (67 Patterns + Title)
-              </h3>
-            </div>
-            <p className="text-xs text-[#909aa8] mt-0.5">
-              Only the <strong className="text-[#9ee0ad]">{tradeableCount} Reagent Bags</strong> are AH-tradeable gold-makers — the 65 armor patterns craft <strong className="text-[#c5cbd6]">BoP personal gear</strong>. Unlock the bags first if your goal is gold.
+            <h3 className="text-sm font-semibold text-[#f1efe9]">
+              Durotar Supply Tailoring Catalog ({report.tailoringPatterns.length})
+            </h3>
+            <p className="text-xs text-[#8c95a4]">
+              {tradeableCount} Reagent Bags are AH-tradeable; armor patterns craft BoP gear.
             </p>
           </div>
           {onOpenCraftingDurotar && (
             <button
               type="button"
               onClick={onOpenCraftingDurotar}
-              className="fv-btn-ghost px-3 py-1.5 rounded-[7px] text-xs font-semibold text-[#ffdf8e] cursor-pointer"
+              className="fv-btn-ghost h-8 px-2.5 rounded-[6px] text-xs font-medium text-[#e5be67] cursor-pointer"
             >
-              Open in Crafting Profits →
+              Open in Crafting →
             </button>
           )}
         </div>
 
-        <div className="px-4 py-2.5 border-b border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2">
+        <div className="p-3 border-b border-white/[0.08] flex flex-wrap items-center justify-between gap-2">
           <div className="flex flex-wrap items-center gap-1.5">
             {(
               [
-                ["tradeable", `AH Gold-Makers (${tradeableCount})`],
-                ["all", `All Patterns (${report.tailoringPatterns.length})`],
-                ["30", "30 Favor (Sk 60–125)"],
-                ["60", "60 Favor (Sk 165–215)"],
-                ["90", "90 Favor (Sk 235)"]
+                ["tradeable", `AH Bags (${tradeableCount})`],
+                ["all", `All (${report.tailoringPatterns.length})`],
+                ["30", "30 Favor"],
+                ["60", "60 Favor"],
+                ["90", "90 Favor"]
               ] as const
             ).map(([k, label]) => (
               <button
                 key={k}
                 type="button"
                 onClick={() => setPatternFilter(k)}
-                className={`h-7 px-2.5 rounded-[7px] text-xs font-semibold cursor-pointer ${
+                className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
                   patternFilter === k ? "fv-pill-active" : "fv-pill"
                 }`}
               >
@@ -987,76 +967,81 @@ export function DurotarSupplySection({
               </button>
             ))}
           </div>
-          <input
-            type="search"
-            value={patternQuery}
-            onChange={e => setPatternQuery(e.target.value)}
-            placeholder="Filter pattern or slot…"
-            className="fv-inset rounded-[7px] h-7 px-2.5 text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none w-48"
-          />
+          <div className="fv-inset rounded-[6px] flex items-center gap-1.5 px-2.5 h-8 w-44">
+            <Search className="w-3.5 h-3.5 text-[#7d8796] shrink-0" />
+            <input
+              type="search"
+              value={patternQuery}
+              onChange={e => setPatternQuery(e.target.value)}
+              placeholder="Filter pattern or slot…"
+              className="w-full bg-transparent text-xs text-[#f1efe9] placeholder:text-[#667080] focus:outline-none"
+            />
+          </div>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full border-collapse min-w-[680px]">
+          <table className="w-full border-collapse min-w-[660px]">
             <thead>
-              <tr className="fv-table-head text-[10.5px] font-bold uppercase tracking-[0.12em] text-[#909aa8]">
-                <th className="py-2.5 pl-4 pr-2 text-left">PATTERN</th>
-                <th className="py-2.5 px-2 text-center w-[80px]">SKILL</th>
-                <th className="py-2.5 px-2 text-right w-[105px]">FAVOR COST</th>
-                <th className="py-2.5 px-2 text-center w-[95px]">TYPE</th>
-                <th className="py-2.5 px-2 text-right w-[115px]">CRAFT COST</th>
-                <th className="py-2.5 px-2 text-right w-[115px]">HORDE AH</th>
-                <th className="py-2.5 pl-2 pr-4 text-right w-[130px]">EST. PROFIT</th>
+              <tr className="fv-table-head text-[11px] font-semibold uppercase tracking-wider text-[#7d8796]">
+                <th className="py-2.5 pl-3.5 pr-2 text-left">PATTERN</th>
+                <th className="py-2.5 px-2 text-center w-[74px]">SKILL</th>
+                <th className="py-2.5 px-2 text-right w-[100px]">FAVOR</th>
+                <th className="py-2.5 px-2 text-center w-[96px]">TYPE</th>
+                <th className="py-2.5 px-2 text-right w-[108px]">CRAFT</th>
+                <th className="py-2.5 px-2 text-right w-[108px]">HORDE AH</th>
+                <th className="py-2.5 pl-2 pr-3.5 text-right w-[122px]">PROFIT</th>
               </tr>
             </thead>
             <tbody>
               {filteredPatterns.map(p => (
                 <tr key={p.name} className="fv-row text-xs">
-                  <td className="py-2 pl-4 pr-2 font-semibold text-[#f1efe9]">
+                  <td className="py-2 pl-3.5 pr-2 font-semibold text-[#f1efe9]">
                     <div className="flex items-center gap-2">
                       {p.icon && <ItemIcon icon={p.icon} quality={p.tradeable ? 2 : 1} size="sm" />}
                       <span>{p.name}</span>
-                      <span className="text-[10.5px] font-normal text-[#667080]">{p.slot}</span>
+                      <span className="text-[10.5px] font-normal text-[#656e7d]">{p.slot}</span>
                     </div>
                   </td>
-                  <td className="py-2 px-2 text-center text-[#c5cbd6] tabular">{p.skill}</td>
-                  <td className="py-2 px-2 text-right font-semibold text-[#ffdf8e] tabular">
-                    {p.favorCost.toLocaleString()} Favor
+                  <td className="py-2 px-2 text-center text-[#c2c8d2] tabular">{p.skill}</td>
+                  <td className="py-2 px-2 text-right font-semibold text-[#e5be67] tabular">
+                    {p.favorCost.toLocaleString()}F
                   </td>
                   <td className="py-2 px-2 text-center">
                     {p.tradeable ? (
-                      <span className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[#8fd494]/14 text-[#9ee0ad] border border-[#8fd494]/35">
-                        AH Tradeable
+                      <span className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium bg-[#7fd693]/12 text-[#7fd693] border border-[#7fd693]/30">
+                        Tradeable
                       </span>
                     ) : (
-                      <span className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-semibold bg-[#171c24] text-[#909aa8] border border-[rgba(168,186,206,0.2)]">
-                        BoP / Title
+                      <span className="px-1.5 py-0.5 rounded-[5px] text-[10px] font-medium bg-white/[0.04] text-[#8c95a4] border border-white/[0.1]">
+                        BoP
                       </span>
                     )}
                   </td>
                   <td className="py-2 px-2 text-right">
-                    <Money value={p.craftCost} emptyText="—" />
+                    <Money value={p.craftCost} size="sm" emptyText="—" />
                   </td>
                   <td className="py-2 px-2 text-right">
                     {p.floor !== null ? (
                       <div>
-                        <Money value={p.floor} />
+                        <Money value={p.floor} size="sm" />
                         {p.demand !== null && (
-                          <div className="text-[10px] text-[#667080] tabular">{p.demand.toFixed(1)}/d</div>
+                          <div className="text-[10px] text-[#656e7d] tabular">
+                            {p.demand.toFixed(1)}/d
+                          </div>
                         )}
                       </div>
                     ) : (
-                      <span className="text-[#667080]">—</span>
+                      <span className="text-[#656e7d]">—</span>
                     )}
                   </td>
-                  <td className="py-2 pl-2 pr-4 text-right">
+                  <td className="py-2 pl-2 pr-3.5 text-right">
                     {p.profit !== null ? (
                       <ProfitCell
                         profit={p.profit}
                         roi={p.craftCost && p.craftCost > 0 ? p.profit / p.craftCost : null}
                       />
                     ) : (
-                      <span className="text-[#667080] text-[11px]">Personal</span>
+                      <span className="text-[#656e7d] text-[11px]">Personal</span>
                     )}
                   </td>
                 </tr>
@@ -1066,38 +1051,33 @@ export function DurotarSupplySection({
         </div>
       </section>
 
-      {/* 4. Horde & Tailoring Rep Vendor Directory (/way pins) */}
-      <section className="fv-panel p-4 space-y-3">
-        <div className="flex items-center gap-2">
-          <Compass className="w-4 h-4 text-[#c9a36b]" />
-          <h3 className="font-ui text-sm font-bold text-[#f1efe9]">
-            Horde &amp; Tailoring Reputation Vendors (/way Quick Pins)
-          </h3>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+      {/* 6. Vendor Directory */}
+      <section className="fv-panel p-3.5 space-y-2.5">
+        <h3 className="text-xs font-semibold uppercase tracking-wider text-[#e5be67]">
+          Reputation Vendors (/way Pins)
+        </h3>
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2">
           {DUROTAR_VENDOR_DIRECTORY.map(v => (
             <div
               key={v.id}
-              className={`rounded-[9px] p-3 border space-y-1.5 ${
+              className={`rounded-[6px] p-2.5 border space-y-1 ${
                 v.highlight
-                  ? "bg-[#f3c95f]/[0.05] border-[rgba(243,201,95,0.28)]"
-                  : "bg-[#0e131b] border-[rgba(168,186,206,0.14)]"
+                  ? "bg-[#e5be67]/[0.05] border-[#e5be67]/30"
+                  : "bg-[#0c0f15] border-white/[0.08]"
               }`}
             >
               <div className="flex items-start justify-between gap-2">
                 <div className="min-w-0">
-                  <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#c9a36b]">
+                  <div className="text-[10px] font-semibold uppercase tracking-wider text-[#c2a05a]">
                     {v.faction}
                   </div>
-                  <div className="font-ui text-[13px] font-bold text-[#f1efe9] leading-tight">
-                    {v.name}
-                  </div>
+                  <div className="text-xs font-semibold text-[#f1efe9] leading-tight">{v.name}</div>
                 </div>
                 <CopyButton text={v.waypoint} label="/way" size="sm" />
               </div>
-              <div className="text-[11px] text-[#9ee0ad] font-medium">{v.role}</div>
-              <div className="text-[11px] text-[#909aa8] leading-relaxed">{v.notes}</div>
-              <div className="flex items-center gap-1 text-[10.5px] text-[#667080] pt-0.5">
+              <div className="text-[11px] text-[#7fd693] font-medium">{v.role}</div>
+              <div className="text-[11px] text-[#8c95a4] leading-snug">{v.notes}</div>
+              <div className="flex items-center gap-1 text-[10.5px] text-[#656e7d]">
                 <MapPin className="w-3 h-3 shrink-0" />
                 <span>{v.zone}</span>
               </div>

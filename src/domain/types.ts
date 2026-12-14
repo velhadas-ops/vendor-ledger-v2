@@ -190,11 +190,27 @@ export interface CraftingRecipeRaw {
   recipe?: number | null;
   spell?: number | null;
   skill?: number | null;
+  yellow?: number | null;
+  grey?: number | null;
   taught_by?: number[];
 }
 
 export interface CraftingRecipeFeed {
   recipes: CraftingRecipeRaw[];
+}
+
+export interface CraftingSubIngredient {
+  id: number;
+  name: string;
+  icon: string;
+  quantity: number;
+  unitPrice: number | null;
+  ahUnitPrice: number | null;
+  vendorUnitPrice: number | null;
+  priceSource: "ah" | "vendor" | "missing";
+  subtotal: number | null;
+  listedQty: number;
+  missingReason: string;
 }
 
 export interface CraftingMaterial {
@@ -205,7 +221,10 @@ export interface CraftingMaterial {
   unitPrice: number | null;
   ahUnitPrice: number | null;
   vendorUnitPrice: number | null;
-  priceSource: "ah" | "vendor" | "missing";
+  craftUnitPrice?: number | null;
+  craftRecipeName?: string | null;
+  craftIngredients?: CraftingSubIngredient[];
+  priceSource: "ah" | "vendor" | "craft" | "missing";
   subtotal: number | null;
   listedQty: number;
   missingReason: string;
@@ -223,6 +242,8 @@ export interface CraftingDeal {
   spell: number | null;
   profession: CraftingProfession;
   skill: number | null;
+  skillEstimated?: boolean;
+  isBop?: boolean;
   taughtBy: number[];
   taughtByNames: string[];
   yieldQty: number;

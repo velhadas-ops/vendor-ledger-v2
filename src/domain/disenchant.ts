@@ -1,7 +1,18 @@
+import {
+  CRAFT_GEAR_META,
+  buildReagentPricingContext,
+  deriveRecipeSkill,
+  priceRecipeMaterials
+} from "./crafting.ts";
 import type { ItemHistorySummary } from "./history.ts";
-import { effectiveVendorCost } from "./money.ts";
-import { isLikelyAllianceOnlyVendor } from "./vendorWaypoints.ts";
-import type { AuctionScan, CraftingRecipeFeed, HouseKey, ItemCatalog, VendorCatalog } from "./types.ts";
+import type {
+  AuctionScan,
+  CraftingMaterial,
+  CraftingRecipeFeed,
+  HouseKey,
+  ItemCatalog,
+  VendorCatalog
+} from "./types.ts";
 
 export interface DeMatInfo {
   id: number;
@@ -41,7 +52,7 @@ export const DE_MATS: Readonly<Record<number, DeMatInfo>> = Object.freeze({
   20725: { id: 20725, name: "Nexus Crystal", shortName: "Nexus Crystal", kind: "crystal", icon: "inv_enchant_shardnexuslarge" }
 });
 
-// Lesser -> Greater Essence 3:1 conversion pairs (selling value = max(lesser, greater / 3))
+// Bidirectional 3:1 Lesser <-> Greater Essence conversion pairs
 const LESSER_TO_GREATER: Readonly<Record<number, number>> = Object.freeze({
   10938: 10939,
   10998: 11082,
@@ -132,43 +143,6 @@ export function isDisenchantableGear(
   return true;
 }
 
-// Curated fallback metadata for classic high-volume Craft -> DE shuffle staples
-// so they stay visible even when 0 copies are currently listed on Horde AH.
-const CLASSIC_CRAFT_DE_FALLBACK: Readonly<
-  Record<number, { cls: number; quality: number; ilvl: number; name: string; icon: string }>
-> = Object.freeze({
-  15086: { cls: 4, quality: 2, ilvl: 57, name: "Wicked Leather Headband", icon: "inv_misc_bandage_13" },
-  15084: { cls: 4, quality: 2, ilvl: 58, name: "Wicked Leather Bracers", icon: "inv_bracer_07" },
-  15083: { cls: 4, quality: 2, ilvl: 56, name: "Wicked Leather Gauntlets", icon: "inv_gauntlets_31" },
-  15088: { cls: 4, quality: 2, ilvl: 61, name: "Wicked Leather Belt", icon: "inv_belt_03" },
-  13856: { cls: 4, quality: 2, ilvl: 56, name: "Runecloth Belt", icon: "inv_belt_15" },
-  13857: { cls: 4, quality: 2, ilvl: 57, name: "Runecloth Tunic", icon: "inv_chest_cloth_04" },
-  13860: { cls: 4, quality: 2, ilvl: 58, name: "Runecloth Cloak", icon: "inv_misc_cape_06" },
-  13863: { cls: 4, quality: 2, ilvl: 59, name: "Runecloth Gloves", icon: "inv_gauntlets_19" },
-  13864: { cls: 4, quality: 2, ilvl: 60, name: "Runecloth Boots", icon: "inv_boots_05" },
-  13866: { cls: 4, quality: 2, ilvl: 61, name: "Runecloth Headband", icon: "inv_misc_bandana_03" },
-  12408: { cls: 4, quality: 2, ilvl: 57, name: "Thorium Bracers", icon: "inv_bracer_13" },
-  12406: { cls: 4, quality: 2, ilvl: 56, name: "Thorium Belt", icon: "inv_belt_30" },
-  12409: { cls: 4, quality: 2, ilvl: 58, name: "Thorium Boots", icon: "inv_boots_plate_08" },
-  12410: { cls: 4, quality: 2, ilvl: 59, name: "Thorium Helm", icon: "inv_helmet_23" },
-  12425: { cls: 4, quality: 2, ilvl: 57, name: "Imperial Plate Bracers", icon: "inv_bracer_19" },
-  12424: { cls: 4, quality: 2, ilvl: 56, name: "Imperial Plate Belt", icon: "inv_belt_34" },
-  12427: { cls: 4, quality: 2, ilvl: 59, name: "Imperial Plate Helm", icon: "inv_helmet_22" },
-  12416: { cls: 4, quality: 2, ilvl: 57, name: "Radiant Belt", icon: "inv_belt_33" },
-  12418: { cls: 4, quality: 2, ilvl: 59, name: "Radiant Gloves", icon: "inv_gauntlets_29" },
-  10003: { cls: 4, quality: 2, ilvl: 47, name: "Black Mageweave Gloves", icon: "inv_gauntlets_05" },
-  9998:  { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Vest", icon: "inv_chest_cloth_07" },
-  10026: { cls: 4, quality: 2, ilvl: 46, name: "Black Mageweave Boots", icon: "inv_boots_05" },
-  3835:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Bracers", icon: "inv_bracer_06" },
-  3836:  { cls: 4, quality: 2, ilvl: 34, name: "Green Iron Helm", icon: "inv_helmet_03" },
-  3842:  { cls: 4, quality: 2, ilvl: 36, name: "Green Iron Leggings", icon: "inv_pants_05" },
-  3844:  { cls: 4, quality: 2, ilvl: 37, name: "Green Iron Hauberk", icon: "inv_chest_chain_08" },
-  8176:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Headband", icon: "inv_belt_24" },
-  8175:  { cls: 4, quality: 2, ilvl: 41, name: "Nightscape Tunic", icon: "inv_chest_leather_03" },
-  11288: { cls: 2, quality: 2, ilvl: 23, name: "Greater Magic Wand", icon: "inv_staff_07" },
-  11287: { cls: 2, quality: 2, ilvl: 13, name: "Lesser Magic Wand", icon: "inv_staff_02" }
-});
-
 export function requiredEnchantingSkill(itemLevel: number, quality: number): number {
   if (quality === 2) {
     if (itemLevel <= 20) return 1;
@@ -251,9 +225,19 @@ export interface DisenchantDeal {
   reqEnchanting: number;
   source: "ah" | "craft";
   buyHouse?: "horde" | "neutral";
+  arcaneSalvager?: boolean;
   profession?: string;
   recipeSkill?: number;
+  recipeSkillEstimated?: boolean;
+  isBop?: boolean;
+  recipeId?: number | null;
+  spell?: number | null;
+  taughtBy?: number[];
+  taughtByNames?: string[];
   reagentsSummary?: string;
+  materials?: CraftingMaterial[];
+  usesVendorReagent?: boolean;
+  usesCraftedSubMat?: boolean;
   cost: number; // AH buyout OR Craft mat cost (copper)
   expectedDeGross: number; // Gross expected DE value (copper)
   expectedDeNet: number; // After 5% AH cut on mats (copper)
@@ -275,11 +259,13 @@ export interface DisenchantFilterState {
   source?: "ah" | "craft";
   category?: "all" | "weapon" | "armor";
   quality?: "all" | "2" | "3" | "4";
+  profession?: string;
   targetMatId?: number | "all";
   maxEnchantingSkill?: number | string;
   minProfitSilver?: number | string;
   minRoiPct?: number | string;
   maxCostGold?: number | string;
+  includeBop?: boolean;
   query?: string;
   sort?: "profit" | "roi" | "cost" | "expectedDeNet" | "itemLevel" | "name";
   direction?: "asc" | "desc";
@@ -288,8 +274,8 @@ export interface DisenchantFilterState {
 
 /**
  * Extracts live Horde AH floor prices for all 24 Classic enchanting materials,
- * capping temporary buyout resets against each mat's 14d Horde median (+15% max) when history is loaded,
- * and applying 3x Lesser -> 1x Greater Essence conversion when Greater pays more.
+ * capping temporary 1-day spikes against max(med14d, avg7d) * 1.15 when history is loaded,
+ * and applying bidirectional 3:1 Lesser <-> Greater Essence conversion.
  */
 export function extractDeMatPrices(
   hordeScan: AuctionScan | null | undefined,
@@ -312,13 +298,13 @@ export function extractDeMatPrices(
     if (!prev || price < prev) raw.set(id, price);
   }
 
-  // Cap spiked enchanting mats (e.g. Nexus Crystal +15% or Lesser Mystic Essence reset) against 14d Horde median (+5%)
-  // so thin Craft->DE shuffles don't show fake +3% profit that loses gold once mat prices normalize.
+  // Cap 1-day spikes against max(med14d, avg7d) * 1.15 so real multi-day weekly demand (e.g. Dream/Illusion Dust) isn't crushed
   if (historyMap && historyMap.size > 0) {
     for (const [matId, livePrice] of raw.entries()) {
       const hist = historyMap.get(matId);
       if (hist && hist.daysCovered >= 4 && hist.med14d && hist.med14d > 0) {
-        const safeCap = Math.round(hist.med14d * 1.05);
+        const baseline = Math.max(hist.med14d, hist.avg7d ?? hist.med14d);
+        const safeCap = Math.round(baseline * 1.15);
         if (livePrice > safeCap) {
           raw.set(matId, safeCap);
         }
@@ -326,16 +312,24 @@ export function extractDeMatPrices(
     }
   }
 
-  // Apply 3:1 Lesser <-> Greater Essence value check (when selling, 3 Lesser can become 1 Greater)
+  // Bidirectional 3:1 Lesser <-> Greater Essence conversion:
+  // - 3 Lesser -> 1 Greater (lesser value >= floor(greater / 3))
+  // - 1 Greater -> 3 Lesser (greater value >= 3 * lesser)
   const effective = new Map<number, number>(raw);
   for (const [lesserStr, greaterId] of Object.entries(LESSER_TO_GREATER)) {
     const lesserId = Number(lesserStr);
     const lPrice = raw.get(lesserId) ?? 0;
     const gPrice = raw.get(greaterId) ?? 0;
     if (gPrice > 0) {
-      const converted = Math.floor(gPrice / 3);
-      if (converted > lPrice) {
-        effective.set(lesserId, converted);
+      const lFromGreater = Math.floor(gPrice / 3);
+      if (lFromGreater > lPrice) {
+        effective.set(lesserId, lFromGreater);
+      }
+    }
+    if (lPrice > 0) {
+      const gFromLesser = lPrice * 3;
+      if (gFromLesser > gPrice) {
+        effective.set(greaterId, gFromLesser);
       }
     }
   }
@@ -371,7 +365,8 @@ export function evaluateDisenchantValue(
   itemClass: number,
   quality: number,
   itemLevel: number,
-  matPrices: Map<number, number>
+  matPrices: Map<number, number>,
+  arcaneSalvager = false
 ): { gross: number; net: number; yields: DeYieldLine[] } | null {
   const outcomes = findDeBracket(itemClass, quality, itemLevel);
   if (!outcomes) return null;
@@ -383,7 +378,10 @@ export function evaluateDisenchantValue(
   for (const o of outcomes) {
     const info = DE_MATS[o.matId];
     if (!info) continue;
-    const avgQty = (o.minQty + o.maxQty) / 2;
+    // WoW Forever Arcane Salvager: 50% chance for +1 extra Dust or Essence on Dust/Essence rolls (+0 on Shards/Crystals).
+    const salvagerBonus =
+      arcaneSalvager && (info.kind === "dust" || info.kind === "essence") ? 0.5 : 0;
+    const avgQty = (o.minQty + o.maxQty) / 2 + salvagerBonus;
     const unitPrice = matPrices.get(o.matId) ?? 0;
     const expectedValue = Math.round((o.chancePct / 100) * avgQty * unitPrice);
     if (unitPrice > 0) {
@@ -413,6 +411,8 @@ export function evaluateDisenchantValue(
   yields.sort((a, b) => b.expectedValue - a.expectedValue);
   return { gross, net, yields };
 }
+
+export const computeExpectedDeValue = evaluateDisenchantValue;
 
 interface ScanFloorEntry {
   floor: number;
@@ -448,7 +448,8 @@ export function buildDisenchantSnipes(
   sourceScan: AuctionScan | null | undefined,
   matPrices?: Map<number, number>,
   houseScans?: Partial<Record<HouseKey, AuctionScan>> | null,
-  buyHouse: "horde" | "neutral" = "horde"
+  buyHouse: "horde" | "neutral" = "horde",
+  optionsOrSalvager: boolean | { arcaneSalvager?: boolean } = false
 ): DisenchantDeal[] {
   if (!Array.isArray(sourceScan?.fields) || !Array.isArray(sourceScan?.rows)) return [];
   const idx = Object.fromEntries(sourceScan.fields.map((f, i) => [f, i]));
@@ -456,6 +457,10 @@ export function buildDisenchantSnipes(
     if (!(req in idx)) return [];
   }
 
+  const arcaneSalvager =
+    typeof optionsOrSalvager === "boolean"
+      ? optionsOrSalvager
+      : Boolean(optionsOrSalvager?.arcaneSalvager);
   const prices = matPrices ?? extractDeMatPrices(houseScans?.horde ?? sourceScan);
   if (prices.size === 0) return [];
 
@@ -480,7 +485,7 @@ export function buildDisenchantSnipes(
     const floor = Number(row[idx.minp]);
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) continue;
 
-    const evalDe = evaluateDisenchantValue(cls, quality, itemLevel, prices);
+    const evalDe = evaluateDisenchantValue(cls, quality, itemLevel, prices, arcaneSalvager);
     if (!evalDe) continue;
 
     const profit = evalDe.net - floor;
@@ -504,6 +509,7 @@ export function buildDisenchantSnipes(
       reqEnchanting: requiredEnchantingSkill(itemLevel, quality),
       source: "ah",
       buyHouse,
+      arcaneSalvager,
       cost: floor,
       expectedDeGross: evalDe.gross,
       expectedDeNet: evalDe.net,
@@ -526,8 +532,9 @@ export function buildDisenchantSnipes(
 }
 
 /**
- * Mode B: Craft -> Disenchant Shuffle (Tailoring, Leatherworking, Blacksmithing, Engineering).
- * Finds craftable green/blue gear whose Net Expected DE Value beats total reagent crafting cost.
+ * Mode B: Craft -> Disenchant Shuffle (Tailoring, Leatherworking, Blacksmithing, Engineering, Enchanting).
+ * Uses DB2 craft-gear-meta + live AH metadata so unlisted craftables are never skipped,
+ * enforces vendor safety filters + AH qty checks, and optionally self-crafts intermediate sub-mats.
  */
 export function buildCraftDisenchantShuffles(
   recipeFeed: CraftingRecipeFeed | null | undefined,
@@ -537,6 +544,9 @@ export function buildCraftDisenchantShuffles(
     vendors?: VendorCatalog | null;
     honoredDiscount?: boolean;
     useVendorReagents?: boolean;
+    craftSubMats?: boolean;
+    includeBop?: boolean;
+    arcaneSalvager?: boolean;
     matPrices?: Map<number, number>;
     houseScans?: Partial<Record<HouseKey, AuctionScan>> | null;
   } = {}
@@ -545,6 +555,7 @@ export function buildCraftDisenchantShuffles(
     return [];
   }
 
+  const arcaneSalvager = Boolean(options.arcaneSalvager);
   const matPrices = options.matPrices ?? extractDeMatPrices(hordeScan);
   if (matPrices.size === 0) return [];
 
@@ -552,28 +563,39 @@ export function buildCraftDisenchantShuffles(
   const bhFloors = indexScanFloorsById(options.houseScans?.neutral);
   const allianceFloors = indexScanFloorsById(options.houseScans?.alliance);
 
-  // Index live Horde AH reagent prices + gear metadata across all 3 houses (+ classic DE shuffle fallbacks)
-  const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
-  const ahFloorById = new Map<number, number>();
-  const gearMetaById = new Map<number, { cls: number; quality: number; ilvl: number; icon: string; name: string }>();
-
-  for (const [idStr, fb] of Object.entries(CLASSIC_CRAFT_DE_FALLBACK)) {
-    gearMetaById.set(Number(idStr), fb);
+  // Seed gear metadata directly from DB2 + Forever KB/tooltip craft-gear-meta.json (1,521+ items)
+  const gearMetaById = new Map<
+    number,
+    { cls: number; quality: number; ilvl: number; icon: string; name: string; isBop: boolean }
+  >();
+  for (const [idStr, tuple] of Object.entries(CRAFT_GEAR_META)) {
+    const id = Number(idStr);
+    const [cls, sub, inv, quality, ilvl, bonding] = tuple;
+    if (!isDisenchantableGear(cls, sub, inv) || quality < 2 || ilvl < 5) continue;
+    gearMetaById.set(id, {
+      cls,
+      quality,
+      ilvl,
+      icon: "",
+      name: `Item #${id}`,
+      isBop: bonding === 1
+    });
   }
 
-  const scanGearMeta = (scan: AuctionScan | null | undefined, recordReagents: boolean) => {
+  // Enrich icons/names and pick up any additional AH-listed gear (including random-suffix bkey/sfx items)
+  const scanGearMeta = (scan: AuctionScan | null | undefined) => {
     if (!Array.isArray(scan?.fields) || !Array.isArray(scan?.rows)) return;
     const sIdx = Object.fromEntries(scan.fields.map((f, i) => [f, i]));
     for (const row of scan.rows) {
-      if ((sIdx.bkey !== undefined && row[sIdx.bkey]) || (sIdx.sfx !== undefined && row[sIdx.sfx])) continue;
       const id = Number(row[sIdx.id]);
       if (!Number.isSafeInteger(id) || id <= 0) continue;
-      if (recordReagents) {
-        const floor = Number(row[sIdx.minp]);
-        if (Number.isSafeInteger(floor) && floor > 0) {
-          const prev = ahFloorById.get(id);
-          if (!prev || floor < prev) ahFloorById.set(id, floor);
-        }
+      const icon = sIdx.icon === undefined ? "" : String(row[sIdx.icon] || "");
+      const name = String(row[sIdx.name] || `Item #${id}`);
+      const existing = gearMetaById.get(id);
+      if (existing) {
+        if (!existing.icon && icon) existing.icon = icon;
+        if (existing.name.startsWith("Item #") && name) existing.name = name;
+        continue;
       }
       const cls = sIdx.cls === undefined ? 0 : Number(row[sIdx.cls]);
       const sub = sIdx.sub === undefined ? null : Number(row[sIdx.sub]);
@@ -585,91 +607,95 @@ export function buildCraftDisenchantShuffles(
           cls,
           quality,
           ilvl,
-          icon: sIdx.icon === undefined ? "" : String(row[sIdx.icon] || ""),
-          name: String(row[sIdx.name] || `Item #${id}`)
+          icon,
+          name,
+          isBop: false
         });
       }
     }
   };
 
-  scanGearMeta(options.houseScans?.alliance, false);
-  scanGearMeta(options.houseScans?.neutral, false);
-  scanGearMeta(hordeScan, true);
-  void idx;
+  scanGearMeta(options.houseScans?.alliance);
+  scanGearMeta(options.houseScans?.neutral);
+  scanGearMeta(hordeScan);
 
-  // Index Horde vendor prices for reagents (thread, dye, flux, etc.)
-  const vendorCostById = new Map<number, number>();
-  if (options.useVendorReagents !== false && options.vendors) {
-    for (const [idStr, v] of Object.entries(options.vendors)) {
-      const id = Number(idStr);
-      if (!Number.isSafeInteger(id) || id <= 0 || !v || v.price <= 0) continue;
-      if (isLikelyAllianceOnlyVendor(v.npc ?? null, v.npccount ?? null)) continue;
-      vendorCostById.set(id, effectiveVendorCost(v.price, Boolean(options.honoredDiscount)));
-    }
-  }
+  const pricingCtx = buildReagentPricingContext(recipeFeed, hordeScan, {
+    itemCatalog: options.itemCatalog,
+    vendors: options.vendors,
+    useVendorReagents: options.useVendorReagents !== false,
+    honoredDiscount: Boolean(options.honoredDiscount),
+    craftSubMats: options.craftSubMats !== false
+  });
 
-  const catalogById = new Map<number, { name: string; icon: string }>();
+  // item-catalog.json stores [id, name, itemClass] (NOT icon!)
+  const catalogNames = new Map<number, string>();
   if (Array.isArray(options.itemCatalog?.items)) {
-    for (const [id, name, icon] of options.itemCatalog.items) {
-      catalogById.set(id, { name, icon: icon || "" });
+    for (const [id, name] of options.itemCatalog.items) {
+      if (Number.isSafeInteger(id) && name) catalogNames.set(id, String(name));
     }
   }
-  const deals: DisenchantDeal[] = [];
-  const seenProduct = new Set<number>();
+
+  const bestByProduct = new Map<number, DisenchantDeal>();
 
   for (const recipe of recipeFeed.recipes) {
-    const productId = recipe.product;
-    if (recipe.qty !== 1 || !productId || seenProduct.has(productId) || !Array.isArray(recipe.reagents)) continue;
+    const productId = Number(recipe.product);
+    if ((recipe.qty ?? 1) !== 1 || !Number.isSafeInteger(productId) || productId <= 0) continue;
+    if (!Array.isArray(recipe.reagents) || recipe.reagents.length === 0) continue;
+
     const meta = gearMetaById.get(productId);
     if (!meta) continue;
+    if (options.includeBop === false && meta.isBop) continue;
 
-    const evalDe = evaluateDisenchantValue(meta.cls, meta.quality, meta.ilvl, matPrices);
+    const evalDe = evaluateDisenchantValue(meta.cls, meta.quality, meta.ilvl, matPrices, arcaneSalvager);
     if (!evalDe) continue;
 
-    let craftCost = 0;
-    let missingReagent = false;
-    const reagentParts: string[] = [];
+    const priced = priceRecipeMaterials(recipe, pricingCtx);
+    if (!priced.complete || priced.cost === null || priced.cost <= 0) continue;
 
-    for (const [reagentId, qty] of recipe.reagents) {
-      const vCost = vendorCostById.get(reagentId);
-      const aCost = ahFloorById.get(reagentId);
-      const unitCost =
-        vCost !== undefined && (aCost === undefined || vCost <= aCost) ? vCost : aCost;
-      if (!unitCost || unitCost <= 0) {
-        missingReagent = true;
-        break;
-      }
-      craftCost += unitCost * qty;
-      const rName = catalogById.get(reagentId)?.name || `#${reagentId}`;
-      reagentParts.push(`${qty}× ${rName}`);
-    }
-
-    if (missingReagent || craftCost <= 0) continue;
-    const profit = evalDe.net - craftCost;
+    const profit = evalDe.net - priced.cost;
     if (profit < 100) continue;
 
-    seenProduct.add(productId);
+    const prev = bestByProduct.get(productId);
+    if (prev && prev.cost <= priced.cost) continue;
+
     const primary = evalDe.yields[0];
     const hInfo = hordeFloors.get(productId);
     const bhInfo = bhFloors.get(productId);
     const aInfo = allianceFloors.get(productId);
-    deals.push({
+    const derivedSkill = deriveRecipeSkill(recipe);
+    const taughtBy = Array.isArray(recipe.taught_by)
+      ? recipe.taught_by
+          .filter(id => Number.isSafeInteger(Number(id)) && Number(id) > 0)
+          .map(Number)
+      : [];
+
+    bestByProduct.set(productId, {
       id: productId,
-      name: recipe.name || meta.name,
-      icon: meta.icon || catalogById.get(productId)?.icon || "",
+      name: recipe.name || meta.name || catalogNames.get(productId) || `Item #${productId}`,
+      icon: meta.icon,
       quality: meta.quality,
       itemLevel: meta.ilvl,
       category: meta.cls === 2 ? "weapon" : "armor",
       reqEnchanting: requiredEnchantingSkill(meta.ilvl, meta.quality),
       source: "craft",
+      arcaneSalvager,
       profession: recipe.profession,
-      recipeSkill: recipe.skill ?? undefined,
-      reagentsSummary: reagentParts.join(" + "),
-      cost: craftCost,
+      recipeSkill: derivedSkill.skill ?? undefined,
+      recipeSkillEstimated: derivedSkill.estimated,
+      isBop: meta.isBop,
+      recipeId: Number(recipe.recipe) || null,
+      spell: Number(recipe.spell) || null,
+      taughtBy,
+      taughtByNames: taughtBy.map(id => catalogNames.get(id) || `Recipe item #${id}`),
+      reagentsSummary: priced.materials.map(m => `${m.quantity}× ${m.name}`).join(" + "),
+      materials: priced.materials,
+      usesVendorReagent: priced.usesVendorReagent,
+      usesCraftedSubMat: priced.usesCraftedSubMat,
+      cost: priced.cost,
       expectedDeGross: evalDe.gross,
       expectedDeNet: evalDe.net,
       profit,
-      roi: profit / craftCost,
+      roi: profit / priced.cost,
       qty: 1,
       totalProfit: profit,
       yields: evalDe.yields,
@@ -683,7 +709,7 @@ export function buildCraftDisenchantShuffles(
     });
   }
 
-  return deals.sort((a, b) => b.profit - a.profit || b.roi - a.roi);
+  return [...bestByProduct.values()].sort((a, b) => b.profit - a.profit || b.roi - a.roi);
 }
 
 export function filterDisenchantDeals(
@@ -693,6 +719,7 @@ export function filterDisenchantDeals(
   const query = String(filters.query || "").trim().toLowerCase();
   const category = filters.category || "all";
   const quality = filters.quality || "all";
+  const profession = filters.profession || "all";
   const targetMatId = filters.targetMatId ?? "all";
   const maxSkill =
     filters.maxEnchantingSkill !== undefined && String(filters.maxEnchantingSkill).trim() !== ""
@@ -704,19 +731,27 @@ export function filterDisenchantDeals(
     filters.maxCostGold !== undefined && String(filters.maxCostGold).trim() !== ""
       ? Math.max(0, Number(filters.maxCostGold) || 0) * 10000
       : Infinity;
+  const includeBop = Boolean(filters.includeBop);
   const ignored = filters.ignoredIds;
 
   const out = deals.filter(d => {
     if (ignored?.has(d.id)) return false;
+    if (d.source === "craft" && d.isBop && !includeBop) return false;
     if (category !== "all" && d.category !== category) return false;
     if (quality !== "all" && String(d.quality) !== quality) return false;
+    if (profession !== "all" && d.profession !== profession) return false;
     if (targetMatId !== "all" && !d.yields.some(y => y.matId === targetMatId)) return false;
     if (d.reqEnchanting > maxSkill) return false;
     if (d.profit < minProfit) return false;
     if (d.roi < minRoi) return false;
     if (d.cost > maxCost) return false;
     if (query) {
-      const hay = `${d.name} ${d.id} ${d.primaryMatName} ${d.profession || ""} ${d.reagentsSummary || ""}`.toLowerCase();
+      const matHay = d.materials
+        ? d.materials
+            .map(m => `${m.name} ${m.id} ${m.craftIngredients?.map(i => `${i.name} ${i.id}`).join(" ") || ""}`)
+            .join(" ")
+        : "";
+      const hay = `${d.name} ${d.id} ${d.primaryMatName} ${d.profession || ""} ${d.reagentsSummary || ""} ${matHay}`.toLowerCase();
       if (!hay.includes(query)) return false;
     }
     return true;
