@@ -18,7 +18,10 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
   local rare = ns.Data.RareSpawnsById[itemId]
   local vendor = ns.Data.Vendors[itemId]
   local sellback = ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId) or ns:GetItemSellPrice(itemId)
-  local deValue = ns.GetDisenchantPrice and ns:GetDisenchantPrice(itemId) or nil
+  local deValue, deMeta = nil, nil
+  if ns.GetDisenchantPrice then
+    deValue, deMeta = ns:GetDisenchantPrice(itemId, itemLink)
+  end
   local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
   local ppVendorCost = (not rare and not vendor and type(ProfPlannerDB) == "table" and type(ProfPlannerDB.vendorPrices) == "table")
     and ProfPlannerDB.vendorPrices[itemId] or nil
@@ -27,7 +30,10 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
   local function ensureHeader()
     if not addedHeader then
       tooltip:AddLine(" ")
-      local ageText = ahSource == "Auctionator" and (ahAgeDays == 0 and " · today" or " · yesterday") or ""
+      local ageText = ""
+      if (ahSource == "ForeverForge" or ahSource == "Auctionator") and type(ahAgeDays) == "number" then
+        ageText = ahAgeDays == 0 and " · today" or " · yesterday"
+      end
       tooltip:AddDoubleLine("|cfff3c95fVendor Ledger|r", ahSource and ("|cff667080" .. ahSource .. ageText .. "|r") or "")
       addedHeader = true
     end
@@ -36,6 +42,12 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
   if ahPrice then
     ensureHeader()
     tooltip:AddDoubleLine("AH buyout / item (last scan):", ns:FormatMoney(ahPrice))
+  end
+
+  if deValue and deValue > 0 then
+    ensureHeader()
+    local deLabel = (deMeta and deMeta.salvager) and "DE EV (Salvager, 5% cut):" or "DE EV (5% cut):"
+    tooltip:AddDoubleLine(deLabel, "|cffb589f7" .. ns:FormatMoney(deValue) .. "|r")
   end
 
   if rare then
@@ -91,88 +103,6 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
     tooltip:AddDoubleLine(
       "|cff7fd693Instant AH -> Vendor (0% cut):|r",
       ns:FormatMoney(instantProfit, true)
-    )
-  end
-
-  -- Durotar Supply & Logistics: Waylaid Crate cheapest fill & Forgery Loop breakdown
-  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
-  if crateDef and ns.EvaluateWaylaidCrate then
-    ensureHeader()
-    local ev = ns:EvaluateWaylaidCrate(crateDef)
-    tooltip:AddDoubleLine(
-      "|cfff3c95fWaylaid Crate:|r",
-      "|cff7fd693" .. tostring(crateDef.favor) .. " Favor|r |cff909aa8· Lv " .. tostring(crateDef.reqLevel) .. "|r"
-    )
-    if ev and ev.bestFill then
-      tooltip:AddDoubleLine(
-        "|cff7fd693Cheapest Fill:|r " .. tostring(ev.bestFill.qty) .. "x " .. ev.bestFill.name,
-        ns:FormatMoney(ev.bestFill.fillTotal) .. " |cff909aa8(" .. ns:FormatMoney(ev.copperPerFavor) .. "/F)|r"
-      )
-      local maxAlt = math.min(#ev.options, 4)
-      for i = 2, maxAlt do
-        local opt = ev.options[i]
-        tooltip:AddDoubleLine(
-          "  |cff909aa8Alt: " .. tostring(opt.qty) .. "x " .. opt.name .. "|r",
-          opt.fillTotal and ns:FormatMoney(opt.fillTotal) or "|cff667080No AH scan|r"
-        )
-      end
-      if ev.costPerReceipt then
-        local repPerReceipt = (VendorLedgerDB and VendorLedgerDB.legacyRepBonus == false) and 50 or 55
-        tooltip:AddDoubleLine(
-          "  |cffc9a36bForgery Loop (15F):|r",
-          ns:FormatMoney(ev.costPerReceipt) .. " |cff909aa8/ +" .. tostring(repPerReceipt) .. " rep|r"
-        )
-      end
-    else
-      local maxOpt = math.min(#crateDef.options, 4)
-      for i = 1, maxOpt do
-        local opt = crateDef.options[i]
-        tooltip:AddDoubleLine(
-          "  |cff909aa8Fill: " .. tostring(opt.qty) .. "x " .. opt.name .. "|r",
-          "|cff667080Scan AH|r"
-        )
-      end
-    end
-  end
-
-  -- Craftsman's Writs: required quest item, true cost (writ + item - coin pouch) & turn-in
-  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
-  if writDef and ns.EvaluateCraftsmanWrit then
-    ensureHeader()
-    local ev = ns:EvaluateCraftsmanWrit(writDef)
-    local doneTag = (ns.IsWritDoneToday and ns:IsWritDoneToday(writDef)) and " |cff7fd693[Done today]|r" or ""
-    tooltip:AddDoubleLine(
-      "|cff0070ddCraftsman's Writ (" .. ns:GetWritTierName(writDef.t) .. "):|r" .. doneTag,
-      "|cff7fd693+" .. tostring(ev.repGain) .. " rep|r |cff909aa8+ ~" .. ns:FormatMoney(writDef.pouch) .. " pouch|r"
-    )
-    local haveCount = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(writDef.reqId, true))
-      or (GetItemCount and GetItemCount(writDef.reqId, true)) or 0
-    local haveTag = haveCount > 0 and (" |cff7fd693(" .. tostring(haveCount) .. " owned)|r") or ""
-    tooltip:AddDoubleLine(
-      "  Needs: " .. tostring(writDef.qty) .. "x " .. writDef.req .. haveTag,
-      ev.itemTotal and ns:FormatMoney(ev.itemTotal) or "|cff667080No AH scan|r"
-    )
-    if ev.gross then
-      tooltip:AddDoubleLine(
-        "  Writ + item (net of pouch):",
-        ns:FormatMoney(ev.gross) .. " |cff909aa8-> " .. ns:FormatMoney(ev.net, true) .. "|r"
-      )
-      if ev.copperPerRep then
-        tooltip:AddDoubleLine("  Net cost per rep:", ns:FormatMoney(math.max(0, math.floor(ev.copperPerRep + 0.5))))
-      end
-    end
-    tooltip:AddDoubleLine(
-      "  Turn in:",
-      "|cfff1efe9" .. (writDef.npc or "See quest log") .. (writDef.zone and (" · " .. writDef.zone) or "") .. "|r"
-    )
-  end
-
-  local usedByWrit = ns.Data and ns.Data.WritsByReqItem and ns.Data.WritsByReqItem[itemId]
-  if usedByWrit then
-    ensureHeader()
-    tooltip:AddDoubleLine(
-      "|cff0070ddWrit quest item:|r " .. tostring(usedByWrit.qty) .. "x",
-      "|cff7fd693+" .. tostring(ns:GetWritRepGain(usedByWrit)) .. " rep|r |cff909aa8(" .. ns:GetWritTierName(usedByWrit.t) .. ")|r"
     )
   end
 

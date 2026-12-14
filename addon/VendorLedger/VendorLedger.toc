@@ -1,18 +1,17 @@
 ## Interface: 16001, 16002, 11508, 11509
 ## Title: |cfff3c95fVendor Ledger|r
-## Notes: Lightweight Horde gold & rep ledger: Bag/Bank profit badges, AH -> Vendor snipes, Waylaid Crates & 150 Craftsman's Writs, Rare Vendor /way loops, and Cooldowns.
+## Notes: Lightweight Horde gold ledger: Bag/Bank profit badges with Arcane Salvager DE EV, AH -> Vendor snipes, Rare Vendor /way loops, and Cooldowns.
 ## Author: Vendor Ledger
-## Version: 2.3.0
+## Version: 3.0.0
 ## IconTexture: Interface\Icons\INV_Misc_Coin_01
 ## Category: Auctions
-## OptionalDeps: Auctionator, ProfPlanner, BagBrother, Bagnon, TradeSkillMaster, TomTom
+## OptionalDeps: ForeverForge_Auction, Auctionator, ProfPlanner, BagBrother, Bagnon, TradeSkillMaster, TomTom
 ## SavedVariables: VendorLedgerDB
 ## SavedVariablesPerCharacter: VendorLedgerCharDB
 ## AddonCompartmentFunc: VendorLedger_OnAddonCompartmentClick
 
 Data.lua
 Core.lua
-SupplyCrates.lua
 Integrations.lua
 Inventory.lua
 BagOverlays.lua

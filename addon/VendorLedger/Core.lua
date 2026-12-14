@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.3.0"
+ns.VERSION = "3.0.0"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"
@@ -54,9 +54,8 @@ function ns:EffectiveVendorCost(baseCopper)
   return cost
 end
 
--- Auctionator's price is the last scanned minimum, not a live AH quote. Its age
--- is measured in calendar days, so accept today and yesterday only.
-local MAX_AUCTIONATOR_AGE_DAYS = 1
+-- Price lookup freshness: accept today and yesterday only (<= 1 day old).
+local MAX_PRICE_AGE_DAYS = 1
 
 local function isVariantLink(itemId, itemLink)
   if type(itemLink) ~= "string" then return false end
@@ -70,12 +69,56 @@ local function isVariantLink(itemId, itemLink)
   return type(suffix) == "string" and tonumber(suffix) ~= nil and tonumber(suffix) ~= 0
 end
 
+local function isAuctionatorStandIn(addon)
+  return type(addon) == "table" and rawget(addon, "ForeverForgeStandIn") == true
+end
+
 function ns:GetAHPrice(itemId, itemLink)
   if type(itemId) ~= "number" or itemId <= 0 then
     return nil, nil, nil
   end
   local variant = isVariantLink(itemId, itemLink)
-  local api = Auctionator and Auctionator.API and Auctionator.API.v1
+
+  -- 1. ForeverForge_Auction live market/floor API (supports exact random suffixes).
+  local ffMarket = ForeverForgeAuction and ForeverForgeAuction.Market
+  if ffMarket and ffMarket.Get then
+    local ffKey
+    if itemLink and ffMarket.KeyFor then
+      local okK, k = pcall(ffMarket.KeyFor, itemId, itemLink)
+      if okK and type(k) == "string" and not k:find("?", 1, true) then
+        ffKey = k
+      end
+    elseif not variant then
+      if not (ffMarket.HasSuffixes and ffMarket.HasSuffixes(itemId)) then
+        ffKey = tostring(itemId)
+      end
+    end
+    if ffKey then
+      local price, seenAt
+      if ffMarket.BuyLow then
+        local okL, low, t = pcall(ffMarket.BuyLow, ffMarket, ffKey)
+        if okL and type(low) == "number" and low > 0 then
+          price, seenAt = low, t
+        end
+      end
+      if not price then
+        local okG, entry = pcall(ffMarket.Get, ffMarket, ffKey)
+        if okG and type(entry) == "table" and type(entry.low) == "number" and entry.low > 0 and entry.src ~= "Auctionator" then
+          price, seenAt = entry.low, entry.t
+        end
+      end
+      if type(price) == "number" and price > 0 then
+        local ageDays = (type(seenAt) == "number" and seenAt > 0)
+          and math.floor(math.max(0, time() - seenAt) / 86400) or 0
+        if ageDays <= MAX_PRICE_AGE_DAYS then
+          return math.floor(price + 0.5), "ForeverForge", ageDays
+        end
+      end
+    end
+  end
+
+  -- 2. Auctionator v1 API (with exact suffix-variant check).
+  local api = not isAuctionatorStandIn(Auctionator) and Auctionator and Auctionator.API and Auctionator.API.v1
   if api then
     local price, age
     if variant then
@@ -102,11 +145,12 @@ function ns:GetAHPrice(itemId, itemLink)
       local gotAge, idAge = pcall(api.GetAuctionAgeByItemID, ADDON_NAME, itemId)
       if gotPrice and gotAge then price, age = idPrice, idAge end
     end
-    if type(price) == "number" and price > 0 and type(age) == "number" and age <= MAX_AUCTIONATOR_AGE_DAYS then
+    if type(price) == "number" and price > 0 and type(age) == "number" and age <= MAX_PRICE_AGE_DAYS then
       return price, "Auctionator", age
     end
   end
-  -- TSM item-ID prices cannot distinguish suffixes either.
+
+  -- 3. TSM base item price fallback (cannot distinguish random suffixes).
   if not variant and TSM_API and TSM_API.GetCustomPriceValue then
     local ok, price = pcall(TSM_API.GetCustomPriceValue, "dbminbuyout", "i:" .. tostring(itemId))
     if ok and type(price) == "number" and price > 0 then
@@ -117,7 +161,10 @@ function ns:GetAHPrice(itemId, itemLink)
 end
 
 function ns:GetPriceSourceName()
-  if Auctionator and Auctionator.API and Auctionator.API.v1 then
+  if ForeverForgeAuction and ForeverForgeAuction.Market then
+    return "ForeverForge"
+  end
+  if not isAuctionatorStandIn(Auctionator) and Auctionator and Auctionator.API and Auctionator.API.v1 then
     return "Auctionator"
   end
   if TSM_API and TSM_API.GetCustomPriceValue then
@@ -384,8 +431,9 @@ initFrame:SetScript("OnEvent", function(_, event, arg1)
     if VendorLedgerDB.minFlipCopper == nil then VendorLedgerDB.minFlipCopper = 500 end
     if VendorLedgerDB.soundAlert == nil then VendorLedgerDB.soundAlert = true end
     if VendorLedgerDB.bagOverlays == nil then VendorLedgerDB.bagOverlays = true end
+    if VendorLedgerDB.arcaneSalvager == nil then VendorLedgerDB.arcaneSalvager = true end
     if VendorLedgerDB.craftIntermediates == nil then VendorLedgerDB.craftIntermediates = true end
-    if VendorLedgerDB.legacyRepBonus == nil then VendorLedgerDB.legacyRepBonus = true end
+    VendorLedgerDB.legacyRepBonus = nil
     VendorLedgerDB.rareChecks = VendorLedgerDB.rareChecks or {}
 
     VendorLedgerCharDB = VendorLedgerCharDB or {}
@@ -420,30 +468,23 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     ns:OpenTab("bags")
   elseif cmd == "sellback" or cmd == "ah" or cmd == "snipe" then
     ns:OpenTab("sellback")
-  elseif cmd == "crates" or cmd == "crate" or cmd == "rep" or cmd == "durotar" or cmd == "favor" then
-    if ns.SetCratesSubView then ns:SetCratesSubView("crates") end
-    ns:OpenTab("crates")
-  elseif cmd == "writs" or cmd == "writ" or cmd == "quest" or cmd == "quests" then
-    if ns.SetCratesSubView then ns:SetCratesSubView("writs") end
-    ns:OpenTab("crates")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
     VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
     if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
     if ns.RefreshUI then ns:RefreshUI() end
     ns:Print("Bag & Bank item badges: " .. (VendorLedgerDB.bagOverlays and "|cff7fd693ON|r" or "|cfff07a62OFF|r"))
+  elseif cmd == "salvager" or cmd == "de" then
+    VendorLedgerDB.arcaneSalvager = not (VendorLedgerDB.arcaneSalvager ~= false)
+    if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
+    if ns.RefreshUI then ns:RefreshUI() end
+    ns:Print("Arcane Salvager (+0.5 Dust/Essence DE EV): " .. (VendorLedgerDB.arcaneSalvager and "|cff7fd693ON|r" or "|cfff07a62OFF|r"))
   elseif cmd == "rare" or cmd == "sniper" then
     ns:OpenTab("rare")
   elseif cmd == "cd" or cmd == "cooldowns" or cmd == "goal" then
     ns:OpenTab("cooldowns")
   elseif cmd == "way" then
     local target = (rest or ""):lower()
-    if target == "durotar" or target == "camp" or target == "supply" or target == "rep" then
-      ns:SetWaypoint("The Barrens", 42.0, 34.0, "Durotar Supply Camp (Kurvelk & Vendors)", 1413)
-      return
-    elseif target == "cloth" or target == "orgcloth" then
-      ns:SetWaypoint("Orgrimmar", 63.5, 51.1, "Rashona Straglash (Orgrimmar Cloth QM)", 1454)
-      return
-    end
     local map = {
       org = "Orgrimmar", orgrimmar = "Orgrimmar",
       uc = "Undercity", undercity = "Undercity",
@@ -455,10 +496,10 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
     if hub then
       ns:PinHubLoop(hub)
     else
-      ns:Print("Usage: /vl way durotar | cloth | org | uc | bb | everlook | moonglade")
+      ns:Print("Usage: /vl way org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl crates · /vl writs · /vl badges · /vl rare · /vl cd · /vl way <durotar|cloth|org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl rare · /vl cd · /vl badges · /vl salvager · /vl way <org|uc|bb|everlook|moonglade>")
   end
 end
 

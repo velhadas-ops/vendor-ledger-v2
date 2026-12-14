@@ -18,6 +18,7 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Upload,
   X
 } from "lucide-react";
@@ -48,7 +49,10 @@ import { buildSniperDeals, filterSniperDeals } from "./domain/sniper.ts";
 import { summarizeTradeLedger } from "./domain/tradeLedger.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
+import { AiCopilotDrawer } from "./components/AiCopilotDrawer.tsx";
 import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
+import type { CopilotContext } from "./domain/aiCopilot.ts";
+import type { EventsSubTab } from "./views/EventsView.tsx";
 import {
   CRAFTING_CATEGORY_ICONS,
   CRAFTING_SLOT_ICONS,
@@ -266,7 +270,7 @@ export function App() {
   const market = useMarketData(prefs.honoredDiscount);
 
   const [view, setView] = useState<ViewId>(initialViewFromHash);
-  const [eventsRequestedTab, setEventsRequestedTab] = useState<"durotar" | null>(() =>
+  const [eventsRequestedTab, setEventsRequestedTab] = useState<EventsSubTab | null>(() =>
     typeof window !== "undefined" && location.hash === "#durotar-supply" ? "durotar" : null
   );
   const [craftingRequestedMode, setCraftingRequestedMode] = useState<CraftingMode | undefined>(undefined);
@@ -277,6 +281,7 @@ export function App() {
   const [weaponsTreeOpen, setWeaponsTreeOpen] = useState(false);
   const [lookupQuery, setLookupQuery] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [companionModalOpen, setCompanionModalOpen] = useState(false);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
@@ -319,13 +324,13 @@ export function App() {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [mobileNavOpen]);
 
-  const selectView = (next: ViewId) => {
+  const selectView = useCallback((next: ViewId) => {
     if (next !== "crafting") setCraftingRequestedMode(undefined);
     setView(next);
     setMobileNavOpen(false);
     const hash = VIEW_TO_HASH[next];
     if (location.hash !== hash) history.replaceState(null, "", hash);
-  };
+  }, []);
 
   const openCraftingCooldowns = () => {
     setCraftingRequestedMode("cooldowns");
@@ -362,14 +367,23 @@ export function App() {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "k") {
         e.preventDefault();
+        setAiOpen(false);
         setPaletteOpen(open => !open);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === "i") {
+        e.preventDefault();
+        setPaletteOpen(false);
+        setSetupOpen(false);
+        setAiOpen(open => !open);
         return;
       }
       if (
         e.key === "/" &&
         !paletteOpen &&
+        !aiOpen &&
         !(
           e.target instanceof HTMLInputElement ||
           e.target instanceof HTMLTextAreaElement ||
@@ -382,7 +396,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKeyDown);
     return () => window.removeEventListener("keydown", onKeyDown);
-  }, [paletteOpen]);
+  }, [paletteOpen, aiOpen]);
 
   const hordeCraftingDeals = useMemo(() => {
     if (!market.recipeData) return [];
@@ -760,10 +774,13 @@ export function App() {
     Number(prefs.hideSpikes) +
     Number(prefs.arcaneSalvager);
 
-  const handleGlobalSearch = (q: string) => {
-    setLookupQuery(q);
-    selectView("lookup");
-  };
+  const handleGlobalSearch = useCallback(
+    (q: string) => {
+      setLookupQuery(q);
+      selectView("lookup");
+    },
+    [selectView]
+  );
 
   const isFlipsView = view === "trade" || view === "opportunities" || view === "reverse";
   const heroMeta =
@@ -776,6 +793,89 @@ export function App() {
 
   const trackedItemsCount =
     market.lookupItems.length || market.houseFloors.size || (market.activeScan ?? market.onlineScan)?.rows.length || 0;
+
+  const setCraftingFilters = useCallback(
+    (opts: {
+      mode?: "all" | "ah" | "de" | "cooldowns";
+      category?: "all" | CraftingCategory;
+      slot?: "all" | CraftingSlot;
+    }) => {
+      if (opts.mode !== undefined) setCraftingRequestedMode(opts.mode);
+      if (opts.category !== undefined) handleExternalCraftCategoryChange(opts.category);
+      if (opts.slot !== undefined) handleExternalCraftSlotChange(opts.slot);
+    },
+    [handleExternalCraftCategoryChange, handleExternalCraftSlotChange]
+  );
+
+  const setEventsTabFromCopilot = useCallback((tab: "darkmoon" | "durotar") => {
+    setEventsRequestedTab(tab === "darkmoon" ? "plays" : "durotar");
+  }, []);
+
+  const copilotCtx = useMemo<CopilotContext>(
+    () => ({
+      lookupItems: market.lookupItems,
+      opportunities: market.opportunities,
+      reverseOpportunities: market.reverseOpportunities,
+      hordeCraftingDeals,
+      craftDeShuffles,
+      crossHouseDeals: market.crossHouseDeals,
+      sniperDeals,
+      disenchantSnipes,
+      rareVendorSpawns,
+      durotarSupplyReport: durotarReport,
+      darkmoonReport,
+      vendors: market.vendors,
+      houseFloors: market.houseFloors,
+      historyMap: market.historyMap,
+      prefs: {
+        honoredDiscount: prefs.honoredDiscount,
+        useVendorReagents: prefs.useVendorReagents,
+        arcaneSalvager: prefs.arcaneSalvager,
+        hideSpikes: prefs.hideSpikes,
+        hideAllianceVendors: prefs.hideAllianceVendors
+      },
+      snapshotMeta: {
+        source: market.source,
+        ts: (market.activeScan ?? market.onlineScan)?.ts ?? null,
+        trackedCount: trackedItemsCount
+      },
+      actions: {
+        navigateView: selectView,
+        setCraftingFilters,
+        openLookup: handleGlobalSearch,
+        setEventsTab: setEventsTabFromCopilot
+      }
+    }),
+    [
+      market.lookupItems,
+      market.opportunities,
+      market.reverseOpportunities,
+      hordeCraftingDeals,
+      craftDeShuffles,
+      market.crossHouseDeals,
+      sniperDeals,
+      disenchantSnipes,
+      rareVendorSpawns,
+      durotarReport,
+      darkmoonReport,
+      market.vendors,
+      market.houseFloors,
+      market.historyMap,
+      prefs.honoredDiscount,
+      prefs.useVendorReagents,
+      prefs.arcaneSalvager,
+      prefs.hideSpikes,
+      prefs.hideAllianceVendors,
+      market.source,
+      market.activeScan,
+      market.onlineScan,
+      trackedItemsCount,
+      selectView,
+      setCraftingFilters,
+      handleGlobalSearch,
+      setEventsTabFromCopilot
+    ]
+  );
   const liveDealsCount =
     fastFlipsCount + profitableCraftingCount + realisticCrossHouseCount + hotSniperCount;
 
@@ -1324,7 +1424,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="fv-inset h-[30px] px-2.5 flex-1 min-w-0 max-w-[360px] flex items-center justify-between gap-2 text-left text-xs text-[#978a73] hover:border-[rgba(214,177,120,0.28)] hover:text-[#cdbfa7] cursor-pointer"
+                className="fv-inset h-[30px] px-2.5 flex-1 min-w-0 max-w-[360px] flex items-center justify-between gap-2 text-left text-xs text-[#978a73] hover:border-[rgba(214,177,120,0.28)] hover:text-[#cdbfa7] overflow-hidden cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 min-w-0 truncate">
                   <Search className="w-3.5 h-3.5 text-[#c9a36b] shrink-0" />
@@ -1357,17 +1457,17 @@ export function App() {
                 </span>
                 <span
                   title={`EU PvP Alliance · ${allianceRowCount.toLocaleString()} listings tracked for floor cross-check`}
-                  className="h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#9bc8ff]"
+                  className="h-[26px] px-2 xl:px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#9bc8ff]"
                 >
                   <WowIcon icon={HOUSE_ICONS.alliance} size={15} ring="alliance" />
-                  <span className="hidden md:inline">Alliance</span>
+                  <span className="hidden xl:inline">Alliance</span>
                 </span>
                 <span
                   title={`Booty Bay Neutral (Blackwater) · ${bwRowCount.toLocaleString()} listings tracked`}
-                  className="h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#f5cf7f]"
+                  className="h-[26px] px-2 xl:px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#f5cf7f]"
                 >
                   <WowIcon icon={HOUSE_ICONS.neutral} size={15} ring="neutral" />
-                  <span className="hidden md:inline">Blackwater</span>
+                  <span className="hidden xl:inline">Blackwater</span>
                 </span>
               </div>
 
@@ -1499,6 +1599,27 @@ export function App() {
                   </div>
                 )}
               </div>
+
+              <button
+                type="button"
+                onClick={() => {
+                  setSetupOpen(false);
+                  setAiOpen(o => !o);
+                }}
+                aria-expanded={aiOpen}
+                aria-label="Ask AI Market Copilot"
+                className={`h-[30px] px-2 sm:px-2.5 rounded-[6px] font-ui text-[11.5px] font-semibold inline-flex items-center gap-1.5 shrink-0 whitespace-nowrap border cursor-pointer transition-colors ${
+                  aiOpen
+                    ? "bg-[#144c70]/65 border-[#5fb9ee]/70 text-[#eef8ff] shadow-[0_0_16px_-4px_rgba(95,185,238,0.55)]"
+                    : "bg-[#14100d] border-[rgba(95,185,238,0.34)] text-[#d8f1ff] hover:border-[#5fb9ee]/65 hover:bg-[#144c70]/35"
+                }`}
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#5fb9ee] shrink-0" />
+                <span>Ask AI</span>
+                <kbd className="hidden md:inline-block px-1 py-[1px] rounded bg-[#0d0b09] border border-[rgba(214,177,120,0.18)] text-[10px] font-mono-num font-medium text-[#978a73]">
+                  Ctrl I
+                </kbd>
+              </button>
 
               <button
                 type="button"
@@ -1953,6 +2074,12 @@ export function App() {
         lookupItems={market.lookupItems}
         onSelectView={selectView}
         onInspectLookupQuery={handleGlobalSearch}
+      />
+
+      <AiCopilotDrawer
+        open={aiOpen}
+        onClose={() => setAiOpen(false)}
+        ctx={copilotCtx}
       />
 
       <CompanionModal

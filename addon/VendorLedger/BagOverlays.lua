@@ -88,34 +88,6 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   end
   button._vlKey = key
 
-  -- Waylaid Crate quick Favor badge (O(1) hash lookup)
-  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
-  if crateDef then
-    local ov = getOrCreateSlotOverlay(button)
-    if ov then
-      ov.border:SetVertexColor(0.95, 0.79, 0.37, 0.55)
-      ov.border:Show()
-      ov.tag:SetText("|cfff3c95f" .. tostring(crateDef.favor) .. "F|r")
-      ov.tag:Show()
-    end
-    return
-  end
-
-  -- Craftsman's Writ quick Rep badge (O(1) hash lookup)
-  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
-  if writDef then
-    local ov = getOrCreateSlotOverlay(button)
-    if ov then
-      local done = ns.IsWritDoneToday and ns:IsWritDoneToday(writDef)
-      ov.border:SetVertexColor(0.25, 0.60, 0.96, done and 0.35 or 0.60)
-      ov.border:Show()
-      local rep = ns.GetWritRepGain and ns:GetWritRepGain(writDef) or writDef.rep
-      ov.tag:SetText(done and "|cff7fd693DONE|r" or ("|cff7ec8e3+" .. tostring(rep) .. "r|r"))
-      ov.tag:Show()
-    end
-    return
-  end
-
   local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality, itemLink)
   if not info then
     hideOverlay(button)

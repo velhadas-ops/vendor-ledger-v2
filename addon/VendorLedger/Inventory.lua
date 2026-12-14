@@ -9,7 +9,7 @@ local _, ns = ...
 -- for every item:
 --   KEEP   -> Needed by your ProfPlanner leveling route
 --   AH     -> Net AH (-5% cut) beats both Vendor & Disenchant
---   DE     -> Auctionator Disenchant value beats both Vendor & Net AH
+--   DE     -> Disenchant EV (with optional Arcane Salvager) beats Vendor & Net AH
 --   VENDOR -> Safe to sell to any NPC vendor (beats AH/DE or Soulbound)
 -- =========================================================================
 
@@ -149,7 +149,11 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
     or (ns.GetItemSellPrice and ns:GetItemSellPrice(itemId)) or 0
   local ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
-  local deValue = (quality and quality >= 2 and ns.GetDisenchantPrice and ns:GetDisenchantPrice(itemId)) or 0
+  local deValue, deMeta = nil, nil
+  if quality and quality >= 2 and ns.GetDisenchantPrice then
+    deValue, deMeta = ns:GetDisenchantPrice(itemId, itemLink)
+  end
+  deValue = deValue or 0
 
   c = {
     name = name,
@@ -161,6 +165,7 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
     ahSource = ahSource,
     ahAgeDays = ahAgeDays,
     deValue = deValue,
+    deSalvager = deMeta and deMeta.salvager or false,
     at = now
   }
   itemPriceCache[cacheKey] = c
@@ -181,66 +186,6 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   -- Never tag Quest items at all
   if classID == 12 then return nil end
 
-  -- Protect empty Waylaid Crates from ever being labeled "VENDOR IT"
-  local crateDef = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[itemId]
-  if crateDef then
-    local ev = ns.EvaluateWaylaidCrate and ns:EvaluateWaylaidCrate(crateDef)
-    local fillNote = (ev and ev.bestFill)
-      and string.format("%dF · Fill: %dx %s (%s)", crateDef.favor, ev.bestFill.qty, ev.bestFill.name, ns:FormatMoney(ev.bestFill.fillTotal))
-      or string.format("%d Favor · Lv %d Durotar crate", crateDef.favor, crateDef.reqLevel)
-    return {
-      id = itemId,
-      name = name,
-      quality = quality,
-      count = count,
-      verdict = "KEEP",
-      badge = "|cfff3c95fCRATE (" .. tostring(crateDef.favor) .. "F)|r",
-      reason = fillNote,
-      sellback = eco.sellback,
-      vendorTotal = eco.sellback * count,
-      ahPrice = eco.ahPrice,
-      ahSource = eco.ahSource,
-      ahAgeDays = eco.ahAgeDays,
-      itemLink = itemLink,
-      ahNet = (not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0,
-      ahNetTotal = ((not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0) * count,
-      deValue = 0,
-      deTotal = 0,
-      bestTotal = (eco.ahPrice or eco.sellback or 0) * count,
-      gainVsVendor = 0,
-      isBound = isBound
-    }
-  end
-  -- Protect Craftsman's Writs from ever being labeled "VENDOR IT"
-  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
-  if writDef then
-    local ev = ns.EvaluateCraftsmanWrit and ns:EvaluateCraftsmanWrit(writDef)
-    local reqNote = (ev and ev.gross)
-      and string.format("+%dr · %dx %s (Net %s)", ev.repGain, writDef.qty, writDef.req, ns:FormatMoney(ev.net))
-      or string.format("+%dr · Needs %dx %s", ns:GetWritRepGain(writDef), writDef.qty, writDef.req)
-    return {
-      id = itemId,
-      name = name,
-      quality = quality,
-      count = count,
-      verdict = "KEEP",
-      badge = "|cff0070ddWRIT (+" .. tostring(ns:GetWritRepGain(writDef)) .. "r)|r",
-      reason = reqNote,
-      sellback = eco.sellback,
-      vendorTotal = eco.sellback * count,
-      ahPrice = eco.ahPrice,
-      ahSource = eco.ahSource,
-      ahAgeDays = eco.ahAgeDays,
-      itemLink = itemLink,
-      ahNet = (not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0,
-      ahNetTotal = ((not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0) * count,
-      deValue = 0,
-      deTotal = 0,
-      bestTotal = (eco.ahPrice or eco.sellback or 0) * count,
-      gainVsVendor = 0,
-      isBound = isBound
-    }
-  end
   local sellback = eco.sellback
   local ahPrice = eco.ahPrice
   local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
@@ -310,8 +255,9 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   end
 
   -- 2. Disenchant beats both NPC Vendor AND net AH?
-  if deValue > sellback and (isBound or (ahPrice and deValue > ahNet)) and (deValue - sellback) >= 50 then
+  if deValue > sellback and (isBound or not ahPrice or deValue > ahNet) and (deValue - sellback) >= 50 then
     local gainTotal = (deValue - sellback) * count
+    local salvagerTag = eco.deSalvager and " · Salvager" or ""
     return {
       id = itemId,
       name = name,
@@ -319,7 +265,7 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
       count = count,
       verdict = "DE",
       badge = "|cffb589f7DISENCHANT|r",
-      reason = string.format("DE %s (+%s vs NPC)", ns:FormatMoney(deValue), ns:FormatMoney(deValue - sellback)),
+      reason = string.format("DE %s%s (+%s vs NPC)", ns:FormatMoney(deValue), salvagerTag, ns:FormatMoney(deValue - sellback)),
       sellback = sellback,
       vendorTotal = vendorTotal,
       ahPrice = ahPrice,
@@ -598,10 +544,8 @@ function ns:GetBagSellbackFlips()
       local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
       if id and count and count > 0 and not hasNoValue and not bound and not isBagSlotQuestItem(bag, slot) then
         local eco = getCachedItemEconomics(id, quality)
-        local isWaylaidCrate = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[id]
-        local isCraftsmanWrit = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[id]
-        -- Trade Goods (classID == 7) only, quality 1-2, never Waylaid Crates or Writs, where NPC sellback strictly beats AH floor
-        if not isWaylaidCrate and not isCraftsmanWrit and eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
+        -- Trade Goods (classID == 7) only, quality 1-2, where NPC sellback strictly beats AH floor
+        if eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
            and eco.sellback and eco.sellback > 0
            and eco.ahPrice and eco.ahPrice > 0 and eco.sellback > eco.ahPrice then
           local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil
@@ -660,7 +604,7 @@ function ns:InitInventory()
     end
     if ns.mainFrame and ns.mainFrame:IsShown() and not bagRefreshPending then
       local tab = ns.GetActiveTab and ns:GetActiveTab()
-      if tab == "bags" or tab == "crates" then
+      if tab == "bags" then
         bagRefreshPending = true
         C_Timer.After(0.4, function()
           bagRefreshPending = false

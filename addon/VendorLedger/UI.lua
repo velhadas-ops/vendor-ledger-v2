@@ -1,12 +1,11 @@
 local _, ns = ...
 
 -- =========================================================================
--- Lightweight 5-Tab Dashboard (UI.lua)
+-- Lightweight 4-Tab Dashboard (UI.lua)
 --   1. Bag & Bank       -> Live bag/bank profit verdicts (Sell AH / DE / Vendor / Keep)
 --   2. AH -> Vendor     -> Instant 0%-cut items priced below NPC sell value
---   3. Waylaid Crates   -> All 30 Durotar Supply crates, cheapest fills & Forgery Loop
---   4. Rare Vendors     -> 37 limited-stock rare spawns + Quick Hub /way Loops & timers
---   5. Cooldowns & Goal -> Compact Gold Goal tracker + 9 live profession cooldowns
+--   3. Rare Vendors     -> 37 limited-stock rare spawns + Quick Hub /way Loops & timers
+--   4. Cooldowns & Goal -> Compact Gold Goal tracker + 9 live profession cooldowns
 -- =========================================================================
 
 local BG_DARK = { 0.055, 0.07, 0.095, 0.96 }
@@ -70,12 +69,6 @@ local activeTab = "bags"
 local bagFilter = "ALL"
 local bagIncludeBank = true
 local sellbackMinCopper = 50
-local crateSortMode = "favor"
-local crateMaxLevel = 60
-local crateView = "crates"
-local writTierFilter = "ALL"
-local writTierButtons = {}
-local crateHeaderCols = {}
 local selectedHub = "All"
 
 local tabButtons = {}
@@ -84,9 +77,6 @@ local bagRows = {}
 local bagFilterButtons = {}
 local sellbackRows = {}
 local sellbackFilterButtons = {}
-local crateRows = {}
-local crateSortButtons = {}
-local crateLevelButtons = {}
 local rareRows = {}
 local hubFilterButtons = {}
 local cdRows = {}
@@ -133,7 +123,7 @@ function ns:InitUI()
   local closeBtn = makeButton(header, "|cfff07a62X|r", 26, 24, function() f:Hide() end)
   closeBtn:SetPoint("RIGHT", -10, 0)
 
-  local badgesBtn = makeButton(header, "Bag Badges: ON", 116, 24, function()
+  local badgesBtn = makeButton(header, "Bag Badges: ON", 112, 24, function()
     VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
     if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
     ns:RefreshUI()
@@ -141,7 +131,16 @@ function ns:InitUI()
   badgesBtn:SetPoint("RIGHT", closeBtn, "LEFT", -8, 0)
   f.badgesBtn = badgesBtn
 
-  -- 5 Clean Tabs
+  local salvagerBtn = makeButton(header, "Salvager DE: ON", 116, 24, function()
+    VendorLedgerDB.arcaneSalvager = not (VendorLedgerDB.arcaneSalvager ~= false)
+    if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+    if ns.RefreshAllBagOverlays then ns:RefreshAllBagOverlays(true) end
+    ns:RefreshUI()
+  end)
+  salvagerBtn:SetPoint("RIGHT", badgesBtn, "LEFT", -6, 0)
+  f.salvagerBtn = salvagerBtn
+
+  -- 4 Clean Tabs
   local tabBar = CreateFrame("Frame", nil, f)
   tabBar:SetPoint("TOPLEFT", 12, -54)
   tabBar:SetPoint("TOPRIGHT", -12, -54)
@@ -150,17 +149,16 @@ function ns:InitUI()
   local tabs = {
     { key = "bags", label = "Bag & Bank" },
     { key = "sellback", label = "AH -> Vendor" },
-    { key = "crates", label = "Crates & Writs" },
     { key = "rare", label = "Rare Vendors" },
     { key = "cooldowns", label = "Cooldowns & Goal" }
   }
   local prevTab = nil
   for _, t in ipairs(tabs) do
-    local b = makeButton(tabBar, t.label, 134, 26, function()
+    local b = makeButton(tabBar, t.label, 168, 26, function()
       ns:OpenTab(t.key)
     end)
     if prevTab then
-      b:SetPoint("LEFT", prevTab, "RIGHT", 6, 0)
+      b:SetPoint("LEFT", prevTab, "RIGHT", 8, 0)
     else
       b:SetPoint("LEFT", 0, 0)
     end
@@ -358,151 +356,7 @@ function ns:InitUI()
   sbPanel.empty = sbEmpty
   sbPanel.child = sbChild
 
-  -- ==================== TAB 3: WAYLAID CRATES (DUROTAR SUPPLY) ====================
-  local cratesPanel = CreateFrame("Frame", nil, content)
-  cratesPanel:SetAllPoints()
-  cratesPanel:Hide()
-  tabPanels.crates = cratesPanel
-
-  local crateCard = CreateFrame("Frame", nil, cratesPanel, "BackdropTemplate")
-  crateCard:SetPoint("TOPLEFT", 0, 0)
-  crateCard:SetPoint("TOPRIGHT", 0, 0)
-  crateCard:SetHeight(78)
-  stylePanel(crateCard, BG_CARD, BORDER_SUB)
-
-  local crateSummaryTxt = crateCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  crateSummaryTxt:SetPoint("TOPLEFT", 10, -8)
-  crateSummaryTxt:SetPoint("TOPRIGHT", -118, -8)
-  crateSummaryTxt:SetJustifyH("LEFT")
-  cratesPanel.summaryTxt = crateSummaryTxt
-
-  local btnView = makeButton(crateCard, "View: Writs", 104, 20, function()
-    crateView = (crateView == "crates") and "writs" or "crates"
-    ns:RefreshCratesTab()
-  end, true)
-  btnView:SetPoint("TOPRIGHT", -8, -5)
-  cratesPanel.btnView = btnView
-
-  local crateHintTxt = crateCard:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  crateHintTxt:SetPoint("TOPLEFT", crateSummaryTxt, "BOTTOMLEFT", 0, -4)
-  crateHintTxt:SetPoint("TOPRIGHT", crateSummaryTxt, "BOTTOMRIGHT", 0, -4)
-  crateHintTxt:SetJustifyH("LEFT")
-  crateHintTxt:SetTextColor(0.56, 0.60, 0.66)
-  cratesPanel.hintTxt = crateHintTxt
-
-  local sortDefs = {
-    { key = "favor", label = "|cff7fd693Best g/Favor|r", w = 86 },
-    { key = "empty", label = "Empty Floor", w = 78 }
-  }
-  local prevCrateCtrl = nil
-  for _, sd in ipairs(sortDefs) do
-    local sb = makeButton(crateCard, sd.label, sd.w, 22, function()
-      crateSortMode = sd.key
-      ns:RefreshCratesTab()
-    end)
-    if prevCrateCtrl then
-      sb:SetPoint("LEFT", prevCrateCtrl, "RIGHT", 4, 0)
-    else
-      sb:SetPoint("BOTTOMLEFT", 10, 7)
-    end
-    crateSortButtons[sd.key] = sb
-    prevCrateCtrl = sb
-  end
-
-  local lvlDefs = {
-    { lvl = 60, label = "All Lv35+", w = 64 },
-    { lvl = 20, label = "Lv20+", w = 48 },
-    { lvl = 10, label = "Lv10+", w = 48 }
-  }
-  for idx, ld in ipairs(lvlDefs) do
-    local lb = makeButton(crateCard, ld.label, ld.w, 22, function()
-      crateMaxLevel = ld.lvl
-      ns:RefreshCratesTab()
-    end)
-    lb:SetPoint("LEFT", prevCrateCtrl, "RIGHT", idx == 1 and 8 or 4, 0)
-    crateLevelButtons[ld.lvl] = lb
-    prevCrateCtrl = lb
-  end
-
-  local btnLegacyRep = makeButton(crateCard, "Legacy +10%", 88, 22, function()
-    VendorLedgerDB.legacyRepBonus = not (VendorLedgerDB.legacyRepBonus ~= false)
-    if ns.InvalidateWritCache then ns:InvalidateWritCache() end
-    ns:RefreshCratesTab()
-  end)
-  btnLegacyRep:SetPoint("LEFT", prevCrateCtrl, "RIGHT", 8, 0)
-  cratesPanel.btnLegacyRep = btnLegacyRep
-
-  -- Writs view: tier filter buttons occupy the same slot as the crate sort/level buttons
-  local tierDefs = {
-    { key = "ALL", label = "All Writs", w = 66 },
-    { key = "A", label = "|cffb589f7Artisan|r", w = 64 },
-    { key = "E", label = "|cff7ec8e3Expert|r", w = 58 },
-    { key = "J", label = "|cff7fd693Journeyman|r", w = 80 }
-  }
-  local prevTier = nil
-  for _, td in ipairs(tierDefs) do
-    local tb = makeButton(crateCard, td.label, td.w, 22, function()
-      writTierFilter = td.key
-      ns:RefreshCratesTab()
-    end)
-    if prevTier then
-      tb:SetPoint("LEFT", prevTier, "RIGHT", 4, 0)
-    else
-      tb:SetPoint("BOTTOMLEFT", 10, 7)
-    end
-    tb:Hide()
-    writTierButtons[td.key] = tb
-    prevTier = tb
-  end
-
-  local btnOrgClothWay = makeButton(crateCard, "Org Cloth /way", 94, 22, function()
-    ns:SetWaypoint("Orgrimmar", 63.5, 51.1, "Rashona Straglash (Orgrimmar Cloth QM)", 1454)
-  end)
-  btnOrgClothWay:SetPoint("BOTTOMRIGHT", -10, 7)
-
-  local btnCampWay = makeButton(crateCard, "|cfff3c95fCamp /way|r", 78, 22, function()
-    ns:SetWaypoint("The Barrens", 42.0, 34.0, "Durotar Supply Camp (Kurvelk & Vendors)", 1413)
-  end, true)
-  btnCampWay:SetPoint("RIGHT", btnOrgClothWay, "LEFT", -5, 0)
-
-  local crateHeader = CreateFrame("Frame", nil, cratesPanel, "BackdropTemplate")
-  crateHeader:SetPoint("TOPLEFT", 0, -82)
-  crateHeader:SetPoint("TOPRIGHT", -24, -82)
-  crateHeader:SetHeight(22)
-  stylePanel(crateHeader, { 0.06, 0.08, 0.11, 0.96 }, BORDER_SUB)
-
-  local function makeCrateCol(text, point, x, width, align)
-    local fs = crateHeader:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-    fs:SetPoint(point, x, 0)
-    if width then fs:SetWidth(width) end
-    fs:SetJustifyH(align or "LEFT")
-    fs:SetTextColor(0.60, 0.65, 0.72)
-    fs:SetText(text)
-    return fs
-  end
-  crateHeaderCols[1] = makeCrateCol("WAYLAID CRATE (FAVOR · LV)", "LEFT", 10, 206, "LEFT")
-  crateHeaderCols[2] = makeCrateCol("EMPTY AH", "LEFT", 220, 72, "RIGHT")
-  crateHeaderCols[3] = makeCrateCol("CHEAPEST FILL BUNDLE", "LEFT", 300, 202, "LEFT")
-  crateHeaderCols[4] = makeCrateCol("COST / FAVOR", "LEFT", 506, 82, "RIGHT")
-  crateHeaderCols[5] = makeCrateCol("ACTION", "RIGHT", -10, 68, "CENTER")
-
-  local crateScroll = CreateFrame("ScrollFrame", nil, cratesPanel, "UIPanelScrollFrameTemplate")
-  crateScroll:SetPoint("TOPLEFT", 0, -106)
-  crateScroll:SetPoint("BOTTOMRIGHT", -24, 0)
-  local crateChild = CreateFrame("Frame", nil, crateScroll)
-  crateChild:SetSize(670, 1)
-  crateScroll:SetScrollChild(crateChild)
-
-  local crateEmpty = crateChild:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
-  crateEmpty:SetPoint("TOPLEFT", 14, -20)
-  crateEmpty:SetWidth(630)
-  crateEmpty:SetJustifyH("LEFT")
-  crateEmpty:SetTextColor(0.60, 0.65, 0.72)
-  crateEmpty:Hide()
-  cratesPanel.empty = crateEmpty
-  cratesPanel.child = crateChild
-
-  -- ==================== TAB 4: RARE VENDORS ====================
+  -- ==================== TAB 3: RARE VENDORS ====================
   local rarePanel = CreateFrame("Frame", nil, content)
   rarePanel:SetAllPoints()
   rarePanel:Hide()
@@ -551,7 +405,7 @@ function ns:InitUI()
   rareScroll:SetScrollChild(rareChild)
   rarePanel.child = rareChild
 
-  -- ==================== TAB 3: COOLDOWNS & GOLD GOAL ====================
+  -- ==================== TAB 4: COOLDOWNS & GOLD GOAL ====================
   local cdPanel = CreateFrame("Frame", nil, content)
   cdPanel:SetAllPoints()
   cdPanel:Hide()
@@ -647,8 +501,11 @@ function ns:RefreshBagsTab()
     and (inv.bankSource == "cached" and "Bank synced" or (inv.bankSource == "ProfPlanner" and "Bank via ProfPlanner" or "Open Bank once to sync bank"))
     or "Bags only"
   local extraTotal = (t.AH.gain or 0) + (t.DE.gain or 0)
+  local salvagerNote = (ns.IsArcaneSalvagerEnabled and ns:IsArcaneSalvagerEnabled())
+    and "   ·   |cffb589f7Salvager +0.5 DE: ON|r"
+    or "   ·   Salvager DE: OFF"
   p.hintTxt:SetText(
-    "Extra profit over vendoring: " .. ns:FormatMoney(extraTotal, true) .. "   ·   " .. bankNote
+    "Extra profit over vendoring: " .. ns:FormatMoney(extraTotal, true) .. "   ·   " .. bankNote .. salvagerNote
   )
 
   for key, btn in pairs(bagFilterButtons) do
@@ -668,7 +525,7 @@ function ns:RefreshBagsTab()
   if #filtered == 0 then
     p.empty:SetText(
       "No matching items found.\n\n" ..
-      "Run an |cfff3c95fAuctionator Full Scan|r at the AH so Vendor Ledger can price every item in your bags & bank."
+      "Run a |cfff3c95fForeverForge / Auctionator Scan|r at the AH so Vendor Ledger can price every item in your bags & bank."
     )
     p.empty:Show()
     child:SetHeight(1)
@@ -770,7 +627,7 @@ function ns:RefreshSellbackTab(forceRefresh)
 
   p.summaryTxt:SetText(
     string.format(
-      "|cff7fd693%d item(s) below NPC vendor price|r  |cff909aa8(%d total >=25c in your latest Auctionator scan · 0%% AH cut)|r",
+      "|cff7fd693%d item(s) below NPC vendor price|r  |cff909aa8(%d total >=25c in your latest AH scan · 0%% AH cut)|r",
       #deals, totalAll or #deals
     )
   )
@@ -779,7 +636,7 @@ function ns:RefreshSellbackTab(forceRefresh)
   if #deals == 0 then
     p.empty:SetText(
       "No fresh AH -> Vendor deals found at this minimum profit.\n\n" ..
-      "1. Run an |cfff3c95fAuctionator Full Scan|r at the Auction House.\n" ..
+      "1. Run a |cfff3c95fForeverForge / Auctionator Full Scan|r at the Auction House.\n" ..
       "2. Click |cfff3c95fRefresh|r (or try |cfff3c95fAll (25c+)|r above)."
     )
     p.empty:Show()
@@ -843,256 +700,6 @@ function ns:RefreshSellbackTab(forceRefresh)
     row:Show()
   end
   child:SetHeight(math.max(1, maxShow * rowH))
-end
-
-local function ensureCrateRow(idx, child, rowH)
-  local row = crateRows[idx]
-  if row then return row end
-  row = CreateFrame("Frame", nil, child, "BackdropTemplate")
-  row:SetSize(670, rowH - 2)
-
-  row.icon = row:CreateTexture(nil, "ARTWORK")
-  row.icon:SetSize(24, 24)
-  row.icon:SetPoint("LEFT", 8, 0)
-
-  row.nameText = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.nameText:SetPoint("TOPLEFT", row.icon, "TOPRIGHT", 8, 1)
-  row.nameText:SetWidth(176)
-  row.nameText:SetJustifyH("LEFT")
-
-  row.subText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  row.subText:SetPoint("TOPLEFT", row.nameText, "BOTTOMLEFT", 0, -1)
-  row.subText:SetWidth(176)
-  row.subText:SetJustifyH("LEFT")
-  row.subText:SetTextColor(0.60, 0.65, 0.72)
-
-  row.emptyText = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  row.emptyText:SetPoint("LEFT", 220, 0)
-  row.emptyText:SetWidth(72)
-  row.emptyText:SetJustifyH("RIGHT")
-
-  row.fillTop = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.fillTop:SetPoint("LEFT", 300, 6)
-  row.fillTop:SetWidth(202)
-  row.fillTop:SetJustifyH("LEFT")
-
-  row.fillBot = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  row.fillBot:SetPoint("LEFT", 300, -7)
-  row.fillBot:SetWidth(202)
-  row.fillBot:SetJustifyH("LEFT")
-  row.fillBot:SetTextColor(0.60, 0.65, 0.72)
-
-  row.favorTop = row:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
-  row.favorTop:SetPoint("LEFT", 506, 6)
-  row.favorTop:SetWidth(82)
-  row.favorTop:SetJustifyH("RIGHT")
-
-  row.favorBot = row:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-  row.favorBot:SetPoint("LEFT", 506, -7)
-  row.favorBot:SetWidth(82)
-  row.favorBot:SetJustifyH("RIGHT")
-  row.favorBot:SetTextColor(0.60, 0.65, 0.72)
-
-  row.buyBtn = makeButton(row, "|cff7fd693Buy AH|r", 68, 22, nil)
-  row.buyBtn:SetPoint("RIGHT", -8, 0)
-
-  crateRows[idx] = row
-  return row
-end
-
-local function setActive(btn, active)
-  btn._active = active
-  stylePanel(btn, active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, active and BORDER_GOLD or BORDER_SUB)
-end
-
-function ns:SetCratesSubView(view)
-  crateView = (view == "writs") and "writs" or "crates"
-end
-
-function ns:RefreshWritsView(p)
-  local child = p.child
-  for key, btn in pairs(writTierButtons) do setActive(btn, writTierFilter == key) end
-
-  local list = ns.ScanCraftsmanWrits and ns:ScanCraftsmanWrits(writTierFilter) or {}
-  local priced, best = 0, nil
-  for _, ev in ipairs(list) do
-    if ev.net then
-      priced = priced + 1
-      if not best then best = ev end
-    end
-  end
-
-  if best then
-    p.summaryTxt:SetText(
-      "|cfff3c95fBest Writ:|r |cff7fd693" .. best.writ.qty .. "x " .. best.writ.req .. "|r (" .. ns:GetWritTierName(best.writ.t) ..
-      ") -> net " .. ns:FormatMoney(best.net) .. " for +" .. best.repGain .. " rep"
-    )
-  else
-    p.summaryTxt:SetText(
-      "|cfff3c95fCraftsman's Writs:|r Run an |cfff3c95fAuctionator Full Scan|r to price all 150 writs + their quest items."
-    )
-  end
-  p.hintTxt:SetText(
-    priced .. " of " .. #list .. " writs priced (writ + quest item - coin pouch)  ·  Click a row for /way to the turn-in NPC"
-  )
-
-  local rowH = 40
-  local maxShow = math.min(#list, 60)
-  if maxShow == 0 then
-    p.empty:SetText("No Craftsman's Writs match this tier filter.")
-    p.empty:Show()
-    child:SetHeight(1)
-    return
-  end
-  p.empty:Hide()
-
-  local tierColor = { A = "|cffb589f7", E = "|cff7ec8e3", J = "|cff7fd693" }
-  for idx = 1, maxShow do
-    local ev = list[idx]
-    local w = ev.writ
-    local row = ensureCrateRow(idx, child, rowH)
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
-    stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
-    row.icon:SetTexture(ns:GetItemIcon(w.reqId))
-
-    local doneTag = (ns.IsWritDoneToday and ns:IsWritDoneToday(w)) and " |cff7fd693[Done]|r" or ""
-    row.nameText:SetText("|cff0070dd" .. (w.qty > 1 and (w.qty .. "x ") or "") .. w.req .. "|r" .. doneTag)
-    row.subText:SetText((tierColor[w.t] or "") .. ns:GetWritTierName(w.t) .. "|r · +" .. ev.repGain .. " rep")
-    row.emptyText:SetText(ev.writFloor and ns:FormatMoney(ev.writFloor) or "|cff667080No scan|r")
-    row.fillTop:SetText("Item " .. (ev.itemTotal and ns:FormatMoney(ev.itemTotal) or "|cff667080No scan|r"))
-    row.fillBot:SetText((w.npc or "See quest log") .. (w.zone and (" · " .. w.zone) or ""))
-    if ev.net then
-      row.favorTop:SetText(ev.net <= 0 and ("|cff7fd693" .. ns:FormatMoney(-ev.net, true) .. "|r") or ns:FormatMoney(ev.net))
-      row.favorBot:SetText(ev.copperPerRep and ev.copperPerRep > 0 and (ns:FormatMoney(math.floor(ev.copperPerRep + 0.5)) .. "/rep") or "free rep")
-    else
-      row.favorTop:SetText("|cff667080—|r")
-      row.favorBot:SetText("")
-    end
-
-    attachItemTooltip(row, w.id)
-    row:SetScript("OnMouseUp", function() ns:SetWritWaypoint(w) end)
-    row.buyBtn:SetScript("OnClick", function()
-      if ns.SearchWritInAH then ns:SearchWritInAH(ev) end
-    end)
-    row:Show()
-  end
-  child:SetHeight(math.max(1, maxShow * rowH))
-end
-
-function ns:RefreshCratesTab()
-  local p = tabPanels.crates
-  if not p then return end
-  local child = p.child
-  for _, row in ipairs(crateRows) do row:Hide() end
-
-  local isWrits = (crateView == "writs")
-  if p.btnView then
-    p.btnView.label:SetText(isWrits and "View: Crates" or "|cff0070ddView: Writs|r")
-  end
-  for _, btn in pairs(crateSortButtons) do btn:SetShown(not isWrits) end
-  for _, btn in pairs(crateLevelButtons) do btn:SetShown(not isWrits) end
-  for _, btn in pairs(writTierButtons) do btn:SetShown(isWrits) end
-  local headers = isWrits
-    and { "WRIT QUEST ITEM (TIER · REP)", "WRIT AH", "QUEST ITEM · TURN-IN", "NET COST", "ACTION" }
-    or { "WAYLAID CRATE (FAVOR · LV)", "EMPTY AH", "CHEAPEST FILL BUNDLE", "COST / FAVOR", "ACTION" }
-  for i, fs in ipairs(crateHeaderCols) do fs:SetText(headers[i]) end
-
-  local legacyOn = VendorLedgerDB.legacyRepBonus ~= false
-  local repPerReceipt = legacyOn and 55 or 50
-  local receiptsFriendlyToHonored = math.ceil(6000 / repPerReceipt)
-
-  for key, btn in pairs(crateSortButtons) do
-    btn._active = (crateSortMode == key)
-    stylePanel(btn, btn._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, btn._active and BORDER_GOLD or BORDER_SUB)
-  end
-  for lvl, btn in pairs(crateLevelButtons) do
-    btn._active = (crateMaxLevel == lvl)
-    stylePanel(btn, btn._active and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, btn._active and BORDER_GOLD or BORDER_SUB)
-  end
-  if p.btnLegacyRep then
-    p.btnLegacyRep._active = legacyOn
-    p.btnLegacyRep.label:SetText(legacyOn and "|cff7fd693Legacy +10%|r" or "|cff909aa8Legacy: OFF|r")
-    stylePanel(p.btnLegacyRep, legacyOn and { 0.16, 0.30, 0.39, 0.95 } or { 0.10, 0.13, 0.17, 0.95 }, legacyOn and BORDER_GOLD or BORDER_SUB)
-  end
-
-  if isWrits then
-    ns:RefreshWritsView(p)
-    return
-  end
-
-  local list, bestForgery, cheapestEmpty = {}, nil, nil
-  if ns.ScanWaylaidCrates then
-    list, bestForgery, cheapestEmpty = ns:ScanWaylaidCrates(crateSortMode, crateMaxLevel)
-  end
-
-  if bestForgery and bestForgery.bestFill and bestForgery.costPerReceipt then
-    local fToH = bestForgery.costPerReceipt * receiptsFriendlyToHonored
-    p.summaryTxt:SetText(
-      "|cfff3c95fBest Forgery:|r |cff7fd693" .. bestForgery.crate.short .. "|r (" .. bestForgery.crate.favor .. "F) + " ..
-      bestForgery.bestFill.qty .. "x " .. bestForgery.bestFill.name .. " -> " ..
-      ns:FormatMoney(bestForgery.costPerReceipt) .. " / +" .. repPerReceipt .. "r (~" .. ns:FormatMoney(fToH) .. " Fr->Hon)"
-    )
-  else
-    p.summaryTxt:SetText(
-      "|cfff3c95fDurotar Supply & Logistics:|r Run an |cfff3c95fAuctionator Full Scan|r at the AH to price all 30 Waylaid Crates & 96 fills."
-    )
-  end
-
-  if cheapestEmpty then
-    p.hintTxt:SetText(
-      "Cheapest throwaway empty crate: " .. cheapestEmpty.crate.short .. " (" .. ns:FormatMoney(cheapestEmpty.floor) .. ")  ·  Hover any row for all fill options"
-    )
-  else
-    p.hintTxt:SetText(
-      "Kurvelk Shadowhoof (/way The Barrens 42.0 34.0) sells Forged Receipts for 15 Favor -> +" .. repPerReceipt .. " rep with any empty crate."
-    )
-  end
-
-  local rowH = 40
-  if #list == 0 then
-    p.empty:SetText("No Waylaid Crates match this level filter.")
-    p.empty:Show()
-    child:SetHeight(1)
-    return
-  end
-  p.empty:Hide()
-
-  for idx, ev in ipairs(list) do
-    local c = ev.crate
-    local row = ensureCrateRow(idx, child, rowH)
-
-    row:ClearAllPoints()
-    row:SetPoint("TOPLEFT", 0, -(idx - 1) * rowH)
-    stylePanel(row, idx % 2 == 0 and BG_ROW_ALT or BG_ROW, BORDER_SUB)
-    row.icon:SetTexture(ns:GetItemIcon(c.id))
-
-    local qc = c.quality == 2 and "|cff1eff00" or "|cfff1efe9"
-    row.nameText:SetText(qc .. c.short .. "|r")
-    row.subText:SetText("|cfff3c95f" .. c.favor .. "F|r · Lv " .. c.reqLevel .. " · " .. #c.options .. " fills")
-    row.emptyText:SetText(ev.crateFloor and ns:FormatMoney(ev.crateFloor) or "|cff667080No scan|r")
-
-    if ev.bestFill then
-      row.fillTop:SetText("|cff7fd693" .. ev.bestFill.qty .. "x " .. ev.bestFill.name .. "|r")
-      row.fillBot:SetText("Fill " .. ns:FormatMoney(ev.bestFill.fillTotal) .. " (" .. ns:FormatMoney(ev.bestFill.unitPrice) .. " ea)")
-      row.favorTop:SetText(ns:FormatMoney(ev.copperPerFavor) .. "/F")
-      row.favorBot:SetText(ev.costPerReceipt and (ns:FormatMoney(ev.costPerReceipt) .. "/+" .. repPerReceipt .. "r") or "")
-    else
-      local firstOpt = c.options[1]
-      row.fillTop:SetText(firstOpt and ("|cff909aa8" .. firstOpt.qty .. "x " .. firstOpt.name .. "|r") or "|cff667080—|r")
-      row.fillBot:SetText("|cff667080Scan AH for fill prices|r")
-      row.favorTop:SetText("|cff667080—|r")
-      row.favorBot:SetText("")
-    end
-
-    attachItemTooltip(row, c.id)
-    row:SetScript("OnMouseUp", nil)
-    row.buyBtn:SetScript("OnClick", function()
-      if ns.SearchCrateInAH then ns:SearchCrateInAH(ev) end
-    end)
-    row:Show()
-  end
-  child:SetHeight(math.max(1, #list * rowH))
 end
 
 function ns:RefreshRareTab()
@@ -1310,6 +917,12 @@ function ns:RefreshUI()
       VendorLedgerDB.bagOverlays ~= false and "|cff7fd693Bag Badges: ON|r" or "|cff909aa8Bag Badges: OFF|r"
     )
   end
+  if ns.mainFrame.salvagerBtn then
+    local on = not ns.IsArcaneSalvagerEnabled or ns:IsArcaneSalvagerEnabled()
+    ns.mainFrame.salvagerBtn.label:SetText(
+      on and "|cffb589f7Salvager DE: ON|r" or "|cff909aa8Salvager DE: OFF|r"
+    )
+  end
 
   for key, btn in pairs(tabButtons) do
     btn._active = (activeTab == key)
@@ -1323,8 +936,6 @@ function ns:RefreshUI()
     ns:RefreshBagsTab()
   elseif activeTab == "sellback" then
     ns:RefreshSellbackTab()
-  elseif activeTab == "crates" then
-    ns:RefreshCratesTab()
   elseif activeTab == "rare" then
     ns:RefreshRareTab()
   elseif activeTab == "cooldowns" then
@@ -1338,7 +949,6 @@ end
 
 function ns:OpenTab(key)
   if key == "goal" then key = "cooldowns" end
-  if key == "rep" or key == "durotar" or key == "crate" or key == "favor" then key = "crates" end
   if not tabPanels[key] then key = "bags" end
   activeTab = key
   if ns.mainFrame then

@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  fetchAhPriceEuPvpHorde,
+  mergeAhPriceOverlay,
+  type AhPriceOverlayState,
+  type AhPriceRow
+} from "../domain/ahprice.ts";
 import { auctionatorToScan, parseAuctionator } from "../domain/auctionator.ts";
 import { buildCrossHouseDeals } from "../domain/crossHouse.ts";
 import { buildBwMetaMap, buildHistoryMap, type BulkHistoryFeed } from "../domain/history.ts";
@@ -58,7 +64,8 @@ export function useMarketData(honoredDiscount: boolean) {
   const [itemCatalog, setItemCatalog] = useState<ItemCatalog | null>(null);
   const [recipeData, setRecipeData] = useState<CraftingRecipeFeed | null>(null);
 
-  const [onlineScan, setOnlineScan] = useState<AuctionScan | null>(null);
+  const [rawOnlineScan, setRawOnlineScan] = useState<AuctionScan | null>(null);
+  const [ahpriceRows, setAhpriceRows] = useState<AhPriceRow[]>([]);
   const [houseScans, setHouseScans] = useState<HouseScans | null>(null);
   const [historyFeed, setHistoryFeed] = useState<BulkHistoryFeed | null>(null);
   const [bwHistoryFeed, setBwHistoryFeed] = useState<BulkHistoryFeed | null>(null);
@@ -93,6 +100,26 @@ export function useMarketData(honoredDiscount: boolean) {
   const houseScansRef = useRef<HouseScans | null>(null);
   const localVersionRef = useRef<string | null>(null);
 
+  const { onlineScan, ahpriceOverlay } = useMemo<{
+    onlineScan: AuctionScan | null;
+    ahpriceOverlay: AhPriceOverlayState;
+  }>(() => {
+    if (!rawOnlineScan) {
+      return {
+        onlineScan: null,
+        ahpriceOverlay: { count: 0, latestTs: null }
+      };
+    }
+    const merged = mergeAhPriceOverlay(rawOnlineScan, ahpriceRows);
+    return {
+      onlineScan: merged.scan,
+      ahpriceOverlay: {
+        count: merged.overlayCount,
+        latestTs: merged.latestOverlayTs
+      }
+    };
+  }, [rawOnlineScan, ahpriceRows]);
+
   vendorsRef.current = vendors;
   sellbacksRef.current = sellbacks;
   itemCatalogRef.current = itemCatalog;
@@ -104,6 +131,7 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const checkingLocalRef = useRef(false);
   const loadingMarketRef = useRef(false);
+  const ahpriceLoadingRef = useRef(false);
   const crossLoadingRef = useRef(false);
   const historyLoadingRef = useRef(false);
   const historyTsRef = useRef<number>(0);
@@ -251,6 +279,21 @@ export function useMarketData(honoredDiscount: boolean) {
     await Promise.all(tasks);
   }, []);
 
+  const loadAhPriceOverlay = useCallback(async () => {
+    if (ahpriceLoadingRef.current) return;
+    ahpriceLoadingRef.current = true;
+    try {
+      const rows = await fetchAhPriceEuPvpHorde();
+      if (rows && rows.length > 0) {
+        setAhpriceRows(rows);
+      }
+    } catch {
+      // Non-fatal: ahprice.com overlay is a best-effort background freshness boost
+    } finally {
+      ahpriceLoadingRef.current = false;
+    }
+  }, []);
+
   const loadMarket = useCallback(
     async (forceCross = false) => {
       if (loadingMarketRef.current) return;
@@ -275,13 +318,14 @@ export function useMarketData(honoredDiscount: boolean) {
           throw new Error("Auction feed does not match EU PvP Horde.");
         }
         setPvpSet(pvp);
-        setOnlineScan(scan);
+        setRawOnlineScan(scan);
         clearTooltipCache();
         setLastUpdatedMs(Date.now());
         marketErrorRef.current = "";
         if (!recipeDataRef.current) void loadRecipes();
         void loadCrossHouse(pvp, scan, forceCross);
         void loadHistory(pvp, scan.ts, forceCross);
+        void loadAhPriceOverlay();
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         marketErrorRef.current = msg;
@@ -291,7 +335,7 @@ export function useMarketData(honoredDiscount: boolean) {
         setLoading(false);
       }
     },
-    [loadStaticCatalogs, loadCrossHouse, loadHistory, loadRecipes]
+    [loadStaticCatalogs, loadCrossHouse, loadHistory, loadRecipes, loadAhPriceOverlay]
   );
 
   const companionEndpoint = useCallback(
@@ -330,8 +374,10 @@ export function useMarketData(honoredDiscount: boolean) {
       setLocalModified(payload.fileModified);
       setLocalVersion(payload.version ?? null);
       setLastUpdatedMs(Date.now());
+      const sources = (payload as LocalScanPayload & { sources?: string[] }).sources;
+      const sourceSuffix = sources && sources.length > 0 ? ` · ${sources.join("+")}` : "";
       setLocalStatus(
-        `${parsed.latestCount.toLocaleString()} prices · observed ${localObservationDate(parsed.latestDay).toLocaleDateString()} · file saved ${new Date(payload.fileModified).toLocaleTimeString()}`
+        `${parsed.latestCount.toLocaleString()} prices${sourceSuffix} · observed ${localObservationDate(parsed.latestDay).toLocaleDateString()} · file saved ${new Date(payload.fileModified).toLocaleTimeString()}`
       );
       if (!sourceChosenRef.current && servedByCompanion) {
         setSourceState("local");
@@ -545,6 +591,7 @@ export function useMarketData(honoredDiscount: boolean) {
     itemCatalog,
     recipeData,
     onlineScan,
+    ahpriceOverlay,
     localScan,
     activeScan,
     houseScans,

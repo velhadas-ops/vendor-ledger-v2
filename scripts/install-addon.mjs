@@ -1,4 +1,4 @@
-import { cp, mkdir, rm, stat } from "node:fs/promises";
+import { cp, mkdir, readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -33,10 +33,33 @@ async function main() {
     );
   }
   const destDir = path.join(addonsDir, "VendorLedger");
+  const srcFiles = new Set(await readdir(srcDir));
+
+  // Remove stale/orphaned files (e.g., SupplyCrates.lua from v2.x) before and after copy.
+  let existing = [];
+  try {
+    existing = await readdir(destDir);
+  } catch {
+    existing = [];
+  }
+  const staleFiles = existing.filter(name => !srcFiles.has(name));
+
   await rm(destDir, { recursive: true, force: true });
   await mkdir(destDir, { recursive: true });
   await cp(srcDir, destDir, { recursive: true });
-  console.log(`Installed VendorLedger addon to: ${destDir}`);
+
+  const installed = await readdir(destDir);
+  for (const name of installed) {
+    if (!srcFiles.has(name)) {
+      await rm(path.join(destDir, name), { recursive: true, force: true });
+      if (!staleFiles.includes(name)) staleFiles.push(name);
+    }
+  }
+
+  if (staleFiles.length > 0) {
+    console.log(`Cleaned stale files from ${destDir}: ${staleFiles.join(", ")}`);
+  }
+  console.log(`Installed VendorLedger addon (${srcFiles.size} files) to: ${destDir}`);
 }
 
 main().catch(err => {

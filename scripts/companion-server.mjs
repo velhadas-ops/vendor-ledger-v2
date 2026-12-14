@@ -18,7 +18,10 @@ const MIME = {
   ".ico": "image/x-icon"
 };
 
-const DEFAULT_ALLOWED_ORIGINS = ["https://vendor-ledger-v2.vercel.app"];
+const DEFAULT_ALLOWED_ORIGINS = [
+  "https://vendor-ledger-v2.vercel.app",
+  "https://vendor-ledger-v2-exp.vercel.app"
+];
 
 function parseAllowedOrigins(env = process.env) {
   const raw = [...DEFAULT_ALLOWED_ORIGINS, env.WOW_LEDGER_ORIGIN, env.WOW_LEDGER_ORIGINS]
@@ -178,6 +181,6 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   });
   server.listen(port, "127.0.0.1", () => {
     console.log(`Vendor Ledger v2 companion running at http://127.0.0.1:${port}/`);
-    console.log("Watching WoW Forever Auctionator.lua for EU PvP Horde scan updates.");
+    console.log("Watching WoW Forever SavedVariables (Auctionator, ForeverForge_Auction, TSM AppHelper) for EU PvP Horde scan updates.");
   });
 }
