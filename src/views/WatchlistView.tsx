@@ -7,6 +7,7 @@ import {
   type AlertDirection,
   type PriceAlertRule
 } from "../domain/priceAlerts.ts";
+import type { BwHouseMeta } from "../domain/history.ts";
 import type { HouseKey, LookupItem, VendorCatalog } from "../domain/types.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
 import { DeskHero } from "../components/DeskHero.tsx";
@@ -18,6 +19,7 @@ import { DESK_ICONS } from "../components/WowIcon.tsx";
 interface WatchlistViewProps {
   lookupItems: LookupItem[];
   vendors: VendorCatalog | null;
+  bwMetaMap?: Map<number, BwHouseMeta>;
   honoredDiscount: boolean;
   watchlistIds: number[];
   ignoredIds: number[];
@@ -121,6 +123,7 @@ function AlertEditor({
 export function WatchlistView({
   lookupItems,
   vendors,
+  bwMetaMap,
   honoredDiscount,
   watchlistIds,
   ignoredIds,
@@ -172,9 +175,9 @@ export function WatchlistView({
       <DeskHero
         icon={DESK_ICONS.watchlist}
         eyebrow="PERSONAL DESK"
-        eyebrowRight="LIVE 5M PRICE ALERTS"
+        eyebrowRight="HOURLY AH PRICE ALERTS"
         title="Watchlist & Price Alerts"
-        description="Compare all three EU PvP houses, live Horde ↔ Blackwater arbitrage, and set target-price alerts checked automatically every 5 minutes."
+        description="Compare all three EU PvP houses, live Horde ↔ Blackwater arbitrage, and set target-price alerts checked on each hourly AH publish."
         accentRgba="rgba(243,201,95,0.12)"
         actions={
           shoppingList ? (
@@ -231,6 +234,7 @@ export function WatchlistView({
                   ? Math.floor((hordeFloor * 95) / 100) - vendorPrice
                   : null;
 
+              const bwMeta = bwMetaMap?.get(id) ?? null;
               const bhToHorde =
                 hordeFloor !== null && bhFloor !== null
                   ? Math.floor((hordeFloor * 95) / 100) - bhFloor
@@ -239,15 +243,22 @@ export function WatchlistView({
                 hordeFloor !== null && bhFloor !== null
                   ? Math.floor((bhFloor * 85) / 100) - hordeFloor
                   : null;
+              const bwSellable =
+                !bwMeta ||
+                (bwMeta.hasRealBuyers &&
+                  !bwMeta.overpricedVsAlliance &&
+                  !bwMeta.isBwSpikeWall &&
+                  bwMeta.tier !== "dead");
               const hordeToBhValid =
                 hordeToBh !== null &&
                 hordeToBh > 0 &&
+                bwSellable &&
                 (allyFloor === null || (bhFloor !== null && bhFloor <= allyFloor * 1.05));
               const bestArb =
                 bhToHorde !== null && bhToHorde > 0 && (!hordeToBhValid || bhToHorde >= (hordeToBh ?? 0))
-                  ? { label: "BH → Horde", profit: bhToHorde }
+                  ? { label: "BW → Horde", profit: bhToHorde }
                   : hordeToBhValid && hordeToBh !== null
-                    ? { label: "Horde → BH", profit: hordeToBh }
+                    ? { label: "Horde → BW", profit: hordeToBh }
                     : null;
 
               const alertEval = alertMap.get(id);

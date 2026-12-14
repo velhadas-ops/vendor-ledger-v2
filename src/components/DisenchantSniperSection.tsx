@@ -69,7 +69,27 @@ export function DisenchantSniperSection({
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
   const [matsOpen, setMatsOpen] = useState(false);
-  const [basketIds, setBasketIds] = useSessionState<number[]>("de:basket", []);
+  const [ahBasketIds, setAhBasketIds] = useSessionState<number[]>("de:basket:ah", []);
+  const [bwBasketIds, setBwBasketIds] = useSessionState<number[]>("de:basket:bw", []);
+  const basketIds = source === "bw" ? bwBasketIds : ahBasketIds;
+  const setBasketIds = source === "bw" ? setBwBasketIds : setAhBasketIds;
+
+  const minProfitCopper = Math.max(0, Number(minProfitSilver) || 0) * 100;
+  const minRoiRatio = Math.max(0, Number(minRoiPct) || 0) / 100;
+  const countEligible = (list: DisenchantDeal[]) =>
+    list.filter(d => !ignoredSet.has(d.id) && d.profit >= minProfitCopper && d.roi >= minRoiRatio).length;
+  const ahTabCount = useMemo(
+    () => countEligible(ahDeals),
+    [ahDeals, ignoredSet, minProfitCopper, minRoiRatio]
+  );
+  const bwTabCount = useMemo(
+    () => countEligible(bwDeals),
+    [bwDeals, ignoredSet, minProfitCopper, minRoiRatio]
+  );
+  const craftTabCount = useMemo(
+    () => countEligible(craftDeals),
+    [craftDeals, ignoredSet, minProfitCopper, minRoiRatio]
+  );
 
   const isAhMode = source === "ah" || source === "bw";
   const activePool = source === "ah" ? ahDeals : source === "bw" ? bwDeals : craftDeals;
@@ -196,7 +216,7 @@ export function DisenchantSniperSection({
               <Sparkles className="w-3.5 h-3.5 text-[#c67df7]" />
               <span>Horde AH → DE</span>
               <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
-                {ahDeals.length}
+                {ahTabCount}
               </span>
             </button>
             <button
@@ -210,7 +230,7 @@ export function DisenchantSniperSection({
               <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="none" className="rounded-[3px]!" />
               <span>BW → DE</span>
               <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#f3c95f] tabular">
-                {bwDeals.length}
+                {bwTabCount}
               </span>
             </button>
             <button
@@ -223,7 +243,7 @@ export function DisenchantSniperSection({
               <Hammer className="w-3.5 h-3.5 text-[#f3c95f]" />
               <span>Craft → DE Shuffle</span>
               <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
-                {craftDeals.length}
+                {craftTabCount}
               </span>
             </button>
           </div>
@@ -335,7 +355,9 @@ export function DisenchantSniperSection({
           <div className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-2.5">
             <div className="flex items-center gap-2.5 flex-wrap text-xs">
               <ShoppingCart className="w-4 h-4 text-[#c67df7]" />
-              <span className="font-ui font-bold text-[#f1efe9]">DE Buy List</span>
+              <span className="font-ui font-bold text-[#f1efe9]">
+                {source === "bw" ? "BW DE Buy List" : "DE Buy List"}
+              </span>
               {basketTotals.count > 0 ? (
                 <>
                   <span className="px-2 py-0.5 rounded-[5px] bg-[#c67df7]/15 text-[#e4c2ff] border border-[#c67df7]/35 font-semibold tabular">
@@ -624,11 +646,43 @@ export function DisenchantSniperSection({
                         </td>
 
                         <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
-                          <DualHousePrice
-                            hordeFloor={deal.hordeFloor ?? deal.cost}
-                            bwFloor={deal.bhFloor}
-                            mode="buy"
-                          />
+                          {source === "craft" ? (
+                            <div className="inline-flex flex-col items-end">
+                              <Money value={deal.cost} size="sm" />
+                              <div className="text-[10.5px] text-[#667080]">craft mats</div>
+                            </div>
+                          ) : source === "bw" ? (
+                            <div className="inline-flex flex-col min-w-[126px] ml-auto">
+                              <div className="rounded-[6px] bg-[#0c1017]/90 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)] overflow-hidden">
+                                <div
+                                  title="Blackwater (BW) neutral AH buyout (0% buyer fee)"
+                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e0ad4a]/80"
+                                >
+                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#e0ad4a] leading-none shrink-0">
+                                    BW
+                                  </span>
+                                  <Money value={deal.cost} size="xs" tone="gold" />
+                                </div>
+                                {deal.hordeFloor !== null && (
+                                  <div
+                                    title="EU PvP Horde AH reference floor"
+                                    className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#b85249]/65"
+                                  >
+                                    <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#b88985] leading-none shrink-0">
+                                      H
+                                    </span>
+                                    <Money value={deal.hordeFloor} size="xs" tone="muted" />
+                                  </div>
+                                )}
+                              </div>
+                            </div>
+                          ) : (
+                            <DualHousePrice
+                              hordeFloor={deal.hordeFloor ?? deal.cost}
+                              bwFloor={deal.bhFloor}
+                              mode="buy"
+                            />
+                          )}
                         </td>
 
                         <td className="py-2.5 px-2.5 text-right align-middle whitespace-nowrap">

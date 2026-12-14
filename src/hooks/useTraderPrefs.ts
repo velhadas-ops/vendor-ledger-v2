@@ -36,8 +36,6 @@ export interface TraderPrefs {
   priceAlerts: Record<number, PriceAlertRule>;
   cooldownUsedAt: Record<string, number>;
   rareVendorChecks: Record<number, RareVendorCheckEntry>;
-  sessionBudgetGold: string;
-  useBlackwater: boolean;
   tradeLedger: LedgerTrade[];
   goldGoal: GoldGoalState;
 }
@@ -71,8 +69,6 @@ const DEFAULT_PREFS: TraderPrefs = {
   priceAlerts: {},
   cooldownUsedAt: {},
   rareVendorChecks: {},
-  sessionBudgetGold: "250",
-  useBlackwater: true,
   tradeLedger: [],
   goldGoal: DEFAULT_GOLD_GOAL
 };
@@ -98,11 +94,6 @@ function loadPrefs(): TraderPrefs {
         parsed.rareVendorChecks && typeof parsed.rareVendorChecks === "object"
           ? parsed.rareVendorChecks
           : {},
-      sessionBudgetGold:
-        typeof parsed.sessionBudgetGold === "string" && parsed.sessionBudgetGold.trim() !== ""
-          ? parsed.sessionBudgetGold
-          : "250",
-      useBlackwater: parsed.useBlackwater ?? true,
       tradeLedger: Array.isArray(parsed.tradeLedger)
         ? parsed.tradeLedger.filter(
             (t): t is LedgerTrade =>
@@ -249,14 +240,6 @@ export function useTraderPrefs() {
     []
   );
 
-  const setSessionBudgetGold = useCallback((val: string) => {
-    setPrefs(p => ({ ...p, sessionBudgetGold: val }));
-  }, []);
-
-  const toggleUseBlackwater = useCallback(() => {
-    setPrefs(p => ({ ...p, useBlackwater: !p.useBlackwater }));
-  }, []);
-
   const addLedgerTrade = useCallback(
     (input: {
       itemId: number;
@@ -321,8 +304,6 @@ export function useTraderPrefs() {
     setPriceAlert,
     setCooldownUsed,
     setRareVendorCheck,
-    setSessionBudgetGold,
-    toggleUseBlackwater,
     addLedgerTrade,
     markLedgerTradeSold,
     deleteLedgerTrade,

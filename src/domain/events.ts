@@ -1,4 +1,4 @@
-import { evaluatePriceAgainstHistory, type ItemHistorySummary } from "./history.ts";
+import { evaluatePriceAgainstHistory, type BwHouseMeta, type ItemHistorySummary } from "./history.ts";
 import { stockCoverage } from "./money.ts";
 import type { AuctionScan, HouseKey } from "./types.ts";
 
@@ -558,9 +558,18 @@ interface ScanIndexRow {
   floor: number;
   median: number;
   qty: number;
+  auctions: number;
   change24: number;
   demand: number;
   saleRate: number;
+}
+
+function medianOf(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
 }
 
 function indexPlainScan(scan: AuctionScan | null | undefined): Map<number, ScanIndexRow> {
@@ -583,6 +592,7 @@ function indexPlainScan(scan: AuctionScan | null | undefined): Map<number, ScanI
       floor,
       median: idx.med === undefined ? floor : Math.max(0, Number(row[idx.med]) || floor),
       qty: idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0),
+      auctions: idx.n === undefined ? 0 : Math.max(0, Number(row[idx.n]) || 0),
       change24: idx.chg24 === undefined ? 0 : Number(row[idx.chg24]) || 0,
       demand: idx.sold_per_day === undefined ? 0 : Math.max(0, Number(row[idx.sold_per_day]) || 0),
       saleRate: idx.sale_rate === undefined ? 0 : Math.max(0, Number(row[idx.sale_rate]) || 0)
@@ -708,11 +718,13 @@ export function buildDarkmoonMarketReport(
   options: {
     historyMap?: Map<number, ItemHistorySummary> | null;
     houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null;
+    bwMetaMap?: Map<number, BwHouseMeta> | null;
   } = {}
 ): DarkmoonMarketReport {
   const byId = indexPlainScan(hordeScan);
   const historyMap = options.historyMap ?? null;
   const houseFloors = options.houseFloors ?? null;
+  const bwMetaMap = options.bwMetaMap ?? null;
   const topPlays: DmfTopPlay[] = [];
 
   // 1. Ticket Turn-Ins
@@ -875,6 +887,81 @@ export function buildDarkmoonMarketReport(
             estProfit,
             reason: `${discountPct}% below ${ch && ch.daysCovered >= 4 ? "14d median" : "median"} — ${def.deckName} card`,
             maxBuyCap: Math.max(1, Math.floor(median * 0.85)),
+            suggestedQty: 1
+          });
+        }
+      }
+
+      // Blackwater -> Horde Darkmoon Card arbitrage (aligned with Cross-House repricing & trap checks)
+      const cardBhFloor = houseFloors?.get(c.id)?.neutral ?? null;
+      const cardAllyFloor = houseFloors?.get(c.id)?.alliance ?? null;
+      if (floor !== null && cardBhFloor !== null && cardBhFloor > 0) {
+        const bhToHordeProfit = Math.floor(floor * 0.95) - cardBhFloor;
+        const cardAuctions = cl?.auctions || cl?.qty || 0;
+        const cardDemand = cl?.demand ?? 0;
+        const cardMed14d = ch && ch.daysCovered >= 4 ? ch.med14d : null;
+        const cardMed3d =
+          ch && ch.points.length >= 3 ? medianOf(ch.points.slice(-3).map(p => p.minp)) : null;
+
+        const hasDepth =
+          cardAuctions >= 2 ||
+          (cardAuctions >= 1 &&
+            cardDemand >= 1 &&
+            cardMed14d !== null &&
+            cardMed14d > 0 &&
+            floor <= cardMed14d * 1.25);
+
+        let isCardTrap = !hasDepth;
+        if (!isCardTrap && cardMed14d && cardMed14d > 0) {
+          const recentEstablished =
+            cardMed3d !== null &&
+            cardMed3d >= cardMed14d * 1.3 &&
+            floor <= cardMed3d * 1.35 &&
+            cardAuctions >= 5;
+          const multiHouseShift =
+            cardAuctions >= 10 &&
+            cardDemand >= 2 &&
+            (cl?.saleRate === undefined || cl.saleRate === 0 || cl.saleRate >= 0.25) &&
+            ((cardAllyFloor !== null && cardAllyFloor >= cardMed14d * 1.4) ||
+              cardBhFloor >= cardMed14d * 1.4);
+          const profitsAtMed14d =
+            Math.floor(cardMed14d * 0.95) > cardBhFloor &&
+            (floor < Math.round(cardMed14d * 5) ||
+              Math.floor(cardMed14d * 0.95) - cardBhFloor >= 2500);
+
+          if (floor >= Math.round(cardMed14d * 1.65)) {
+            if (!recentEstablished && !multiHouseShift && !profitsAtMed14d) {
+              isCardTrap = true;
+            }
+          } else {
+            const effectiveBaseline =
+              cardMed3d !== null && cardMed3d > cardMed14d * 1.15 && cardAuctions >= 5
+                ? cardMed3d
+                : cardMed14d;
+            if (
+              floor >= Math.round(effectiveBaseline * 1.1) &&
+              Math.floor(effectiveBaseline * 0.95) <= cardBhFloor &&
+              !multiHouseShift
+            ) {
+              isCardTrap = true;
+            }
+          }
+        }
+
+        if (!isCardTrap && bhToHordeProfit >= 10_000 && bhToHordeProfit / cardBhFloor >= 0.1) {
+          topPlays.push({
+            id: c.id,
+            name: c.name,
+            icon: cl?.icon || "",
+            quality: cl?.quality ?? 3,
+            kind: "card",
+            badge: "BW → Horde",
+            signal: "buy-dip",
+            buyPrice: cardBhFloor,
+            refPrice: floor,
+            estProfit: bhToHordeProfit,
+            reason: `Buy cheaper on Blackwater AH → resell on Horde (${def.deckName} card · ${cardAuctions} listed)`,
+            maxBuyCap: Math.max(1, Math.floor(floor * 0.9)),
             suggestedQty: 1
           });
         }
@@ -1050,9 +1137,10 @@ export function buildDarkmoonMarketReport(
     // Horde -> Blackwater DMF Exclusive / Raw Mat spread (e.g., Dark Iron Ale Mug 2s Horde -> 33s BH)
     const spBh = houseFloors?.get(def.id)?.neutral ?? null;
     const spAlly = houseFloors?.get(def.id)?.alliance ?? null;
-    if (floor !== null && spBh !== null && spBh > 0) {
+    const spBwMeta = bwMetaMap?.get(def.id) ?? null;
+    if (floor !== null && spBh !== null && spBh > 0 && (!spBwMeta || spBwMeta.hasRealBuyers)) {
       const hordeToBh = Math.floor(spBh * 0.85) - floor;
-      const allyAllows = spAlly === null || spBh <= Math.round(spAlly * 1.15);
+      const allyAllows = spAlly === null || spBh <= Math.round(spAlly * 1.05);
       if (hordeToBh >= 1500 && allyAllows && demand >= 5) {
         topPlays.push({
           id: def.id,

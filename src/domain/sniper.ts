@@ -16,6 +16,7 @@ export interface SniperDeal {
   floor: number;
   market: number;
   median: number;
+  histMed14d?: number | null;
   targetResale: number;
   netResale: number;
   deposit24h?: number | null;
@@ -116,30 +117,44 @@ export function buildSniperDeals(
     if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0 || market <= 0) {
       continue;
     }
-    // Require at least 2 active auctions on Horde so a lone item doesn't manufacture fake market depth
-    if (auctions < 2) continue;
-
-    // Liquidity gate: steady sales for rares/uncommons; epics move slower but carry huge margins
-    const isLiquid =
-      (demand >= 0.8 && saleRate >= 0.20) ||
-      (quality >= 4 && demand >= 0.15);
-    if (!isLiquid) continue;
-
-    const ally = allyMap.get(id);
-    const allyRef = ally ? (ally.median > 0 ? Math.min(ally.median, Math.round(ally.floor * 1.05)) : ally.floor) : 0;
     const hist = historyMap?.get(id);
     const histMed14d = hist && hist.daysCovered >= 5 && hist.med14d ? hist.med14d : 0;
 
-    // Anti-trap fair value: strictly cap target resale at true 14-day Horde median (1.00×)
-    // and Alliance reference (+5% max) so temporary Horde spikes never manufacture fake snipes.
+    // Require at least 2 active auctions on Horde unless backed by >= 5 days of 14d Horde history
+    // (prevents lone-listing fake walls while still catching genuine 1-listing Epic/Twink Blue snipes)
+    if (auctions < 2 && histMed14d <= 0) continue;
+
+    // Liquidity gate: steady sales for rares/uncommons; epics move slower but carry larger margins
+    const isLiquid =
+      (demand >= 0.5 && saleRate >= 0.15) ||
+      (quality >= 4 && demand >= 0.12);
+    if (!isLiquid) continue;
+
+    const stockDays = stockCoverage(qty, demand);
+    // Reject structural falling knives (crashing multi-day prices with heavy inventory)
+    if (
+      hist &&
+      hist.trend7dPct !== null &&
+      (hist.trend7dPct <= -55 || (stockDays !== null && stockDays > 6 && hist.trend7dPct <= -30))
+    ) {
+      continue;
+    }
+
+    const ally = allyMap.get(id);
+    const allyRef = ally ? (ally.median > 0 ? Math.min(ally.median, Math.round(ally.floor * 1.10)) : ally.floor) : 0;
+
+    // Anti-trap fair value: anchor to true 14-day Horde daily-floor median (1.00×) and Alliance
+    // reference (+8% max) so temporary Horde spikes never manufacture fake snipes, while genuine
+    // multi-day dips below the 14-day Horde floor are properly surfaced.
     const capWithGuards = (val: number) => {
       let capped = val;
-      if (allyRef > 0) capped = Math.min(capped, Math.round(allyRef * 1.05));
+      if (allyRef > 0) capped = Math.min(capped, Math.round(allyRef * 1.08));
       if (histMed14d > 0) capped = Math.min(capped, histMed14d);
       return capped;
     };
 
     const saneMed = median > 0 ? capWithGuards(median) : 0;
+    const saneHist14 = histMed14d > 0 ? capWithGuards(histMed14d) : 0;
     const yesterday =
       change24 <= -15 && change24 > -90
         ? Math.round(floor / (1 + change24 / 100))
@@ -147,7 +162,7 @@ export function buildSniperDeals(
     const saneYesterday = yesterday > 0 ? capWithGuards(yesterday) : 0;
     const saneMarket = capWithGuards(market);
 
-    const targetResale = Math.max(saneMarket, saneMed, saneYesterday);
+    const targetResale = Math.max(saneMarket, saneMed, saneHist14, saneYesterday);
     if (targetResale <= floor) continue;
 
     const netResale = Math.floor((targetResale * 95) / 100);
@@ -160,7 +175,7 @@ export function buildSniperDeals(
     const estDepositDrag = deposit24h ? deposit24h * expectedFailedListings : 0;
     const profit = netResale - floor - estDepositDrag;
     const discountPct = Math.round((1 - floor / targetResale) * 100);
-    if (profit < 10_000 || discountPct < 15) continue; // Keep >= 1g net floor in raw pool, filter defaults to >= 2g
+    if (profit < 5_000 || discountPct < 12) continue; // Keep >= 50s net floor in raw pool, UI defaults to >= 1g / >= 15%
 
     const reasons: string[] = [];
     if (floor <= market * 0.88) {
@@ -169,15 +184,17 @@ export function buildSniperDeals(
     if (change24 <= -18) {
       reasons.push(`Dropped ${Math.abs(Math.round(change24))}% in 24h`);
     }
+    if (histMed14d > 0 && floor <= histMed14d * 0.85) {
+      reasons.push(`${Math.round((1 - floor / histMed14d) * 100)}% below 14d med`);
+    }
     if (ally && floor <= ally.floor * 0.82) {
       reasons.push(`${Math.round((1 - floor / ally.floor) * 100)}% below Alliance`);
     }
 
-    const stockDays = stockCoverage(qty, demand);
     const turnoverOkForHot = quality >= 4 || stockDays === null || stockDays <= 10;
     const tier: SniperTier = reasons.length > 0 && turnoverOkForHot ? "hot" : "watch";
     if (!reasons.length) {
-      reasons.push(`${discountPct}% below Horde median`);
+      reasons.push(`${discountPct}% below Horde fair value`);
     } else if (!turnoverOkForHot && stockDays !== null) {
       reasons.push(`Slow stock (${stockDays.toFixed(1)}d)`);
     }
@@ -196,6 +213,7 @@ export function buildSniperDeals(
       floor,
       market,
       median,
+      histMed14d: histMed14d > 0 ? histMed14d : null,
       targetResale,
       netResale,
       deposit24h,
@@ -267,7 +285,7 @@ export function filterSniperDeals(
     .sort((a, b) => {
       const cmp =
         sort === "name"
-          ? a.name.localeCompare(b.name)
+          ? a.name.localeCompare(b.name) * dir
           : (Number(a[sort]) - Number(b[sort])) * dir;
       return cmp || b.profit - a.profit || a.name.localeCompare(b.name);
     });

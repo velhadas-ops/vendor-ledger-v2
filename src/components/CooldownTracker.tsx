@@ -95,6 +95,7 @@ export function CooldownTracker({
             const onCooldown = cd.usedAtMs !== null && !cd.isReady;
             const trackedAndReady = cd.usedAtMs !== null && cd.isReady;
             const profit = cd.profitBestMats;
+            const hasBwSavings = cd.bhMatSavings > 0 && cd.cheaperBhMats.length > 0;
             const matchesChar = (myProfessions[cd.def.profession] ?? 0) > 0;
             return (
               <div
@@ -140,9 +141,20 @@ export function CooldownTracker({
                           tone={profit > 0 ? "positive" : profit < 0 ? "negative" : "muted"}
                           size="sm"
                         />
-                        {cd.dailyProfit !== null && cd.dailyProfit > 0 && (
-                          <div className="text-[10px] text-[#667080] tabular">
-                            +{copper(cd.dailyProfit)}/d
+                        <div className="text-[10px] tabular">
+                          {hasBwSavings ? (
+                            <span className="text-[#ffdf8e] font-semibold">Best mats (w/ BW)</span>
+                          ) : (
+                            <span className="text-[#667080]">Horde mats</span>
+                          )}
+                          {cd.dailyProfit !== null && cd.dailyProfit > 0 && (
+                            <span className="text-[#667080]"> · +{copper(cd.dailyProfit)}/d</span>
+                          )}
+                        </div>
+                        {hasBwSavings && cd.profitHorde !== null && (
+                          <div className="text-[10px] text-[#909aa8] tabular">
+                            Horde mats: {cd.profitHorde >= 0 ? "+" : "−"}
+                            {copper(Math.abs(cd.profitHorde))}
                           </div>
                         )}
                       </>

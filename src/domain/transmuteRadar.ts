@@ -124,6 +124,14 @@ function indexTrackedItems(
   return map;
 }
 
+function medianOf(values: number[]): number | null {
+  if (!values.length) return null;
+  const sorted = [...values].sort((a, b) => a - b);
+  const mid = Math.floor(sorted.length / 2);
+  if (sorted.length % 2 === 1) return sorted[mid];
+  return Math.round((sorted[mid - 1] + sorted[mid]) / 2);
+}
+
 const SIGNAL_ORDER: Record<RadarSignal, number> = {
   "arb-bh-to-horde": 3,
   "arb-horde-to-bh": 3,
@@ -174,18 +182,29 @@ export function buildTransmuteRadar(
 
     const hordeHist = options.historyMap?.get(entry.id);
     const hordeMed14d = hordeHist && hordeHist.daysCovered >= 4 ? hordeHist.med14d : null;
+    const hordeMed3d =
+      hordeHist && hordeHist.points.length >= 3
+        ? medianOf(hordeHist.points.slice(-3).map(p => p.minp))
+        : null;
     const bwHist = options.bwHistoryMap?.get(entry.id);
     const bwMed14d = bwHist && bwHist.daysCovered >= 4 ? bwHist.med14d : null;
     const bwMeta = options.bwMetaMap?.get(entry.id) ?? null;
 
-    // Catch Horde 14d reset traps (e.g. Major Mana Potion / Living Essence spiked 2x-4x on Horde)
+    // Catch Horde 14d reset traps while allowing sustained 3-day market repricing
+    const hordeEffectiveMed =
+      hordeMed14d !== null &&
+      hordeMed3d !== null &&
+      hordeMed3d > hordeMed14d * 1.15 &&
+      (h?.auctions ?? 0) >= 5
+        ? hordeMed3d
+        : hordeMed14d;
     const hordeResetTrap =
       hordeFloor !== null &&
       bhFloor !== null &&
-      hordeMed14d !== null &&
-      hordeMed14d > 0 &&
-      hordeFloor >= Math.round(hordeMed14d * 1.2) &&
-      Math.floor(hordeMed14d * 0.95) <= bhFloor;
+      hordeEffectiveMed !== null &&
+      hordeEffectiveMed > 0 &&
+      hordeFloor >= Math.round(hordeEffectiveMed * 1.2) &&
+      Math.floor(hordeEffectiveMed * 0.95) <= bhFloor;
 
     // Catch BW spike/dead traps on Horde -> BW trades
     const bwSpikeOrDeadTrap =
@@ -254,7 +273,7 @@ export function buildTransmuteRadar(
     } else if (bhToHordeProfit !== null && bhToHordeProfit > 0 && hordeResetTrap) {
       signal = "ghost-trap";
       signalLabel = "Horde reset trap";
-      signalNote = `Horde 14d med is ${copper(hordeMed14d ?? 0)} — buying on BW at ${copper(bhFloor ?? 0)} loses gold`;
+      signalNote = `Horde ${hordeEffectiveMed === hordeMed3d ? "3d" : "14d"} med is ${copper(hordeEffectiveMed ?? 0)} — buying on BW at ${copper(bhFloor ?? 0)} loses gold`;
       bestProfit = null;
       bestRoi = null;
     } else if (hordeToBhProfit !== null && hordeToBhProfit > 0 && (!hordeToBhBuyerOk || bwSpikeOrDeadTrap)) {
@@ -263,7 +282,7 @@ export function buildTransmuteRadar(
       signalNote = !hordeToBhBuyerOk
         ? `Alliance is ${copper(allianceFloor ?? 0)} — won't sell on BH`
         : bwMeta?.reason || `BW 14d med (${copper(bwMed14d ?? 0)}) loses gold after 15% cut`;
-      bestProfit = bhToHordeActionable ? bhToHordeProfit : null;
+      bestProfit = null;
       bestRoi = null;
     } else if (cheaperBuyHouse === "neutral" && buySavings >= 500) {
       signal = "watch";

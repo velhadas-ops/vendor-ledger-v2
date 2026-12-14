@@ -14,7 +14,7 @@ import {
   Star,
   TrendingDown
 } from "lucide-react";
-import { buildAuctionatorCappedShoppingList, buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
+import { buildAuctionatorSearchList, downloadCsv } from "../domain/csv.ts";
 import type { DeMatPriceSummary, DisenchantDeal } from "../domain/disenchant.ts";
 import type { HistoricalDipDeal, ItemHistorySummary } from "../domain/history.ts";
 import {
@@ -119,10 +119,10 @@ export function SniperView({
   const [segment, setSegment] = useSessionState<SegmentKey>("sniper:segment", "all");
   const [query, setQuery] = useSessionState("sniper:query", "");
   const deferredQuery = useDeferredValue(query);
-  const [hotOnly, setHotOnly] = useSessionState("sniper:hotOnly", true);
-  const [minProfitGold, setMinProfitGold] = useSessionState("sniper:minProfit", "2");
-  const [minDiscountPct, setMinDiscountPct] = useSessionState("sniper:minDiscount", "18");
-  const [minSaleRatePct, setMinSaleRatePct] = useSessionState("sniper:minSaleRate", "20");
+  const [hotOnly, setHotOnly] = useSessionState("sniper:hotOnly:v2", false);
+  const [minProfitGold, setMinProfitGold] = useSessionState("sniper:minProfit:v2", "1");
+  const [minDiscountPct, setMinDiscountPct] = useSessionState("sniper:minDiscount:v2", "15");
+  const [minSaleRatePct, setMinSaleRatePct] = useSessionState("sniper:minSaleRate:v2", "15");
   const [maxBuyoutGold, setMaxBuyoutGold] = useSessionState("sniper:maxBuyout", "");
   const [sort, setSort] = useSessionState<SortKey>("sniper:sort", "profit");
   const [direction, setDirection] = useSessionState<"asc" | "desc">("sniper:dir", "desc");
@@ -171,11 +171,14 @@ export function SniperView({
   const stats = useMemo(() => {
     const epics = filtered.filter(d => d.quality >= 4).length;
     const weapons = filtered.filter(d => d.category === "weapon").length;
+    const hotCount = filtered.filter(d => d.tier === "hot").length;
+    const poolHotCount = deals.filter(d => !ignoredSet.has(d.id) && d.tier === "hot").length;
+    const poolTotalCount = deals.filter(d => !ignoredSet.has(d.id)).length;
     const avgDiscount = filtered.length
       ? Math.round(filtered.reduce((s, d) => s + d.discountPct, 0) / filtered.length)
       : 0;
-    return { epics, weapons, avgDiscount, best: filtered[0] ?? null };
-  }, [filtered]);
+    return { epics, weapons, hotCount, poolHotCount, poolTotalCount, avgDiscount, best: filtered[0] ?? null };
+  }, [filtered, deals, ignoredSet]);
 
   const toggleSort = (col: SortKey) => {
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
@@ -188,14 +191,26 @@ export function SniperView({
   const reset = () => {
     setSegment("all");
     setQuery("");
-    setHotOnly(true);
-    setMinProfitGold("2");
-    setMinDiscountPct("18");
-    setMinSaleRatePct("20");
+    setHotOnly(false);
+    setMinProfitGold("1");
+    setMinDiscountPct("15");
+    setMinSaleRatePct("15");
     setMaxBuyoutGold("");
     setSort("profit");
     setDirection("desc");
     setLimit(50);
+  };
+
+  const showAllPoolDeals = () => {
+    setSegment("all");
+    setQuery("");
+    setHotOnly(false);
+    setMinProfitGold("0.5");
+    setMinDiscountPct("12");
+    setMinSaleRatePct("0");
+    setMaxBuyoutGold("");
+    setSort("profit");
+    setDirection("desc");
   };
 
   const visible = filtered.slice(0, limit);
@@ -258,25 +273,34 @@ export function SniperView({
     setRareDir("desc");
   };
 
+  const dipsStats = useMemo(() => {
+    const visibleDips = historicalDips.filter(d => !ignoredSet.has(d.id));
+    const actionable = visibleDips.filter(
+      d => d.discountVs14dPct >= 20 && d.estProfit >= 500 && d.demand >= 10
+    );
+    const atLowCount = actionable.filter(d => d.isAt14dLow).length;
+    return {
+      visibleDips,
+      totalCount: visibleDips.length,
+      actionableCount: actionable.length,
+      atLowCount,
+      best: actionable[0] ?? visibleDips[0] ?? null
+    };
+  }, [historicalDips, ignoredSet]);
+
   const deStats = useMemo(() => {
     const visibleAh = disenchantSnipes.filter(d => !ignoredSet.has(d.id));
     const visibleCraft = craftDeShuffles.filter(d => !ignoredSet.has(d.id));
-    const bestAh = visibleAh[0] ?? null;
-    const bestCraft = visibleCraft[0] ?? null;
-    const shoppingStringDe = buildAuctionatorCappedShoppingList(
-      "VL Disenchant Sniper",
-      visibleAh.slice(0, 20).map(d => ({
-        name: d.name,
-        maxPriceCopper: Math.max(1, Math.floor(d.expectedDeNet * 0.90)),
-        quantity: 1
-      }))
-    );
+    const actionableAh = visibleAh.filter(d => d.profit >= 200 && d.roi >= 0.05);
+    const actionableCraft = visibleCraft.filter(d => d.profit >= 200 && d.roi >= 0.05);
+    const bestAh = actionableAh[0] ?? visibleAh[0] ?? null;
+    const bestCraft = actionableCraft[0] ?? visibleCraft[0] ?? null;
     return {
-      ahCount: visibleAh.length,
-      craftCount: visibleCraft.length,
+      visibleAh,
+      ahCount: actionableAh.length,
+      craftCount: actionableCraft.length,
       bestAh,
-      bestCraft,
-      shoppingStringDe
+      bestCraft
     };
   }, [disenchantSnipes, craftDeShuffles, ignoredSet]);
 
@@ -289,46 +313,56 @@ export function SniperView({
             ? "LIMITED-SUPPLY VENDOR SNIPES"
             : mode === "de"
               ? "CLASSIC DISENCHANT ARBITRAGE"
-              : "LIVE HORDE AH SNIPER"
+              : mode === "dips"
+                ? "14-DAY HISTORICAL DIPS"
+                : "LIVE HORDE AH SNIPER"
         }
         eyebrowRight={
           mode === "vendors"
             ? "RESPAWN TIMERS"
             : mode === "de"
               ? "DUST · ESSENCE · SHARDS"
-              : "BOE WEAPONS, EPICS & GEAR"
+              : mode === "dips"
+                ? "MATS, CONSUMABLES & RECIPES"
+                : "BOE WEAPONS, EPICS & GEAR"
         }
         title={
           mode === "vendors"
             ? "Rare Vendor Spawns"
             : mode === "de"
               ? "Disenchant Sniper"
-              : "AH Sniper"
+              : mode === "dips"
+                ? "14d Market Dips"
+                : "AH Sniper"
         }
         description={
           mode === "vendors"
             ? "Horde & Neutral vendors that only stock rare recipes periodically (1 in stock on a respawn timer). Check them when passing through capitals or run a /way snipe loop."
             : mode === "de"
               ? "Finds Horde AH gear and craftable greens/blues whose expected Disenchant value (dust, essences, shards −5% AH cut) beats buyout or craft cost."
-              : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
+              : mode === "dips"
+                ? "Finds fast-moving trade goods, consumables, and recipes trading well below their 14-day Horde median — with falling-knife protection."
+                : "Catches underpriced Horde BoE weapons, epics, and steady-selling gear right now — cross-checked against 24h price crashes, Horde median, and Alliance fair value to block fake wall traps."
         }
         accentRgba={
           mode === "vendors"
             ? "rgba(243,201,95,0.13)"
             : mode === "de"
               ? "rgba(181,137,247,0.16)"
-              : "rgba(198,125,247,0.13)"
+              : mode === "dips"
+                ? "rgba(143,212,148,0.13)"
+                : "rgba(198,125,247,0.13)"
         }
         actions={
           mode === "dips" ? (
             <button
               type="button"
-              disabled={!historicalDips.length}
+              disabled={!dipsStats.visibleDips.length}
               onClick={() =>
                 downloadCsv(
                   "vendor-ledger-14d-dips.csv",
                   ["item_id", "item", "horde_copper", "med14d_copper", "discount_pct", "profit_copper", "bw_copper", "sales_day"],
-                  historicalDips.map(d => [
+                  dipsStats.visibleDips.map(d => [
                     d.id,
                     d.name,
                     d.floor,
@@ -348,12 +382,12 @@ export function SniperView({
           ) : mode === "de" ? (
             <button
               type="button"
-              disabled={!disenchantSnipes.length}
+              disabled={!deStats.visibleAh.length}
               onClick={() =>
                 downloadCsv(
                   "vendor-ledger-de-sniper.csv",
                   ["item_id", "item", "type", "quality", "ilvl", "req_ench", "buy_copper", "de_net_copper", "profit_copper", "roi_pct", "primary_mat"],
-                  disenchantSnipes.map(d => [
+                  deStats.visibleAh.map(d => [
                     d.id,
                     d.name,
                     d.category,
@@ -503,7 +537,7 @@ export function SniperView({
               <TrendingDown className="w-3.5 h-3.5 text-[#8fd494]" />
               <span>14d Market Dips</span>
               <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-[#8fd494]/20 text-[#9ee0ad] tabular">
-                {historicalDips.length}
+                {dipsStats.actionableCount}
               </span>
             </button>
             <button
@@ -563,26 +597,28 @@ export function SniperView({
           <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-4">
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">14D MARKET DIPS</div>
-              <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{historicalDips.length.toLocaleString()}</div>
-              <div className="text-[11px] text-[#667080]">Fast mats &amp; consumables ≥15% below 14d med</div>
+              <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{dipsStats.actionableCount.toLocaleString()}</div>
+              <div className="text-[11px] text-[#667080]">
+                Fast ≥20% dips ({dipsStats.totalCount.toLocaleString()} in 15%+ pool)
+              </div>
             </div>
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">TOP DIP PROFIT</div>
               <div className="mt-1">
-                {historicalDips[0] ? (
-                  <Money value={historicalDips[0].estProfit} sign="+" tone="positive" />
+                {dipsStats.best ? (
+                  <Money value={dipsStats.best.estProfit} sign="+" tone="positive" />
                 ) : (
                   <span className="text-[#667080]">—</span>
                 )}
               </div>
               <div className="text-[11px] text-[#c5cbd6] truncate">
-                {historicalDips[0] ? `${historicalDips[0].name} (−${historicalDips[0].discountVs14dPct}%)` : "Loading 30d history"}
+                {dipsStats.best ? `${dipsStats.best.name} (−${dipsStats.best.discountVs14dPct}%)` : "Loading 30d history"}
               </div>
             </div>
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AT 14D LOW</div>
               <div className="text-[21px] font-bold text-[#ffdf8e] mt-0.5 tabular">
-                {historicalDips.filter(d => d.isAt14dLow).length}
+                {dipsStats.atLowCount}
               </div>
               <div className="text-[11px] text-[#667080]">Trading within 8% of 2-week bottom</div>
             </div>
@@ -608,7 +644,9 @@ export function SniperView({
                   <span className="text-[#667080]">—</span>
                 )}
               </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">{deStats.bestAh?.name || "Scanning live gear"}</div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {deStats.bestAh?.name || (loading ? "Scanning live gear…" : "No AH DE snipes right now")}
+              </div>
             </div>
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">CRAFT → DE SHUFFLES</div>
@@ -629,7 +667,7 @@ export function SniperView({
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">LIVE SNIPES</div>
               <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
               <div className="text-[11px] text-[#667080]">
-                {stats.epics} epics · {stats.weapons} weapons
+                {stats.hotCount} hot · {stats.epics} epics · {stats.weapons} weapons
               </div>
             </div>
             <div className="fv-stat-cell px-4 py-3">
@@ -637,7 +675,14 @@ export function SniperView({
               <div className="mt-1">
                 {stats.best ? <Money value={stats.best.profit} sign="+" tone="positive" /> : <span className="text-[#667080]">—</span>}
               </div>
-              <div className="text-[11px] text-[#c5cbd6] truncate">{stats.best?.name || "Scanning live listings"}</div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {stats.best?.name ||
+                  (loading && !deals.length
+                    ? "Scanning live listings…"
+                    : stats.poolTotalCount > 0
+                      ? `${stats.poolTotalCount} deals hidden by filters`
+                      : "No mispriced gear in current scan")}
+              </div>
             </div>
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">AVG DISCOUNT</div>
@@ -648,8 +693,8 @@ export function SniperView({
             </div>
             <div className="fv-stat-cell px-4 py-3">
               <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">ANTI-TRAP GUARD</div>
-              <div className="text-[16px] font-bold text-[#c67df7] mt-1">Alliance-capped</div>
-              <div className="text-[11px] text-[#667080]">≥2 listings · 5% Horde cut</div>
+              <div className="text-[16px] font-bold text-[#c67df7] mt-1">14d Med + Ally</div>
+              <div className="text-[11px] text-[#667080]">Deposit drag · 5% Horde cut</div>
             </div>
           </div>
         ) : (
@@ -1248,8 +1293,8 @@ export function SniperView({
             <span>Min profit (g)</span>
             <input
               type="number"
-              min={1}
-              step="1"
+              min={0.5}
+              step="0.5"
               value={minProfitGold}
               onChange={e => setMinProfitGold(e.target.value)}
               className="fv-inset w-16 h-8 px-2 rounded-[6px] text-[#f1efe9] tabular focus:outline-none"
@@ -1341,8 +1386,23 @@ export function SniperView({
                 </tr>
               ) : !visible.length ? (
                 <tr>
-                  <td colSpan={7} className="py-12 text-center text-sm text-[#909aa8]">
-                    No gear snipes match these filters. Try clearing Max buyout or toggling off Hot snipes only.
+                  <td colSpan={7} className="py-12 px-4 text-center text-sm text-[#909aa8]">
+                    <div className="space-y-2.5">
+                      <div>
+                        {stats.poolTotalCount > 0
+                          ? `No gear snipes match your current filters — ${stats.poolTotalCount} live deal${stats.poolTotalCount === 1 ? "" : "s"} (${stats.poolHotCount} Hot) exist in the current scan.`
+                          : "No mispriced liquid BoE gear found in the latest hourly Horde snapshot. Try 14d Market Dips, Disenchant Sniper, or load a fresh Auctionator.lua scan."}
+                      </div>
+                      {stats.poolTotalCount > 0 && (
+                        <button
+                          type="button"
+                          onClick={showAllPoolDeals}
+                          className="fv-btn-primary h-8 px-3.5 rounded-[7px] text-xs font-semibold cursor-pointer"
+                        >
+                          Show all {stats.poolTotalCount} live gear deals
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>
               ) : (
@@ -1458,10 +1518,15 @@ export function SniperView({
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">Est. net profit</div>
                                   <div className="mt-1"><Money value={deal.profit} sign="+" tone="positive" /></div>
+                                  {deal.estDepositDrag ? (
+                                    <div className="text-[10px] text-[#667080] mt-0.5">
+                                      after −<Money value={deal.estDepositDrag} size="sm" tone="muted" /> relist deposit
+                                    </div>
+                                  ) : null}
                                 </div>
                                 <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">Horde median</div>
-                                  <div className="mt-1"><Money value={deal.median || null} size="sm" tone="muted" /></div>
+                                  <div className="text-[10px] uppercase tracking-wider text-[#909aa8]">14d Horde med</div>
+                                  <div className="mt-1"><Money value={deal.histMed14d ?? (deal.median || null)} size="sm" tone="muted" /></div>
                                 </div>
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
@@ -1491,7 +1556,7 @@ export function SniperView({
                                   Umbral <ExternalLink className="w-3 h-3" />
                                 </a>
                                 <a
-                                  href={`https://www.wowhead.com/classic/item=${deal.id}`}
+                                  href={`https://www.wowhead.com/forever/item=${deal.id}`}
                                   target="_blank"
                                   rel="noopener noreferrer"
                                   className="fv-btn-ghost px-2.5 py-1.5 rounded-[6px] font-semibold inline-flex items-center gap-1"

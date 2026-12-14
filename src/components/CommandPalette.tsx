@@ -39,7 +39,7 @@ const VIEWS: { id: ViewId; label: string; desc: string }[] = [
   { id: "goal", label: "Gold goal", desc: "Character-tailored campaign & cooldown tracker" },
   { id: "ledger", label: "My Ledger", desc: "Real trade P&L log, open bag inventory & gold earned" },
   { id: "lookup", label: "Item lookup", desc: "Search every WoW Forever item & variant" },
-  { id: "watchlist", label: "Watchlist & Alerts", desc: "Starred items, 5m price alerts & hidden items" }
+  { id: "watchlist", label: "Watchlist & Alerts", desc: "Starred items, hourly AH price alerts & hidden items" }
 ];
 
 export function CommandPalette({

@@ -1,8 +1,5 @@
 import { useMemo, useState } from "react";
 import {
-  ArrowRight,
-  ChevronDown,
-  ChevronUp,
   Radio,
   ShieldAlert,
   ShieldCheck,
@@ -30,7 +27,7 @@ interface TransmuteArbRadarProps {
   bwMetaMap?: Map<number, BwHouseMeta> | null;
   loading: boolean;
   error: string;
-  onOpenCrossHouse: () => void;
+  onOpenCrossHouse?: () => void;
   onOpenLookup: (query: string) => void;
 }
 
@@ -59,14 +56,12 @@ export function TransmuteArbRadar({
   bwMetaMap,
   loading,
   error,
-  onOpenCrossHouse,
   onOpenLookup
 }: TransmuteArbRadarProps) {
   const [group, setGroup] = useState<"all" | RadarGroup>("all");
   const [arbOnly, setArbOnly] = useState(false);
   const [hideTraps, setHideTraps] = useState(true);
   const [showAll, setShowAll] = useState(false);
-  const [collapsed, setCollapsed] = useState(false);
 
   const allRows = useMemo(
     () => buildTransmuteRadar(houseScans, undefined, { historyMap, bwHistoryMap, bwMetaMap }),
@@ -145,36 +140,18 @@ export function TransmuteArbRadar({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {arbShoppingList && (
+        {arbShoppingList && (
+          <div className="flex flex-wrap items-center gap-2">
             <CopyButton text={arbShoppingList} label="Copy arb list" size="sm" />
-          )}
-          <button
-            type="button"
-            onClick={onOpenCrossHouse}
-            className="fv-btn-ghost h-8 px-3 rounded-[8px] text-xs font-semibold inline-flex items-center gap-1 cursor-pointer"
-          >
-            Full Cross-House
-            <ArrowRight className="w-3.5 h-3.5" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setCollapsed(c => !c)}
-            aria-label={collapsed ? "Expand transmute radar" : "Collapse transmute radar"}
-            className="fv-btn-ghost p-1.5 rounded-[7px] text-[#909aa8] hover:text-[#ffdf8e] cursor-pointer"
-          >
-            {collapsed ? <ChevronDown className="w-4 h-4" /> : <ChevronUp className="w-4 h-4" />}
-          </button>
-        </div>
+          </div>
+        )}
       </div>
 
-      {!collapsed && (
-        <>
-          {error && (
-            <div className="px-4 py-2 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
-              Cross-house snapshot note: {error}
-            </div>
-          )}
+      {error && (
+        <div className="px-4 py-2 text-xs bg-[#f07a62]/10 border-b border-[#f07a62]/25 text-[#f07a62]">
+          Cross-house snapshot note: {error}
+        </div>
+      )}
 
           {/* Filter pills */}
           <div className="px-4 sm:px-5 py-2.5 border-b border-[rgba(168,186,206,0.1)] flex flex-wrap items-center justify-between gap-2 bg-[#0f131a]/60">
@@ -395,8 +372,6 @@ export function TransmuteArbRadar({
               </button>
             </div>
           )}
-        </>
-      )}
     </section>
   );
 }

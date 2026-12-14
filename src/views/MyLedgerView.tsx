@@ -1,13 +1,10 @@
 import { useMemo, useState } from "react";
 import {
   AlertTriangle,
-  BookOpen,
   CheckCircle2,
   EyeOff,
   FileSpreadsheet,
   Plus,
-  Search,
-  Star,
   Trash2,
   Trophy
 } from "lucide-react";
@@ -16,8 +13,7 @@ import { DualHousePrice } from "../components/DualHousePrice.tsx";
 import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
-import type { ItemHistorySummary } from "../domain/history.ts";
-import type { PriceAlertRule } from "../domain/priceAlerts.ts";
+import type { BwHouseMeta } from "../domain/history.ts";
 import {
   computeNetTradeProfit,
   parseAccountingCsv,
@@ -26,15 +22,9 @@ import {
   type TradeHouse,
   type TradeStrategyTag
 } from "../domain/tradeLedger.ts";
-import type { HouseKey, LookupItem, VendorCatalog } from "../domain/types.ts";
-import { ItemLookupView } from "./ItemLookupView.tsx";
-import { WatchlistView } from "./WatchlistView.tsx";
-
-export type LedgerSubTab = "pnl" | "lookup" | "watchlist";
+import type { HouseKey, LookupItem } from "../domain/types.ts";
 
 interface MyLedgerViewProps {
-  subTab: LedgerSubTab;
-  onSubTabChange: (tab: LedgerSubTab) => void;
   trades: LedgerTrade[];
   summary: LedgerSummary;
   onAddTrade: (input: {
@@ -51,26 +41,11 @@ interface MyLedgerViewProps {
   onMarkSold: (tradeId: string, sellUnitCopper: number, sellHouse: TradeHouse) => void;
   onDeleteTrade: (tradeId: string) => void;
   onImportTrades: (trades: LedgerTrade[]) => void;
-  // Pass-through props for Item Lookup & Watchlist sub-tabs
   lookupItems: LookupItem[];
-  vendors: VendorCatalog | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
-  historyMap: Map<number, ItemHistorySummary> | null;
-  bwHistoryMap?: Map<number, ItemHistorySummary> | null;
-  bwMetaMap?: Map<number, import("../domain/history.ts").BwHouseMeta> | null;
-  hordeHouseId: number;
-  bwHouseId?: number;
-  honoredDiscount: boolean;
-  lookupQuery: string;
-  onLookupQueryChange: (q: string) => void;
-  watchlistIds: number[];
+  bwMetaMap?: Map<number, BwHouseMeta> | null;
   ignoredIds: number[];
-  watchlistSet: ReadonlySet<number>;
-  priceAlerts: Record<number, PriceAlertRule>;
-  onToggleWatchlist: (id: number) => void;
   onToggleIgnored: (id: number) => void;
-  onClearIgnored: () => void;
-  onSetPriceAlert: (itemId: number, rule: PriceAlertRule | null) => void;
 }
 
 function formatAge(ms: number): string {
@@ -81,8 +56,6 @@ function formatAge(ms: number): string {
 }
 
 export function MyLedgerView({
-  subTab,
-  onSubTabChange,
   trades,
   summary,
   onAddTrade,
@@ -90,24 +63,10 @@ export function MyLedgerView({
   onDeleteTrade,
   onImportTrades,
   lookupItems,
-  vendors,
   houseFloors,
-  historyMap,
-  bwHistoryMap,
   bwMetaMap,
-  hordeHouseId,
-  bwHouseId = 116,
-  honoredDiscount,
-  lookupQuery,
-  onLookupQueryChange,
-  watchlistIds,
   ignoredIds,
-  watchlistSet,
-  priceAlerts,
-  onToggleWatchlist,
-  onToggleIgnored,
-  onClearIgnored,
-  onSetPriceAlert
+  onToggleIgnored
 }: MyLedgerViewProps) {
   // Quick manual log form
   const [formName, setFormName] = useState("");
@@ -187,97 +146,12 @@ export function MyLedgerView({
 
   return (
     <div className="space-y-4">
-      {/* Sub-Tab Switcher */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="inline-flex items-center gap-1 p-1 rounded-[9px] bg-[#0e131b] border border-[rgba(168,186,206,0.14)]">
-          <button
-            type="button"
-            onClick={() => onSubTabChange("pnl")}
-            className={`px-3 py-1.5 rounded-[7px] text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-              subTab === "pnl"
-                ? "bg-[#f3c95f]/16 text-[#ffdf8e] border border-[#f3c95f]/35"
-                : "text-[#909aa8] hover:text-[#f1efe9] border border-transparent"
-            }`}
-          >
-            <BookOpen className="w-3.5 h-3.5" />
-            Profit &amp; Bags
-            {summary.openCount > 0 && (
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] bg-[#8fd494]/18 text-[#9ee0ad] tabular">
-                {summary.openCount}
-              </span>
-            )}
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSubTabChange("lookup")}
-            className={`px-3 py-1.5 rounded-[7px] text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-              subTab === "lookup"
-                ? "bg-[#f3c95f]/16 text-[#ffdf8e] border border-[#f3c95f]/35"
-                : "text-[#909aa8] hover:text-[#f1efe9] border border-transparent"
-            }`}
-          >
-            <Search className="w-3.5 h-3.5" />
-            Item Lookup
-          </button>
-
-          <button
-            type="button"
-            onClick={() => onSubTabChange("watchlist")}
-            className={`px-3 py-1.5 rounded-[7px] text-[12px] font-bold inline-flex items-center gap-1.5 cursor-pointer ${
-              subTab === "watchlist"
-                ? "bg-[#f3c95f]/16 text-[#ffdf8e] border border-[#f3c95f]/35"
-                : "text-[#909aa8] hover:text-[#f1efe9] border border-transparent"
-            }`}
-          >
-            <Star className="w-3.5 h-3.5" />
-            Watchlist &amp; Alerts
-            {watchlistIds.length > 0 && (
-              <span className="px-1.5 py-[1px] rounded-full text-[10px] bg-[#f3c95f]/18 text-[#ffdf8e] tabular">
-                {watchlistIds.length}
-              </span>
-            )}
-          </button>
-        </div>
-      </div>
-
-      {subTab === "lookup" ? (
-        <ItemLookupView
-          items={lookupItems}
-          vendors={vendors}
-          houseFloors={houseFloors}
-          historyMap={historyMap ?? undefined}
-          bwHistoryMap={bwHistoryMap ?? undefined}
-          bwMetaMap={bwMetaMap ?? undefined}
-          hordeHouseId={hordeHouseId}
-          bwHouseId={bwHouseId}
-          honoredDiscount={honoredDiscount}
-          query={lookupQuery}
-          onQueryChange={onLookupQueryChange}
-          watchlistSet={watchlistSet}
-          onToggleWatchlist={onToggleWatchlist}
-        />
-      ) : subTab === "watchlist" ? (
-        <WatchlistView
-          lookupItems={lookupItems}
-          vendors={vendors}
-          honoredDiscount={honoredDiscount}
-          watchlistIds={watchlistIds}
-          ignoredIds={ignoredIds}
-          priceAlerts={priceAlerts}
-          onToggleWatchlist={onToggleWatchlist}
-          onToggleIgnored={onToggleIgnored}
-          onClearIgnored={onClearIgnored}
-          onSetPriceAlert={onSetPriceAlert}
-        />
-      ) : (
-        <>
-          <DeskHero
+      <DeskHero
             icon={DESK_ICONS.ledger}
             eyebrow="Real Gold / Hour & Feedback Loop"
             eyebrowRight={`${summary.openCount} Open · ${summary.closedCount} Closed`}
             title="My Profit & Bags Ledger"
-            description="Track what you actually bought and sold. Proven winners get automatically prioritized in Run This Session; dead stock and losers can be muted in 1 click."
+            description="Track what you actually bought and sold across Gold Goal and Trade Now plays. Spot your proven gold printers and mute dead stock or losers in 1 click."
             accentRgba="rgba(143,212,148,0.12)"
             actions={
               <button
@@ -442,7 +316,7 @@ export function MyLedgerView({
               <section className="fv-panel p-3.5 space-y-2">
                 <h3 className="text-[12.5px] font-bold text-[#9ee0ad] flex items-center gap-1.5">
                   <Trophy className="w-3.5 h-3.5" />
-                  Proven Gold Printers (Boosted in Run Session)
+                  Proven Gold Printers (Gold Goal &amp; Trade Now)
                 </h3>
                 {summary.topWinners.length === 0 ? (
                   <p className="text-[11.5px] text-[#848e9c]">
@@ -501,7 +375,7 @@ export function MyLedgerView({
                               }`}
                             >
                               <EyeOff className="w-3 h-3" />
-                              {muted ? "Muted" : "Mute in Queue"}
+                              {muted ? "Muted" : "Mute Item"}
                             </button>
                           )}
                         </div>
@@ -538,7 +412,7 @@ export function MyLedgerView({
                   {openTrades.length === 0 ? (
                     <tr>
                       <td colSpan={5} className="py-8 text-center text-[#848e9c]">
-                        No open bag positions yet. Click <strong>Log Buy</strong> on any play in <strong>Run Session</strong> or add a buy above.
+                        No open bag positions yet. Log a buy from your <strong>Gold Goal</strong> or <strong>Trade Now</strong> runs above, or import a TSM / CSV log.
                       </td>
                     </tr>
                   ) : (
@@ -725,8 +599,6 @@ export function MyLedgerView({
               </div>
             </section>
           )}
-        </>
-      )}
     </div>
   );
 }

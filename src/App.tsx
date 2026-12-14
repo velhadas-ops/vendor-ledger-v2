@@ -44,7 +44,6 @@ import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
 import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
-import type { LedgerSubTab } from "./views/MyLedgerView.tsx";
 import { TradeNowView } from "./views/TradeNowView.tsx";
 
 const SniperView = lazy(() =>
@@ -113,7 +112,7 @@ const VIEW_TO_HASH: Record<ViewId, string> = {
 };
 
 function initialViewFromHash(): ViewId {
-  if (typeof window === "undefined") return "crafting";
+  if (typeof window === "undefined") return "trade";
   return HASH_TO_VIEW[location.hash] || "trade";
 }
 
@@ -149,7 +148,6 @@ export function App() {
   const [eventsRequestedTab, setEventsRequestedTab] = useState<"durotar" | null>(() =>
     typeof window !== "undefined" && location.hash === "#durotar-supply" ? "durotar" : null
   );
-  const [ledgerSub, setLedgerSub] = useState<LedgerSubTab>("pnl");
   const [lookupQuery, setLookupQuery] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [companionModalOpen, setCompanionModalOpen] = useState(false);
@@ -243,6 +241,7 @@ export function App() {
       market.opportunities.filter(
         i =>
           !ignoredSet.has(i.id) &&
+          i.demand >= 1 &&
           (!prefs.hideSpikes || i.anomaly.level !== "spike") &&
           (!prefs.hideAllianceVendors || !i.allianceOnlyVendor)
       ).length,
@@ -255,8 +254,8 @@ export function App() {
         route: "horde",
         minProfit: "0.25",
         minRoi: "5",
-        minDaily: "5",
-        maxStockDays: "5",
+        minDaily: "1",
+        maxStockDays: "14",
         hideGhostListings: true,
         ignoredIds: ignoredSet
       }).length,
@@ -342,9 +341,10 @@ export function App() {
     () =>
       buildDarkmoonMarketReport(market.activeScan ?? market.onlineScan, {
         historyMap: market.historyMap,
-        houseFloors: market.houseFloors
+        houseFloors: market.houseFloors,
+        bwMetaMap: market.bwMetaMap
       }),
-    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors]
+    [market.activeScan, market.onlineScan, market.historyMap, market.houseFloors, market.bwMetaMap]
   );
 
   const durotarReport = useMemo(
@@ -376,10 +376,10 @@ export function App() {
   const hotSniperCount = useMemo(
     () =>
       filterSniperDeals(sniperDeals, {
-        hotOnly: true,
-        minProfitGold: "2",
-        minDiscountPct: "18",
-        minSaleRatePct: "20",
+        hotOnly: false,
+        minProfitGold: "1",
+        minDiscountPct: "15",
+        minSaleRatePct: "15",
         ignoredIds: ignoredSet
       }).length,
     [sniperDeals, ignoredSet]
@@ -1022,6 +1022,8 @@ export function App() {
                 recipeLoading={market.recipeLoading}
                 recipeError={market.recipeError}
                 onlineScan={market.onlineScan}
+                activeScan={market.activeScan}
+                isLocalLiveScan={market.source === "local"}
                 houseScans={market.houseScans}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
@@ -1115,8 +1117,6 @@ export function App() {
 
             {view === "ledger" && (
               <MyLedgerView
-                subTab={ledgerSub}
-                onSubTabChange={setLedgerSub}
                 trades={prefs.tradeLedger}
                 summary={ledgerSummary}
                 onAddTrade={addLedgerTrade}
@@ -1124,24 +1124,10 @@ export function App() {
                 onDeleteTrade={deleteLedgerTrade}
                 onImportTrades={importLedgerTrades}
                 lookupItems={market.lookupItems}
-                vendors={market.vendors}
                 houseFloors={market.houseFloors}
-                historyMap={market.historyMap}
-                bwHistoryMap={market.bwHistoryMap}
                 bwMetaMap={market.bwMetaMap}
-                hordeHouseId={market.hordeHouseId}
-                bwHouseId={market.bwHouseId}
-                honoredDiscount={prefs.honoredDiscount}
-                lookupQuery={lookupQuery}
-                onLookupQueryChange={setLookupQuery}
-                watchlistIds={prefs.watchlistIds}
                 ignoredIds={prefs.ignoredIds}
-                watchlistSet={watchlistSet}
-                priceAlerts={prefs.priceAlerts}
-                onToggleWatchlist={toggleWatchlist}
                 onToggleIgnored={toggleIgnored}
-                onClearIgnored={clearIgnored}
-                onSetPriceAlert={setPriceAlert}
               />
             )}
 
@@ -1167,6 +1153,7 @@ export function App() {
               <WatchlistView
                 lookupItems={market.lookupItems}
                 vendors={market.vendors}
+                bwMetaMap={market.bwMetaMap}
                 honoredDiscount={prefs.honoredDiscount}
                 watchlistIds={prefs.watchlistIds}
                 ignoredIds={prefs.ignoredIds}

@@ -211,6 +211,36 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
       isBound = isBound
     }
   end
+  -- Protect Craftsman's Writs from ever being labeled "VENDOR IT"
+  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
+  if writDef then
+    local ev = ns.EvaluateCraftsmanWrit and ns:EvaluateCraftsmanWrit(writDef)
+    local reqNote = (ev and ev.gross)
+      and string.format("+%dr · %dx %s (Net %s)", ev.repGain, writDef.qty, writDef.req, ns:FormatMoney(ev.net))
+      or string.format("+%dr · Needs %dx %s", ns:GetWritRepGain(writDef), writDef.qty, writDef.req)
+    return {
+      id = itemId,
+      name = name,
+      quality = quality,
+      count = count,
+      verdict = "KEEP",
+      badge = "|cff0070ddWRIT (+" .. tostring(ns:GetWritRepGain(writDef)) .. "r)|r",
+      reason = reqNote,
+      sellback = eco.sellback,
+      vendorTotal = eco.sellback * count,
+      ahPrice = eco.ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
+      ahNet = (not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0,
+      ahNetTotal = ((not isBound and eco.ahPrice and eco.ahPrice > 0) and math.floor(eco.ahPrice * 0.95) or 0) * count,
+      deValue = 0,
+      deTotal = 0,
+      bestTotal = (eco.ahPrice or eco.sellback or 0) * count,
+      gainVsVendor = 0,
+      isBound = isBound
+    }
+  end
   local sellback = eco.sellback
   local ahPrice = eco.ahPrice
   local ahNet = (not isBound and ahPrice and ahPrice > 0) and math.floor(ahPrice * 0.95) or 0
@@ -569,8 +599,9 @@ function ns:GetBagSellbackFlips()
       if id and count and count > 0 and not hasNoValue and not bound and not isBagSlotQuestItem(bag, slot) then
         local eco = getCachedItemEconomics(id, quality)
         local isWaylaidCrate = ns.Data and ns.Data.WaylaidCratesById and ns.Data.WaylaidCratesById[id]
-        -- Trade Goods (classID == 7) only, quality 1-2, never Waylaid Crates, where NPC sellback strictly beats AH floor
-        if not isWaylaidCrate and eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
+        local isCraftsmanWrit = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[id]
+        -- Trade Goods (classID == 7) only, quality 1-2, never Waylaid Crates or Writs, where NPC sellback strictly beats AH floor
+        if not isWaylaidCrate and not isCraftsmanWrit and eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
            and eco.sellback and eco.sellback > 0
            and eco.ahPrice and eco.ahPrice > 0 and eco.sellback > eco.ahPrice then
           local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil

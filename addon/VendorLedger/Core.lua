@@ -1,6 +1,6 @@
 local ADDON_NAME, ns = ...
 ns.ADDON_NAME = ADDON_NAME
-ns.VERSION = "2.2.1"
+ns.VERSION = "2.3.0"
 
 local GOLD_COLOR = "|cffffd100"
 local SILVER_COLOR = "|cffc7c7cf"
@@ -297,34 +297,6 @@ function ns:SetRareCheck(itemId, status)
   if ns.RefreshUI then ns:RefreshUI() end
 end
 
--- Character professions snapshot (Classic Era / Forever SkillLines API).
-function ns:GetPlayerProfessions()
-  local profs = {}
-  local knownNames = {
-    Alchemy = true, Blacksmithing = true, Enchanting = true, Engineering = true,
-    Leatherworking = true, Tailoring = true, Cooking = true, ["First Aid"] = true, Mining = true
-  }
-  if GetNumSkillLines and GetSkillLineInfo then
-    for i = 1, GetNumSkillLines() do
-      local name, isHeader, _, rank, _, _, maxRank = GetSkillLineInfo(i)
-      if not isHeader and name and knownNames[name] then
-        table.insert(profs, { name = name, rank = rank or 0, maxRank = maxRank or 300 })
-      end
-    end
-  elseif GetProfessions and GetProfessionInfo then
-    local p1, p2, _, _, cooking, firstAid = GetProfessions()
-    for _, idx in ipairs({ p1, p2, cooking, firstAid }) do
-      if idx then
-        local name, _, rank, maxRank = GetProfessionInfo(idx)
-        if name and knownNames[name] then
-          table.insert(profs, { name = name, rank = rank or 0, maxRank = maxRank or 300 })
-        end
-      end
-    end
-  end
-  return profs
-end
-
 -- Cooldown check (reads live spell cooldown when known, falls back to manual DB).
 function ns:GetCooldownStatus(cd)
   local remaining = 0
@@ -449,6 +421,10 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
   elseif cmd == "sellback" or cmd == "ah" or cmd == "snipe" then
     ns:OpenTab("sellback")
   elseif cmd == "crates" or cmd == "crate" or cmd == "rep" or cmd == "durotar" or cmd == "favor" then
+    if ns.SetCratesSubView then ns:SetCratesSubView("crates") end
+    ns:OpenTab("crates")
+  elseif cmd == "writs" or cmd == "writ" or cmd == "quest" or cmd == "quests" then
+    if ns.SetCratesSubView then ns:SetCratesSubView("writs") end
     ns:OpenTab("crates")
   elseif cmd == "badges" or cmd == "overlay" or cmd == "overlays" then
     VendorLedgerDB.bagOverlays = not (VendorLedgerDB.bagOverlays ~= false)
@@ -465,7 +441,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       ns:SetWaypoint("The Barrens", 42.0, 34.0, "Durotar Supply Camp (Kurvelk & Vendors)", 1413)
       return
     elseif target == "cloth" or target == "orgcloth" then
-      ns:SetWaypoint("Orgrimmar", 63.5, 51.1, "Vehena (Orgrimmar Cloth Quartermaster)", 1454)
+      ns:SetWaypoint("Orgrimmar", 63.5, 51.1, "Rashona Straglash (Orgrimmar Cloth QM)", 1454)
       return
     end
     local map = {
@@ -482,7 +458,7 @@ SlashCmdList["VENDORLEDGER"] = function(msg)
       ns:Print("Usage: /vl way durotar | cloth | org | uc | bb | everlook | moonglade")
     end
   else
-    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl crates · /vl badges · /vl rare · /vl cd · /vl way <durotar|cloth|org|uc|bb|everlook|moonglade>")
+    ns:Print("Commands: /vl · /vl bags · /vl sellback · /vl crates · /vl writs · /vl badges · /vl rare · /vl cd · /vl way <durotar|cloth|org|uc|bb|everlook|moonglade>")
   end
 end
 

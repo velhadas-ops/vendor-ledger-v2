@@ -102,6 +102,9 @@ function shortSellabilityHint(deal: CrossHouseDeal): string {
     }
     return `${deal.sellAuctions} BW listings`;
   }
+  if (deal.sellAuctions === 0) {
+    return `Unlisted ${CROSS_HOUSES[deal.sellHouse]} · 14d med`;
+  }
   return `${CROSS_HOUSES[deal.sellHouse]} AH · ${deal.sellAuctions} listed`;
 }
 
@@ -128,8 +131,8 @@ export function CrossHouseView({
   const deferredQuery = useDeferredValue(query);
   const [minProfit, setMinProfit] = useSessionState("cross:minProfit", "0.25");
   const [minRoi, setMinRoi] = useSessionState("cross:minRoi", "5");
-  const [minDaily, setMinDaily] = useSessionState("cross:minDaily", "5");
-  const [maxStockDays, setMaxStockDays] = useSessionState("cross:maxStock", "5");
+  const [minDaily, setMinDaily] = useSessionState("cross:minDaily:v2", "1");
+  const [maxStockDays, setMaxStockDays] = useSessionState("cross:maxStock:v2", "14");
   const [hideGhostListings, setHideGhostListings] = useSessionState("cross:hideGhost", true);
   const [verifiedOnly, setVerifiedOnly] = useSessionState("cross:verifiedOnly", false);
   const [sort, setSort] = useSessionState<SortKey>("cross:sort", "profit");
@@ -195,10 +198,11 @@ export function CrossHouseView({
     const allForFilters = filterCrossHouseDeals(deals, {
       query: deferredQuery,
       route,
+      itemKind,
       minProfit,
       minRoi,
-      minDaily,
-      maxStockDays,
+      minDaily: effectiveMinDaily,
+      maxStockDays: effectiveMaxStock,
       hideGhostListings: false,
       verifiedOnly: false,
       ignoredIds: ignoredSet
@@ -210,7 +214,57 @@ export function CrossHouseView({
       else if (d.sellability === "ghost") ghost++;
     }
     return { verified, ghost, total: allForFilters.length };
-  }, [deals, deferredQuery, route, minProfit, minRoi, minDaily, maxStockDays, ignoredSet]);
+  }, [
+    deals,
+    deferredQuery,
+    route,
+    itemKind,
+    minProfit,
+    minRoi,
+    effectiveMinDaily,
+    effectiveMaxStock,
+    ignoredSet
+  ]);
+
+  const routeCounts = useMemo(() => {
+    const matching = filterCrossHouseDeals(deals, {
+      query: deferredQuery,
+      route: "all",
+      itemKind,
+      minProfit,
+      minRoi,
+      minDaily: effectiveMinDaily,
+      maxStockDays: effectiveMaxStock,
+      hideGhostListings,
+      verifiedOnly,
+      ignoredIds: ignoredSet
+    });
+    const counts: Record<string, number> = {
+      all: matching.length,
+      horde: 0,
+      "horde-neutral": 0,
+      "neutral-horde": 0,
+      "alliance-neutral": 0,
+      "neutral-alliance": 0
+    };
+    for (const d of matching) {
+      const rKey = `${d.buyHouse}-${d.sellHouse}`;
+      if (rKey in counts) counts[rKey]++;
+      if (d.buyHouse === "horde" || d.sellHouse === "horde") counts.horde++;
+    }
+    return counts;
+  }, [
+    deals,
+    deferredQuery,
+    itemKind,
+    minProfit,
+    minRoi,
+    effectiveMinDaily,
+    effectiveMaxStock,
+    hideGhostListings,
+    verifiedOnly,
+    ignoredSet
+  ]);
 
   const toggleSort = (col: SortKey) => {
     if (sort === col) setDirection(d => (d === "asc" ? "desc" : "asc"));
@@ -221,12 +275,13 @@ export function CrossHouseView({
   };
 
   const reset = () => {
+    setItemKind("all");
     setRoute("horde");
     setQuery("");
     setMinProfit("0.25");
     setMinRoi("5");
-    setMinDaily("5");
-    setMaxStockDays("5");
+    setMinDaily("1");
+    setMaxStockDays("14");
     setHideGhostListings(true);
     setVerifiedOnly(false);
     setSort("profit");
@@ -388,7 +443,6 @@ export function CrossHouseView({
           bwMetaMap={bwMetaMap}
           loading={loading}
           error={error}
-          onOpenCrossHouse={() => setDeskTab("routes")}
           onOpenLookup={onOpenLookup}
         />
       ) : (
@@ -402,18 +456,24 @@ export function CrossHouseView({
             ["all", "All routes"],
             ["alliance-neutral", "Alliance → Blackwater"],
             ["neutral-alliance", "Blackwater → Alliance"]
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setRoute(key)}
-              className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold cursor-pointer ${
-                route === key ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ].map(([key, label]) => {
+            const count = routeCounts[key] ?? 0;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setRoute(key)}
+                className={`h-[34px] px-3 rounded-[8px] font-ui text-[12.5px] font-semibold inline-flex items-center gap-1.5 cursor-pointer ${
+                  route === key ? "fv-pill-active" : "fv-pill"
+                }`}
+              >
+                <span>{label}</span>
+                <span className="px-1.5 py-0.5 rounded bg-black/25 text-[10.5px] tabular leading-none">
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">

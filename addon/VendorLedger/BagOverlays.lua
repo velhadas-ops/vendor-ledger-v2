@@ -101,6 +101,21 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
     return
   end
 
+  -- Craftsman's Writ quick Rep badge (O(1) hash lookup)
+  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
+  if writDef then
+    local ov = getOrCreateSlotOverlay(button)
+    if ov then
+      local done = ns.IsWritDoneToday and ns:IsWritDoneToday(writDef)
+      ov.border:SetVertexColor(0.25, 0.60, 0.96, done and 0.35 or 0.60)
+      ov.border:Show()
+      local rep = ns.GetWritRepGain and ns:GetWritRepGain(writDef) or writDef.rep
+      ov.tag:SetText(done and "|cff7fd693DONE|r" or ("|cff7ec8e3+" .. tostring(rep) .. "r|r"))
+      ov.tag:Show()
+    end
+    return
+  end
+
   local info = ns:AnalyzeItemExit(itemId, count or 1, isBound == true, quality, itemLink)
   if not info then
     hideOverlay(button)

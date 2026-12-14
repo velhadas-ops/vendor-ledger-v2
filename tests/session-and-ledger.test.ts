@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { buildCrossHouseDeals } from "../src/domain/crossHouse.ts";
 import { buildDurotarSupplyReport, getDurotarFavorInfo } from "../src/domain/durotarSupply.ts";
 import { buildBwMetaMap, buildHistoryMap, computeHouseActivity, type BulkHistoryFeed } from "../src/domain/history.ts";
-import { buildSessionQueue } from "../src/domain/sessionQueue.ts";
 import {
   closeLedgerTrade,
   computeNetTradeProfit,
@@ -10,8 +9,7 @@ import {
   parseAccountingCsv,
   summarizeTradeLedger
 } from "../src/domain/tradeLedger.ts";
-import type { SniperDeal } from "../src/domain/sniper.ts";
-import type { CraftingDeal, CrossHouseDeal, HouseKey } from "../src/domain/types.ts";
+import type { HouseKey } from "../src/domain/types.ts";
 
 describe("tradeLedger P&L and feedback loop", () => {
   it("calculates exact net profit after 5% Horde, 15% BW, and 0% vendor cuts", () => {
@@ -70,229 +68,7 @@ describe("tradeLedger P&L and feedback loop", () => {
   });
 });
 
-describe("sessionQueue capital allocator & Auctionator exporter", () => {
-  const sampleCraft: CraftingDeal = {
-    id: 1,
-    productId: 13452,
-    name: "Elixir of the Mongoose",
-    category: "crafted",
-    icon: "inv_potion_32",
-    quality: 1,
-    recipeName: "Elixir of the Mongoose",
-    recipeId: 1,
-    spell: 17556,
-    profession: "alchemy",
-    skill: 280,
-    taughtBy: [],
-    taughtByNames: [],
-    yieldQty: 1,
-    cooldownHours: null,
-    cooldownDays: null,
-    materials: [
-      {
-        id: 13465,
-        name: "Mountain Silversage",
-        icon: "",
-        quantity: 2,
-        unitPrice: 12_000,
-        ahUnitPrice: 12_000,
-        vendorUnitPrice: null,
-        priceSource: "ah",
-        subtotal: 24_000,
-        listedQty: 100,
-        missingReason: ""
-      },
-      {
-        id: 13466,
-        name: "Plaguebloom",
-        icon: "",
-        quantity: 2,
-        unitPrice: 10_000,
-        ahUnitPrice: 10_000,
-        vendorUnitPrice: null,
-        priceSource: "ah",
-        subtotal: 20_000,
-        listedQty: 100,
-        missingReason: ""
-      }
-    ],
-    usesVendorReagent: false,
-    cost: 44_000,
-    floor: 60_000,
-    market: 60_000,
-    vendorSellValue: 500,
-    vendorBeatsAh: false,
-    gross: 60_000,
-    net: 57_000,
-    profit: 13_000,
-    roi: 13_000 / 44_000,
-    demand: 80,
-    saleRate: 0.45,
-    stockQty: 120,
-    stockSource: "online",
-    stockDays: 1.5,
-    dailyPotential: 13_000 * 80,
-    cutPercent: 5,
-    house: "horde",
-    deposit24h: 150,
-    anomaly: { level: "ok", ratio: 1, reason: "" }
-  };
-
-  const sampleBwArb: CrossHouseDeal = {
-    id: 14344,
-    name: "Large Brilliant Shard",
-    category: "supplies",
-    icon: "inv_enchant_shardbrilliantlarge",
-    quality: 3,
-    buyHouse: "neutral",
-    sellHouse: "horde",
-    buy: 50_000,
-    resale: 80_000,
-    resaleAfterCut: 76_000,
-    cutPercent: 5,
-    profit: 26_000,
-    roi: 0.52,
-    demand: 25,
-    stockQty: 30,
-    stockDays: 1.2,
-    buyQty: 8,
-    buyAuctions: 4,
-    sellAuctions: 12,
-    saleRate: 0.4,
-    market: 80_000,
-    avgSale: 78_000,
-    otherFactionHouse: "alliance",
-    otherFactionFloor: 75_000,
-    buyerSavings: 5_000,
-    sellability: "verified",
-    sellabilityReason: "Active Horde demand",
-    deposit24h: 0,
-    prices: { horde: 80_000, neutral: 50_000, alliance: 75_000 }
-  };
-
-  const sampleSnipe: SniperDeal = {
-    id: 5555,
-    name: "Fast BoE Sword",
-    icon: "",
-    quality: 3,
-    itemLevel: 52,
-    reqLevel: 47,
-    category: "weapon",
-    floor: 40_000,
-    market: 100_000,
-    median: 100_000,
-    targetResale: 100_000,
-    netResale: 95_000,
-    profit: 55_000,
-    roi: 1.375,
-    discountPct: 60,
-    change24: -40,
-    demand: 5,
-    saleRate: 0.35,
-    auctions: 1,
-    qty: 1,
-    stockDays: 0.2,
-    allianceFloor: 95_000,
-    tier: "hot",
-    reason: "60% under fair value"
-  };
-
-  it("allocates plays within budget, excludes hourly snipes by default, and builds capped Auctionator lists", () => {
-    const houseFloors = new Map<number, Partial<Record<HouseKey, number>>>([
-      [13452, { horde: 60_000, neutral: 58_000 }],
-      [14344, { horde: 80_000, neutral: 50_000 }]
-    ]);
-
-    const res = buildSessionQueue(
-      {
-        craftingDeals: [sampleCraft],
-        crossHouseDeals: [sampleBwArb],
-        opportunities: [],
-        darkmoonReport: null,
-        historicalDips: [],
-        sniperDeals: [sampleSnipe],
-        reverseOpportunities: [],
-        historyMap: null,
-        houseFloors
-      },
-      {
-        budgetGold: 200,
-        useBlackwater: true,
-        myProfessions: { alchemy: 300 },
-        isLocalLiveScan: false
-      }
-    );
-
-    expect(res.allocatedCostCopper).toBeLessThanOrEqual(200 * 10_000);
-    expect(res.plays.map(p => p.itemId)).toContain(13452);
-    expect(res.plays.map(p => p.itemId)).toContain(14344);
-    expect(res.plays.map(p => p.itemId)).not.toContain(5555);
-    expect(res.skippedLiveOnlyCount).toBe(1);
-    expect(res.hordeShoppingList).toContain("Mountain Silversage");
-    expect(res.bwShoppingList).toContain("Large Brilliant Shard");
-  });
-
-  it("includes live BoE snipes when isLocalLiveScan is active", () => {
-    const res = buildSessionQueue(
-      {
-        craftingDeals: [],
-        crossHouseDeals: [],
-        opportunities: [],
-        darkmoonReport: null,
-        historicalDips: [],
-        sniperDeals: [sampleSnipe],
-        reverseOpportunities: [],
-        historyMap: null,
-        houseFloors: new Map()
-      },
-      {
-        budgetGold: 200,
-        useBlackwater: false,
-        myProfessions: {},
-        isLocalLiveScan: true
-      }
-    );
-
-    expect(res.skippedLiveOnlyCount).toBe(0);
-    expect(res.plays.map(p => p.itemId)).toContain(5555);
-  });
-
-  it("never leaks neutral -> alliance routes into a Horde player's Session Queue", () => {
-    const allianceOnlyRoute: CrossHouseDeal = {
-      ...sampleBwArb,
-      id: 255729,
-      name: "Manual: Major Healing Potion",
-      buyHouse: "neutral",
-      sellHouse: "alliance",
-      buy: 70_099,
-      resale: 179_999,
-      resaleAfterCut: 170_999,
-      profit: 100_900,
-      roi: 1.44,
-      prices: { horde: 29_995, neutral: 70_099, alliance: 179_999 }
-    };
-    const res = buildSessionQueue(
-      {
-        craftingDeals: [],
-        crossHouseDeals: [allianceOnlyRoute],
-        opportunities: [],
-        darkmoonReport: null,
-        historicalDips: [],
-        sniperDeals: [],
-        reverseOpportunities: [],
-        historyMap: null,
-        houseFloors: new Map([[255729, { horde: 29_995, neutral: 70_099, alliance: 179_999 }]])
-      },
-      {
-        budgetGold: 500,
-        useBlackwater: true,
-        myProfessions: {},
-        isLocalLiveScan: false
-      }
-    );
-    expect(res.plays.map(p => p.itemId)).not.toContain(255729);
-  });
-
+describe("Blackwater house activity & Cross-House gear eligibility", () => {
   it("classifies Blackwater house activity separately from shared region volume and flags dead/thin BW", () => {
     const startSec = Math.floor(Date.UTC(2026, 10, 20) / 1000);
     const days = Array.from({ length: 14 }, (_, i) => startSec + i * 86400);
@@ -347,14 +123,16 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(bwMeta.get(14344)?.hasRealBuyers).toBe(true);
     expect(bwMeta.get(14344)?.tier).toBe("active");
 
-    // Verify Rare/Epic non-suffixed BoE Gear (cls=2/4, q>=3) is included in Cross-House arbitrage while green gear (q=2) stays excluded
+    // Verify fixed-stat Uncommon/Rare/Epic non-suffixed BoE Gear (cls=2/4, q>=2) is included while white gear (q=1) & suffixed greens stay excluded
     const gearDeals = buildCrossHouseDeals({
       horde: {
         ts,
         fields,
         rows: [
           [16713, "", "", "Shadowcraft Belt", 4, "", 3, 330_000, 330_000, 26, 26, 29.2, 0.45],
-          [9991, "", "", "Random Green Pants", 4, "", 2, 50_000, 50_000, 5, 5, 10, 0.4]
+          [9991, "", "", "Fixed-Stat Green Pants", 4, "", 2, 50_000, 50_000, 5, 5, 10, 0.4],
+          [9992, "", "of the Bear", "Random Suffix Green Pants", 4, "", 2, 50_000, 50_000, 5, 5, 10, 0.4],
+          [9993, "", "", "White Vendor Pants", 4, "", 1, 50_000, 50_000, 5, 5, 10, 0.4]
         ]
       },
       neutral: {
@@ -362,7 +140,9 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
         fields,
         rows: [
           [16713, "", "", "Shadowcraft Belt", 4, "", 3, 83_000, 83_000, 4, 4, 29.2, 0.45],
-          [9991, "", "", "Random Green Pants", 4, "", 2, 10_000, 10_000, 2, 2, 10, 0.4]
+          [9991, "", "", "Fixed-Stat Green Pants", 4, "", 2, 10_000, 10_000, 2, 2, 10, 0.4],
+          [9992, "", "of the Bear", "Random Suffix Green Pants", 4, "", 2, 10_000, 10_000, 2, 2, 10, 0.4],
+          [9993, "", "", "White Vendor Pants", 4, "", 1, 10_000, 10_000, 2, 2, 10, 0.4]
         ]
       },
       alliance: {
@@ -370,7 +150,9 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
         fields,
         rows: [
           [16713, "", "", "Shadowcraft Belt", 4, "", 3, 280_000, 280_000, 20, 20, 29.2, 0.45],
-          [9991, "", "", "Random Green Pants", 4, "", 2, 40_000, 40_000, 3, 3, 10, 0.4]
+          [9991, "", "", "Fixed-Stat Green Pants", 4, "", 2, 40_000, 40_000, 3, 3, 10, 0.4],
+          [9992, "", "of the Bear", "Random Suffix Green Pants", 4, "", 2, 40_000, 40_000, 3, 3, 10, 0.4],
+          [9993, "", "", "White Vendor Pants", 4, "", 1, 40_000, 40_000, 3, 3, 10, 0.4]
         ]
       }
     });
@@ -378,52 +160,15 @@ describe("sessionQueue capital allocator & Auctionator exporter", () => {
     expect(belt).toBeDefined();
     expect(belt?.isGear).toBe(true);
     expect(belt?.sellability).toBe("verified");
-    expect(gearDeals.find(d => d.id === 9991)).toBeUndefined();
+    const fixedGreen = gearDeals.find(d => d.id === 9991 && d.buyHouse === "neutral" && d.sellHouse === "horde");
+    expect(fixedGreen).toBeDefined();
+    expect(fixedGreen?.isGear).toBe(true);
+    expect(gearDeals.find(d => d.id === 9992)).toBeUndefined();
+    expect(gearDeals.find(d => d.id === 9993)).toBeUndefined();
   });
+});
 
-  it("caps cooldown crafts (Mooncloth 96h CD) to qty 1 in Run Session instead of 20x demand", () => {
-    const mooncloth: CraftingDeal = {
-      ...sampleCraft,
-      id: 14342,
-      productId: 14342,
-      name: "Mooncloth",
-      recipeName: "Mooncloth",
-      profession: "tailoring",
-      cooldownHours: 96,
-      cooldownDays: 4,
-      cost: 20_598,
-      floor: 667_076,
-      gross: 667_076,
-      net: 633_722,
-      profit: 613_124,
-      roi: 29.7,
-      demand: 80
-    };
-    const res = buildSessionQueue(
-      {
-        craftingDeals: [mooncloth],
-        crossHouseDeals: [],
-        opportunities: [],
-        darkmoonReport: null,
-        historicalDips: [],
-        sniperDeals: [],
-        reverseOpportunities: [],
-        historyMap: null,
-        houseFloors: new Map([[14342, { horde: 667_076 }]])
-      },
-      {
-        budgetGold: 200,
-        useBlackwater: false,
-        myProfessions: {},
-        isLocalLiveScan: false
-      }
-    );
-    const play = res.plays.find(p => p.itemId === 14342)!;
-    expect(play).toBeDefined();
-    expect(play.qty).toBe(1);
-    expect(play.actionStep).toContain("1× (4d CD)");
-  });
-
+describe("Durotar Supply & Rep report", () => {
   it("builds Durotar Supply & Rep report with Favor costs, live crates/writs, and Orgrimmar cloth math", () => {
     expect(getDurotarFavorInfo("Runecloth Reagent Bag", "tailoring")).toEqual({
       favorCost: 60,

@@ -1,4 +1,4 @@
-import { Fragment, useDeferredValue, useMemo, useState } from "react";
+import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Download,
@@ -51,6 +51,8 @@ interface CraftingViewProps {
   recipeLoading: boolean;
   recipeError: string;
   onlineScan: AuctionScan | null;
+  activeScan?: AuctionScan | null;
+  isLocalLiveScan?: boolean;
   houseScans: HouseScans | null;
   houseFloors: Map<number, Partial<Record<HouseKey, number>>>;
   historyMap?: Map<number, ItemHistorySummary>;
@@ -459,6 +461,8 @@ export function CraftingView({
   recipeLoading,
   recipeError,
   onlineScan,
+  activeScan,
+  isLocalLiveScan,
   houseScans,
   houseFloors,
   historyMap,
@@ -494,9 +498,22 @@ export function CraftingView({
   const [limit, setLimit] = useState(60);
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
+  const prevLocalActiveRef = useRef(false);
+  const localActive = Boolean(isLocalLiveScan && localScan);
+  useEffect(() => {
+    if (localActive && !prevLocalActiveRef.current) {
+      setHouse("local");
+    } else if (!localActive && prevLocalActiveRef.current && house === "local") {
+      setHouse("horde");
+    }
+    prevLocalActiveRef.current = localActive;
+  }, [localActive, house, setHouse]);
+
   const selectedScan =
     house === "horde"
-      ? onlineScan
+      ? isLocalLiveScan === undefined
+        ? activeScan ?? onlineScan
+        : onlineScan
       : house === "local"
         ? localScan
         : houseScans?.[house] ?? null;

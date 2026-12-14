@@ -59,8 +59,15 @@ export function ReverseFlipsView({
   const [direction, setDirection] = useSessionState<"asc" | "desc">("reverse:dir", "desc");
   const [limit, setLimit] = useState(50);
   const [expandedId, setExpandedId] = useState<number | null>(null);
-  // Persisted shopping basket: maps itemId -> chosen quantity
-  const [basket, setBasket] = useSessionState<Record<number, number>>("reverse:basket", {});
+  // Persisted shopping basket scoped per house: maps itemId -> chosen quantity
+  const [hordeBasket, setHordeBasket] = useSessionState<Record<number, number>>("reverse:basket:horde", {});
+  const [bwBasket, setBwBasket] = useSessionState<Record<number, number>>("reverse:basket:neutral", {});
+  const basket = buyHouse === "neutral" ? bwBasket : hordeBasket;
+  const setBasket = buyHouse === "neutral" ? setBwBasket : setHordeBasket;
+  const isBw = buyHouse === "neutral";
+  const hordeTabCount = useMemo(() => items.filter(i => !ignoredSet.has(i.id)).length, [items, ignoredSet]);
+  const bwTabCount = useMemo(() => bwItems.filter(i => !ignoredSet.has(i.id)).length, [bwItems, ignoredSet]);
+  const activeTotalCount = isBw ? bwTabCount : hordeTabCount;
 
   const filtered = useMemo(
     () =>
@@ -172,27 +179,27 @@ export function ReverseFlipsView({
   const basketShoppingList = useMemo(
     () =>
       buildAuctionatorCappedShoppingList(
-        "VL AH to Vendor Buy",
+        isBw ? "VL BW AH to Vendor Buy" : "VL AH to Vendor Buy",
         basketEntries.map(e => ({
           name: e.item.name,
           maxPriceCopper: Math.max(1, e.item.sell - 1),
           quantity: e.qty
         }))
       ),
-    [basketEntries]
+    [basketEntries, isBw]
   );
 
   const snipeShoppingList = useMemo(
     () =>
       buildAuctionatorCappedShoppingList(
-        "AH to Vendor Snipes",
+        isBw ? "BW AH to Vendor Snipes" : "AH to Vendor Snipes",
         filtered.slice(0, 25).map(i => ({
           name: i.name,
           maxPriceCopper: Math.max(1, i.sell - 1),
           quantity: i.qty
         }))
       ),
-    [filtered]
+    [filtered, isBw]
   );
 
   return (
@@ -200,9 +207,13 @@ export function ReverseFlipsView({
       <DeskHero
         icon={DESK_ICONS.reverse}
         eyebrow="INSTANT VENDOR SELLBACK"
-        eyebrowRight="EU PVP HORDE"
+        eyebrowRight={isBw ? "EU PVP BLACKWATER (BW)" : "EU PVP HORDE"}
         title="AH to vendor"
-        description="Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game."
+        description={
+          isBw
+            ? "Blackwater (neutral) AH listings priced below their verified WoW Forever client vendor sellback price. 0% buyer fee & 0% vendor cut — instant risk-free copper once verified in game."
+            : "Horde AH listings priced below their verified WoW Forever client vendor sellback price. Zero AH cut — instant risk-free copper once verified in game."
+        }
         accentRgba="rgba(240,154,98,0.12)"
         actions={
           <>
@@ -222,7 +233,7 @@ export function ReverseFlipsView({
               disabled={!filtered.length}
               onClick={() =>
                 downloadCsv(
-                  "vendor-ledger-ah-to-vendor.csv",
+                  isBw ? "vendor-ledger-bw-ah-to-vendor.csv" : "vendor-ledger-ah-to-vendor.csv",
                   ["item_id", "item", "class", "ah_buyout_copper", "vendor_sell_copper", "profit_unit_copper", "qty", "roi_pct"],
                   filtered.map(i => [i.id, i.name, i.itemClass, i.ah, i.sell, i.profit, i.qty, Math.round(i.roi * 100)])
                 )
@@ -239,7 +250,7 @@ export function ReverseFlipsView({
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">REVERSE FLIPS</div>
             <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{filtered.length.toLocaleString()}</div>
-            <div className="text-[11px] text-[#667080]">{activeItems.length.toLocaleString()} total below sellback</div>
+            <div className="text-[11px] text-[#667080]">{activeTotalCount.toLocaleString()} total below sellback</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST SINGLE UNIT</div>
@@ -275,7 +286,7 @@ export function ReverseFlipsView({
             <WowIcon icon={HOUSE_ICONS.horde} size={14} ring="none" className="rounded-[3px]!" />
             <span>Horde AH</span>
             <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#c5cbd6] tabular">
-              {items.length}
+              {hordeTabCount}
             </span>
           </button>
           <button
@@ -289,7 +300,7 @@ export function ReverseFlipsView({
             <WowIcon icon={HOUSE_ICONS.neutral} size={14} ring="none" className="rounded-[3px]!" />
             <span>Blackwater (BW)</span>
             <span className="px-1.5 py-[1px] rounded-full text-[10px] font-bold bg-black/30 text-[#f3c95f] tabular">
-              {bwItems.length}
+              {bwTabCount}
             </span>
           </button>
         </div>
@@ -539,7 +550,7 @@ export function ReverseFlipsView({
                 </th>
                 <th className="py-3 px-3 text-right w-[130px]">
                   <button type="button" onClick={() => toggleSort("ah")} className="hover:text-[#ffdf8e] cursor-pointer">
-                    AH BUYOUT {sort === "ah" ? (direction === "asc" ? "↑" : "↓") : ""}
+                    {isBw ? "BW BUYOUT" : "AH BUYOUT"} {sort === "ah" ? (direction === "asc" ? "↑" : "↓") : ""}
                   </button>
                 </th>
                 <th className="py-3 px-3 text-right w-[130px]">
@@ -572,7 +583,7 @@ export function ReverseFlipsView({
               {!visible.length ? (
                 <tr>
                   <td colSpan={8} className="py-12 text-center text-sm text-[#909aa8]">
-                    No Horde AH listings are below verified vendor sellback values in this scan.
+                    No {isBw ? "Blackwater (BW)" : "Horde"} AH listings are below verified vendor sellback values in this scan.
                   </td>
                 </tr>
               ) : (
@@ -645,12 +656,37 @@ export function ReverseFlipsView({
                           </div>
                         </td>
                         <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
-                          <DualHousePrice
-                            hordeFloor={item.ah}
-                            bwFloor={houseFloors?.get(item.id)?.neutral}
-                            bwMeta={bwMetaMap?.get(item.id) ?? null}
-                            mode="buy"
-                          />
+                          {isBw ? (
+                            <div className="inline-flex flex-col min-w-[136px] ml-auto">
+                              <div className="rounded-[6px] bg-[#0c1017]/90 border border-[rgba(168,186,206,0.12)] divide-y divide-[rgba(168,186,206,0.07)] overflow-hidden">
+                                <div
+                                  title="Blackwater (BW) neutral AH buyout (0% buyer fee)"
+                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#e0ad4a]/80"
+                                >
+                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#e0ad4a] leading-none shrink-0">
+                                    BW
+                                  </span>
+                                  <Money value={item.ah} size="xs" tone="gold" />
+                                </div>
+                                <div
+                                  title="EU PvP Horde AH reference floor"
+                                  className="flex items-center justify-between gap-2 px-2 py-[3px] border-l-2 border-l-[#b85249]/65"
+                                >
+                                  <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#b88985] leading-none shrink-0">
+                                    H
+                                  </span>
+                                  <Money value={houseFloors?.get(item.id)?.horde ?? null} size="xs" tone="muted" />
+                                </div>
+                              </div>
+                            </div>
+                          ) : (
+                            <DualHousePrice
+                              hordeFloor={item.ah}
+                              bwFloor={houseFloors?.get(item.id)?.neutral}
+                              bwMeta={bwMetaMap?.get(item.id) ?? null}
+                              mode="buy"
+                            />
+                          )}
                         </td>
                         <td className="py-2.5 px-3 text-right align-middle"><Money value={item.sell} /></td>
                         <td className="py-2.5 px-3 text-right align-middle">
@@ -676,21 +712,42 @@ export function ReverseFlipsView({
                           <td colSpan={8} className="p-0">
                             <div className="fv-det px-5 py-4 space-y-3 text-xs">
                               <div className="flex flex-wrap items-center gap-6">
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
-                                  <div className="mt-0.5"><Money value={item.ah} size="sm" /></div>
-                                </div>
-                                <div>
-                                  <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
-                                  <div className="mt-0.5">
-                                    <Money
-                                      value={houseFloors?.get(item.id)?.neutral ?? null}
-                                      size="sm"
-                                      tone="gold"
-                                      emptyText="Not listed"
-                                    />
-                                  </div>
-                                </div>
+                                {isBw ? (
+                                  <>
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater AH</div>
+                                      <div className="mt-0.5"><Money value={item.ah} size="sm" tone="gold" /></div>
+                                    </div>
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                                      <div className="mt-0.5">
+                                        <Money
+                                          value={houseFloors?.get(item.id)?.horde ?? null}
+                                          size="sm"
+                                          emptyText="Not listed"
+                                        />
+                                      </div>
+                                    </div>
+                                  </>
+                                ) : (
+                                  <>
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0503f]">Horde AH</div>
+                                      <div className="mt-0.5"><Money value={item.ah} size="sm" /></div>
+                                    </div>
+                                    <div>
+                                      <div className="text-[10px] uppercase tracking-wider text-[#e0ad4a]">Blackwater (BW)</div>
+                                      <div className="mt-0.5">
+                                        <Money
+                                          value={houseFloors?.get(item.id)?.neutral ?? null}
+                                          size="sm"
+                                          tone="gold"
+                                          emptyText="Not listed"
+                                        />
+                                      </div>
+                                    </div>
+                                  </>
+                                )}
                                 <div>
                                   <div className="text-[10px] uppercase tracking-wider text-[#8fd494]">NPC Sellback</div>
                                   <div className="mt-0.5"><Money value={item.sell} size="sm" /></div>

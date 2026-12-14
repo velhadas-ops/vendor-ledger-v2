@@ -18,6 +18,7 @@ import { ItemIcon, rarityTextClass } from "../components/ItemIcon.tsx";
 import { Money } from "../components/Money.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { DESK_ICONS } from "../components/WowIcon.tsx";
+import { downloadCsv } from "../domain/csv.ts";
 import {
   fetchMarketIntradayClock,
   INTRADAY_BENCHMARK_ITEMS,
@@ -217,6 +218,24 @@ export function SellTimingView({
     direction
   ]);
 
+  const swingSummary = useMemo(() => {
+    const pool = minSpread === 0 ? report.allItems : report.swings;
+    let total = 0;
+    let sellNowCount = 0;
+    let holdCount = 0;
+    let buyDipCount = 0;
+    for (const item of pool) {
+      if (ignoredSet.has(item.id)) continue;
+      if (item.demand < minDemand) continue;
+      if (minSpread > 0 && item.weeklySpreadPct < minSpread) continue;
+      total++;
+      if (item.timing.action === "sell-now") sellNowCount++;
+      else if (item.timing.action === "hold") holdCount++;
+      else if (item.timing.action === "buy-dip") buyDipCount++;
+    }
+    return { total, sellNowCount, holdCount, buyDipCount };
+  }, [report.swings, report.allItems, ignoredSet, minDemand, minSpread]);
+
   const visible = filtered.slice(0, pageSize);
   const allProfile = report.categories[0];
   const raidProfile = report.categories.find(c => c.category === "consumable");
@@ -231,44 +250,39 @@ export function SellTimingView({
     hour === start || hour === (start + 1) % 24 || hour === (start + 2) % 24;
 
   const exportCsv = () => {
-    const headers = [
-      "Item ID",
-      "Name",
-      "Category",
-      "Action",
-      "Horde Floor (copper)",
-      "BW Floor (copper)",
-      "Buy Day",
-      "Buy Day Med",
-      "Sell Day",
-      "Sell Day Med",
-      "Weekly Uplift %",
-      "Est Extra Profit (copper)",
-      "Daily Sold"
-    ];
-    const rows = filtered.map(r => [
-      r.id,
-      `"${r.name.replace(/"/g, '""')}"`,
-      r.category,
-      `"${r.timing.actionLabel}"`,
-      r.floor,
-      r.bwFloor ?? "",
-      r.buyDay.fullLabel,
-      r.buyDayMed,
-      r.sellDay.fullLabel,
-      r.sellDayMed,
-      r.weeklySpreadPct,
-      r.estExtraProfit,
-      r.demand.toFixed(1)
-    ]);
-    const csv = [headers.join(","), ...rows.map(r => r.join(","))].join("\n");
-    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `vendor-ledger-sell-timing-${new Date().toISOString().slice(0, 10)}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `vendor-ledger-sell-timing-${new Date().toISOString().slice(0, 10)}.csv`,
+      [
+        "Item ID",
+        "Name",
+        "Category",
+        "Action",
+        "Horde Floor (copper)",
+        "BW Floor (copper)",
+        "Buy Day",
+        "Buy Day Med",
+        "Sell Day",
+        "Sell Day Med",
+        "Weekly Uplift %",
+        "Est Extra Profit (copper)",
+        "Daily Sold"
+      ],
+      filtered.map(r => [
+        r.id,
+        r.name,
+        r.category,
+        r.timing.actionLabel,
+        r.floor,
+        r.bwFloor ?? "",
+        r.buyDay.fullLabel,
+        r.buyDayMed,
+        r.sellDay.fullLabel,
+        r.sellDayMed,
+        r.weeklySpreadPct,
+        r.estExtraProfit,
+        r.demand.toFixed(1)
+      ])
+    );
   };
 
   const renderSortIcon = (key: SortKey) => {
@@ -354,10 +368,10 @@ export function SellTimingView({
               Weekly Swing Plays
             </div>
             <div className="text-[18px] font-bold text-[#f1efe9] leading-tight mt-1 tabular">
-              {report.swings.length.toLocaleString()}
+              {swingSummary.total.toLocaleString()}
             </div>
             <div className="text-[11px] text-[#848e9c] mt-0.5 tabular">
-              {report.sellNowCount} sell now · {report.holdCount} hold · {report.buyDipCount} buy dip
+              {swingSummary.sellNowCount} sell now · {swingSummary.holdCount} hold · {swingSummary.buyDipCount} buy dip
             </div>
           </div>
         </div>
@@ -407,7 +421,7 @@ export function SellTimingView({
                 : "bg-[#0d1118] text-[#c5cbd6] border-[rgba(168,186,206,0.18)] hover:border-[#8fd494]/40"
             }`}
           >
-            Sell Now ({report.sellNowCount})
+            Sell Now ({swingSummary.sellNowCount})
           </button>
           <button
             type="button"
@@ -418,7 +432,7 @@ export function SellTimingView({
                 : "bg-[#0d1118] text-[#c5cbd6] border-[rgba(168,186,206,0.18)] hover:border-[#f3c95f]/40"
             }`}
           >
-            Hold ({report.holdCount})
+            Hold ({swingSummary.holdCount})
           </button>
         </div>
       </div>

@@ -111,6 +111,17 @@ export function OpportunitiesView({
     setLimit(50);
   };
 
+  const eligibleCount = useMemo(
+    () =>
+      items.filter(
+        i =>
+          !ignoredSet.has(i.id) &&
+          (!hideSpikes || i.anomaly.level !== "spike") &&
+          (!hideAllianceVendors || !i.allianceOnlyVendor)
+      ).length,
+    [items, ignoredSet, hideSpikes, hideAllianceVendors]
+  );
+
   const visible = filtered.slice(0, limit);
 
   return (
@@ -153,7 +164,7 @@ export function OpportunitiesView({
         <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-5">
           <div className="fv-stat-cell px-4 py-3">
             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">PROFITABLE MATCHES</div>
-            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{items.length.toLocaleString()}</div>
+            <div className="text-[21px] font-bold text-[#8fd494] mt-0.5 tabular">{eligibleCount.toLocaleString()}</div>
             <div className="text-[11px] text-[#667080]">Above vendor cost after 5%</div>
           </div>
           <div className="fv-stat-cell px-4 py-3">

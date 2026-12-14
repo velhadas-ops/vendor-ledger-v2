@@ -22,7 +22,6 @@ import {
   categoryOf,
   filterAndSort,
   filterReverseOpportunities,
-  planGoldGoal,
   tradePicks
 } from "../src/domain/opportunities.ts";
 import {
@@ -192,22 +191,11 @@ describe("opportunities, trade shortlist, reverse flips & gold goal", () => {
     expect(filterReverseOpportunities(rev, { sort: "totalProfit", direction: "desc" })).toHaveLength(1);
   });
 
-  it("plans multi-wave Gold Goal lists and categorizes recipe prefixes", () => {
+  it("categorizes recipe, manual, potion, and supply prefixes", () => {
     expect(categoryOf("Recipe: Major Healing Potion")).toBe("recipes");
     expect(categoryOf("Manual: Heavy Silk Bandage")).toBe("manuals");
     expect(categoryOf("Major Healing Potion")).toBe("potions");
     expect(categoryOf("Rune Thread")).toBe("supplies");
-
-    const scan = makeScan([
-      [16112, "", "", "Manual: Heavy Silk Bandage", 1, "", 9, 40000, 38000, 38000, 8, 4, 0, 20, 0.6],
-      [16113, "", "", "Manual: Mageweave Bandage", 1, "", 9, 50000, 48000, 48000, 6, 3, 0, 18, 0.6],
-      [13939, "", "", "Recipe: Spotted Yellowtail", 1, "", 9, 30000, 28000, 28000, 5, 2, 0, 14, 0.5]
-    ]);
-    const opps = buildOpportunities(scan, vendors);
-    const plan = planGoldGoal(opps, { targetGold: 30 });
-    expect(plan.reached).toBe(true);
-    expect(plan.waves.length).toBeGreaterThanOrEqual(1);
-    expect(plan.profit).toBeGreaterThanOrEqual(300000);
   });
 });
 

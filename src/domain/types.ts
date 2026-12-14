@@ -274,35 +274,6 @@ export interface LookupItem {
   local: { price: number; quantity: number; day: number } | null;
 }
 
-export interface GoldGoalRow {
-  item: OpportunityItem;
-  route: VendorRoute;
-  quantity: number;
-  spend: number;
-  profit: number;
-  wave: number;
-}
-
-export interface GoldGoalWave {
-  rows: Omit<GoldGoalRow, "wave">[];
-  profit: number;
-  spent: number;
-}
-
-export interface GoldGoalPlan {
-  target: number;
-  budget: number;
-  rows: GoldGoalRow[];
-  waves: GoldGoalWave[];
-  spent: number;
-  profit: number;
-  maxProfit: number;
-  shortfall: number;
-  reached: boolean;
-  candidateCount: number;
-  batchLimit: number;
-}
-
 export interface AuctionatorObservation {
   price: number;
   day: number;

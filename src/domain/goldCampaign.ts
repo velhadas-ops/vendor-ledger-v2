@@ -408,12 +408,23 @@ export function buildGoldCampaign(
     });
   }
 
-  // 2b. AH Sniper Flips (underpriced BoE gear & epics on Horde AH, >= 2g profit, Fast/Steady turnover only)
+  // 2b. AH Sniper Flips (underpriced BoE gear & epics on Horde AH, aligned with SniperView rules)
   for (const deal of sources.sniperDeals || []) {
     if (ignored?.has(deal.id)) continue;
     if (deal.tier !== "hot" || deal.profit < 20000 || deal.floor <= 0) continue;
-    const sniperStockDays = deal.demand > 0 ? Number((deal.qty / deal.demand).toFixed(2)) : null;
-    if (!isFastOrSteady(sniperStockDays)) continue;
+    if (deal.discountPct < 15) continue;
+    if (deal.quality < 4 && deal.saleRate < 0.15) continue;
+    const sniperStockDays =
+      deal.stockDays !== undefined && deal.stockDays !== null
+        ? deal.stockDays
+        : deal.demand > 0
+          ? Number((deal.qty / deal.demand).toFixed(2))
+          : null;
+    const turnoverOk =
+      deal.quality >= 4
+        ? sniperStockDays !== null && sniperStockDays <= 10
+        : isFastOrSteady(sniperStockDays);
+    if (!turnoverOk) continue;
     pools.sniper.push({
       key: `sniper-${deal.id}`,
       strategy: "sniper",

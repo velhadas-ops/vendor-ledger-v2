@@ -26,7 +26,7 @@ import {
   type EventBuySignal
 } from "../domain/events.ts";
 import type { ItemHistorySummary } from "../domain/history.ts";
-import { roiPercent } from "../domain/money.ts";
+import { copper, roiPercent } from "../domain/money.ts";
 import type { HouseKey } from "../domain/types.ts";
 import { useSessionState } from "../hooks/useSessionState.ts";
 import { CopyButton } from "../components/CopyButton.tsx";
@@ -387,12 +387,16 @@ export function EventsView({
   const sortArrow = (active: boolean, dir: "asc" | "desc") =>
     active ? (dir === "asc" ? " ↑" : " ↓") : "";
 
+  const bestForgery = durotarReport?.forgeryLoopRoutes[0] ?? null;
+  const bestWrit = durotarReport?.evaluatedWrits.find(w => w.netBuyCost !== null) ?? null;
+  const cheapestCrate = durotarReport?.cheapestEmptyCrates[0] ?? null;
+
   return (
     <div className="space-y-4">
       <DeskHero
         icon={DESK_ICONS.events}
         eyebrow="EVENT MARKET INTELLIGENCE"
-        eyebrowRight={schedule.headline.toUpperCase()}
+        eyebrowRight={subTab === "durotar" ? "HORDE REP & MERCHANT'S FAVOR" : schedule.headline.toUpperCase()}
         title={subTab === "durotar" ? "Durotar Supply & Rep" : "Darkmoon Faire"}
         description={
           subTab === "durotar"
@@ -401,12 +405,19 @@ export function EventsView({
         }
         accentRgba="rgba(181,137,247,0.16)"
         actions={
-          <>
-            <CopyButton text={schedule.waypoint} label={`Copy ${schedule.location.split(" ")[0]} /way`} size="sm" />
-            {report.topPlays.length > 0 && (
-              <CopyButton text={topBuyAuctionator} label="Copy DMF Buy List (Auctionator)" size="sm" />
-            )}
-          </>
+          subTab === "durotar" ? (
+            <>
+              <CopyButton text="/way The Barrens 42 34 Durotar Supply Camp" label="Copy Camp /way" size="sm" />
+              <CopyButton text="/way Orgrimmar 63.5 51.1 Rashona Straglash" label="Copy Cloth /way" size="sm" />
+            </>
+          ) : (
+            <>
+              <CopyButton text={schedule.waypoint} label={`Copy ${schedule.location.split(" ")[0]} /way`} size="sm" />
+              {report.topPlays.length > 0 && (
+                <CopyButton text={topBuyAuctionator} label="Copy DMF Buy List (Auctionator)" size="sm" />
+              )}
+            </>
+          )
         }
       >
         {/* Sub-Tab Strip (removed redundant LIVE pill already shown in Hero eyebrow) */}
@@ -440,63 +451,138 @@ export function EventsView({
         </div>
 
         {/* 4 Hero KPIs */}
-        <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-3.5">
-          <div className="fv-stat-cell px-4 py-2.5">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
-              {schedule.status === "active" ? "LIVE FAIRE DEALS" : "PRE-EVENT DEALS"}
+        {subTab === "durotar" ? (
+          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-3.5">
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+                CHEAPEST FORGERY REP
+              </div>
+              <div className="mt-1 flex items-baseline gap-1">
+                {bestForgery ? (
+                  <>
+                    <Money value={bestForgery.costPerReceipt} tone="gold" />
+                    <span className="text-[11px] text-[#667080]">/ receipt</span>
+                  </>
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {bestForgery
+                  ? `${bestForgery.fillItemName} (${copper(bestForgery.costToHonoredLegacy)} to Honored)`
+                  : "Scanning Horde AH"}
+              </div>
             </div>
-            <div className="text-[20px] font-bold text-[#8fd494] mt-0.5 tabular">{report.buyNowCount}</div>
-            <div className="text-[11px] text-[#667080]">Dips, BW spreads, crafts &amp; pets</div>
-          </div>
 
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">CHEAPEST 1,200 TICKETS</div>
-            <div className="mt-1">
-              {report.cheapest1200?.costFor1200Tickets ? (
-                <Money value={report.cheapest1200.costFor1200Tickets} tone="gold" />
-              ) : (
-                <span className="text-[#667080]">—</span>
-              )}
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+                BEST WRIT NET COST
+              </div>
+              <div className="mt-1">
+                {bestWrit && bestWrit.netBuyCost !== null ? (
+                  bestWrit.netBuyCost < 0 ? (
+                    <Money value={Math.abs(bestWrit.netBuyCost)} sign="+" tone="positive" />
+                  ) : (
+                    <Money value={bestWrit.netBuyCost} tone="gold" />
+                  )
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {bestWrit
+                  ? `${bestWrit.reqItemName} (+${bestWrit.rep} rep)`
+                  : "Scanning 150 writs"}
+              </div>
             </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">
-              {report.cheapest1200
-                ? `${report.cheapest1200.name} (${report.cheapest1200.turnInQty * 60}×)`
-                : "Scanning Horde AH"}
-            </div>
-          </div>
 
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST DECK ASSEMBLY</div>
-            <div className="mt-1">
-              {report.bestDeckSpread?.assembleProfit ? (
-                <Money value={report.bestDeckSpread.assembleProfit} sign="+" tone="positive" />
-              ) : (
-                <span className="text-[#667080]">No positive spread</span>
-              )}
+            <div className="fv-stat-cell px-4 py-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+                LISTED CRATES
+              </div>
+              <div className="text-[20px] font-bold text-[#8fd494] mt-0.5 tabular">
+                {durotarReport?.totalCratesListed ?? 0}
+                <span className="text-xs font-semibold text-[#667080] ml-1">/ 30</span>
+              </div>
+              <div className="text-[11px] text-[#667080] truncate">
+                {cheapestCrate
+                  ? `Cheapest empty: ${copper(cheapestCrate.floor)}`
+                  : "Waylaid Crates on Horde AH"}
+              </div>
             </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">
-              {report.bestDeckSpread
-                ? `${report.bestDeckSpread.deckName} (8 cards → deck)`
-                : "Check individual card dips"}
-            </div>
-          </div>
 
-          <div className="fv-stat-cell px-4 py-3">
-            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST CRAFT FOR DMF</div>
-            <div className="mt-1">
-              {report.bestCraftTurnIn?.craftProfit ? (
-                <Money value={report.bestCraftTurnIn.craftProfit} sign="+" tone="positive" />
-              ) : (
-                <span className="text-[#667080]">—</span>
-              )}
-            </div>
-            <div className="text-[11px] text-[#c5cbd6] truncate">
-              {report.bestCraftTurnIn
-                ? `${report.bestCraftTurnIn.name} (${report.bestCraftTurnIn.sourceType})`
-                : "Buy dips directly"}
+            <div className="fv-stat-cell px-4 py-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+                LISTED WRITS
+              </div>
+              <div className="text-[20px] font-bold text-[#c67df7] mt-0.5 tabular">
+                {durotarReport?.totalWritsListed ?? 0}
+                <span className="text-xs font-semibold text-[#667080] ml-1">/ 150</span>
+              </div>
+              <div className="text-[11px] text-[#667080]">
+                {durotarReport?.writZoneBundles.length ?? 0} multi-writ zone bundles
+              </div>
             </div>
           </div>
-        </div>
+        ) : (
+          <div className="fv-stat-strip grid-cols-2 lg:grid-cols-4 mt-3.5">
+            <div className="fv-stat-cell px-4 py-2.5">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">
+                {schedule.status === "active" ? "LIVE FAIRE DEALS" : "PRE-EVENT DEALS"}
+              </div>
+              <div className="text-[20px] font-bold text-[#8fd494] mt-0.5 tabular">{report.buyNowCount}</div>
+              <div className="text-[11px] text-[#667080]">Dips, BW spreads, crafts &amp; pets</div>
+            </div>
+
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">CHEAPEST 1,200 TICKETS</div>
+              <div className="mt-1">
+                {report.cheapest1200?.costFor1200Tickets ? (
+                  <Money value={report.cheapest1200.costFor1200Tickets} tone="gold" />
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {report.cheapest1200
+                  ? `${report.cheapest1200.name} (${report.cheapest1200.turnInQty * 60}×)`
+                  : "Scanning Horde AH"}
+              </div>
+            </div>
+
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST DECK ASSEMBLY</div>
+              <div className="mt-1">
+                {report.bestDeckSpread?.assembleProfit ? (
+                  <Money value={report.bestDeckSpread.assembleProfit} sign="+" tone="positive" />
+                ) : (
+                  <span className="text-[#667080]">No positive spread</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {report.bestDeckSpread
+                  ? `${report.bestDeckSpread.deckName} (8 cards → deck)`
+                  : "Check individual card dips"}
+              </div>
+            </div>
+
+            <div className="fv-stat-cell px-4 py-3">
+              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-[#909aa8]">BEST CRAFT FOR DMF</div>
+              <div className="mt-1">
+                {report.bestCraftTurnIn?.craftProfit ? (
+                  <Money value={report.bestCraftTurnIn.craftProfit} sign="+" tone="positive" />
+                ) : (
+                  <span className="text-[#667080]">—</span>
+                )}
+              </div>
+              <div className="text-[11px] text-[#c5cbd6] truncate">
+                {report.bestCraftTurnIn
+                  ? `${report.bestCraftTurnIn.name} (${report.bestCraftTurnIn.sourceType})`
+                  : "Buy dips directly"}
+              </div>
+            </div>
+          </div>
+        )}
       </DeskHero>
 
       {/* ==================== SUB-TAB 0: DUROTAR SUPPLY & REP GUIDE ==================== */}
@@ -644,7 +730,7 @@ export function EventsView({
                     </tr>
                   ) : (
                     filteredPlays.map(play => {
-                      const rowKey = `${play.kind}-${play.id}`;
+                      const rowKey = `${play.kind}-${play.id}-${play.badge}`;
                       const open = expandedPlayKey === rowKey;
                       const watched = watchlistSet.has(play.id);
                       const roi = play.buyPrice > 0 ? play.estProfit / play.buyPrice : null;

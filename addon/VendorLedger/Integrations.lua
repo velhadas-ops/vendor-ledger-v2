@@ -257,6 +257,7 @@ function ns:InitIntegrations()
     sellbackCache = nil
     sellbackCacheAt = 0
     if ns.InvalidateCrateCache then ns:InvalidateCrateCache() end
+    if ns.InvalidateWritCache then ns:InvalidateWritCache() end
     if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
   end)
 end

@@ -135,6 +135,47 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
     end
   end
 
+  -- Craftsman's Writs: required quest item, true cost (writ + item - coin pouch) & turn-in
+  local writDef = ns.Data and ns.Data.CraftsmanWritsById and ns.Data.CraftsmanWritsById[itemId]
+  if writDef and ns.EvaluateCraftsmanWrit then
+    ensureHeader()
+    local ev = ns:EvaluateCraftsmanWrit(writDef)
+    local doneTag = (ns.IsWritDoneToday and ns:IsWritDoneToday(writDef)) and " |cff7fd693[Done today]|r" or ""
+    tooltip:AddDoubleLine(
+      "|cff0070ddCraftsman's Writ (" .. ns:GetWritTierName(writDef.t) .. "):|r" .. doneTag,
+      "|cff7fd693+" .. tostring(ev.repGain) .. " rep|r |cff909aa8+ ~" .. ns:FormatMoney(writDef.pouch) .. " pouch|r"
+    )
+    local haveCount = (C_Item and C_Item.GetItemCount and C_Item.GetItemCount(writDef.reqId, true))
+      or (GetItemCount and GetItemCount(writDef.reqId, true)) or 0
+    local haveTag = haveCount > 0 and (" |cff7fd693(" .. tostring(haveCount) .. " owned)|r") or ""
+    tooltip:AddDoubleLine(
+      "  Needs: " .. tostring(writDef.qty) .. "x " .. writDef.req .. haveTag,
+      ev.itemTotal and ns:FormatMoney(ev.itemTotal) or "|cff667080No AH scan|r"
+    )
+    if ev.gross then
+      tooltip:AddDoubleLine(
+        "  Writ + item (net of pouch):",
+        ns:FormatMoney(ev.gross) .. " |cff909aa8-> " .. ns:FormatMoney(ev.net, true) .. "|r"
+      )
+      if ev.copperPerRep then
+        tooltip:AddDoubleLine("  Net cost per rep:", ns:FormatMoney(math.max(0, math.floor(ev.copperPerRep + 0.5))))
+      end
+    end
+    tooltip:AddDoubleLine(
+      "  Turn in:",
+      "|cfff1efe9" .. (writDef.npc or "See quest log") .. (writDef.zone and (" · " .. writDef.zone) or "") .. "|r"
+    )
+  end
+
+  local usedByWrit = ns.Data and ns.Data.WritsByReqItem and ns.Data.WritsByReqItem[itemId]
+  if usedByWrit then
+    ensureHeader()
+    tooltip:AddDoubleLine(
+      "|cff0070ddWrit quest item:|r " .. tostring(usedByWrit.qty) .. "x",
+      "|cff7fd693+" .. tostring(ns:GetWritRepGain(usedByWrit)) .. " rep|r |cff909aa8(" .. ns:GetWritTierName(usedByWrit.t) .. ")|r"
+    )
+  end
+
   -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
   if ns.AnalyzeItemExit then
     local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false, nil, itemLink)

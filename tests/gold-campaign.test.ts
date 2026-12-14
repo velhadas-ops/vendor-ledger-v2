@@ -444,7 +444,8 @@ describe("Multi-strategy 1,000g Gold Campaign planner", () => {
       id: 9005,
       name: "Fast Gear Snipe",
       demand: 6,
-      qty: 4 // 4 / 6 = 0.67d -> Fast
+      qty: 4, // 4 / 6 = 0.67d -> Fast
+      stockDays: 4 / 6
     };
 
     const plan = buildGoldCampaign(

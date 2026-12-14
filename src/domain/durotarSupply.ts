@@ -1,3 +1,8 @@
+import {
+  ALL_CRAFTSMAN_WRITS,
+  type CraftsmanWritDef,
+  type WritTier
+} from "./craftsmanWrits.ts";
 import type { AuctionScan, CraftingDeal } from "./types.ts";
 
 export interface DurotarTailoringPatternDef {
@@ -281,9 +286,61 @@ export interface ForgeryLoopRoute {
   costToHonoredBase: number; // 120 receipts (6,000 rep without Legacy)
 }
 
+export interface EvaluatedCraftsmanWrit {
+  writId: number;
+  questId: number;
+  writName: string;
+  tier: WritTier;
+  rep: number;
+  pouchCopper: number;
+  reqItemId: number;
+  reqItemName: string;
+  reqQty: number;
+  professions: readonly string[];
+  npc: string | null;
+  zone: string | null;
+  mapId: number | null;
+  x: number | null;
+  y: number | null;
+  waypoint: string | null;
+  writFloor: number | null;
+  writQty: number;
+  writDemand: number;
+  icon: string;
+  quality: number;
+  itemFloor: number | null;
+  itemQty: number;
+  itemIcon: string;
+  ahItemTotal: number | null;
+  craftUnitCost: number | null;
+  craftItemTotal: number | null;
+  bestItemSource: "buy" | "craft" | null;
+  bestItemTotal: number | null;
+  grossBuyCost: number | null;
+  grossBestCost: number | null;
+  netBuyCost: number | null;
+  netBestCost: number | null;
+  copperPerRepBuyGross: number | null;
+  copperPerRepBuyNet: number | null;
+  copperPerRepBestNet: number | null;
+}
+
+export interface WritZoneBundle {
+  zone: string;
+  writs: EvaluatedCraftsmanWrit[];
+  totalRepBase: number;
+  totalGrossBuyCost: number;
+  totalNetBuyCost: number;
+  copperPerRepNet: number;
+  sameNpcCount: number;
+  waypointMacro: string;
+}
+
 export interface DurotarSupplyReport {
   cheapestEmptyCrates: LiveSupplyItem[];
   cheapestWrits: LiveSupplyItem[];
+  evaluatedWrits: EvaluatedCraftsmanWrit[];
+  writZoneBundles: WritZoneBundle[];
   forgeryLoopRoutes: ForgeryLoopRoute[];
   tailoringPatterns: DurotarTailoringPatternRow[];
   orgrimmarCloth: ClothTurnInLine[];
@@ -663,6 +720,9 @@ export function buildDurotarSupplyReport(
   const crates: LiveSupplyItem[] = [];
   const writs: LiveSupplyItem[] = [];
   const floorById = new Map<number, number>();
+  const qtyById = new Map<number, number>();
+  const iconById = new Map<number, string>();
+  const writRowById = new Map<number, LiveSupplyItem>();
 
   if (Array.isArray(hordeScan?.fields) && Array.isArray(hordeScan?.rows)) {
     const idx = Object.fromEntries(hordeScan.fields.map((f, i) => [f, i]));
@@ -678,13 +738,17 @@ export function buildDurotarSupplyReport(
         if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(floor) || floor <= 0) {
           continue;
         }
+        const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
+        const icon = idx.icon === undefined ? "" : String(row[idx.icon] || "");
         const prevFloor = floorById.get(id);
-        if (!prevFloor || floor < prevFloor) floorById.set(id, floor);
+        if (!prevFloor || floor < prevFloor) {
+          floorById.set(id, floor);
+          qtyById.set(id, qty);
+          if (icon) iconById.set(id, icon);
+        }
 
         const name = String(row[idx.name] || "");
-        const qty = idx.qty === undefined ? 0 : Math.max(0, Number(row[idx.qty]) || 0);
         const demand = idx.sold_per_day === undefined ? 0 : Math.max(0, Number(row[idx.sold_per_day]) || 0);
-        const icon = idx.icon === undefined ? "" : String(row[idx.icon] || "");
         const quality = idx.q === undefined ? 1 : Number(row[idx.q]) || 1;
 
         if (/^Waylaid Crate:/i.test(name)) {
@@ -695,7 +759,9 @@ export function buildDurotarSupplyReport(
         } else if (/^Craftsman's Writ:/i.test(name)) {
           const prev = writMap.get(id);
           if (!prev || floor < prev.floor) {
-            writMap.set(id, { id, name, icon, quality, floor, qty, demand });
+            const entry = { id, name, icon, quality, floor, qty, demand };
+            writMap.set(id, entry);
+            writRowById.set(id, entry);
           }
         }
       }
@@ -706,6 +772,137 @@ export function buildDurotarSupplyReport(
 
   crates.sort((a, b) => a.floor - b.floor || b.qty - a.qty || a.name.localeCompare(b.name));
   writs.sort((a, b) => a.floor - b.floor || b.demand - a.demand || a.name.localeCompare(b.name));
+
+  // Index cheapest craft cost per productId from live craftingDeals
+  const craftCostByProductId = new Map<number, number>();
+  for (const deal of craftingDeals) {
+    const cost = deal.cost;
+    if (!deal.productId || cost === null || !Number.isFinite(cost) || cost <= 0) continue;
+    const prev = craftCostByProductId.get(deal.productId);
+    if (prev === undefined || cost < prev) {
+      craftCostByProductId.set(deal.productId, cost);
+    }
+  }
+
+  // Evaluate all 150 Craftsman's Writs using BOTH writ floor + required quest item (AH buy vs craft) - coin pouch
+  const evaluatedWrits: EvaluatedCraftsmanWrit[] = ALL_CRAFTSMAN_WRITS.map((def: CraftsmanWritDef) => {
+    const liveWrit = writRowById.get(def.writId);
+    const writFloor = liveWrit?.floor ?? floorById.get(def.writId) ?? null;
+    const itemFloor = floorById.get(def.reqItemId) ?? null;
+    const ahItemTotal = itemFloor !== null ? itemFloor * def.reqQty : null;
+    const craftUnitCost = craftCostByProductId.get(def.reqItemId) ?? null;
+    const craftItemTotal = craftUnitCost !== null ? craftUnitCost * def.reqQty : null;
+
+    let bestItemSource: "buy" | "craft" | null = null;
+    let bestItemTotal: number | null = null;
+    if (ahItemTotal !== null && craftItemTotal !== null) {
+      if (craftItemTotal < ahItemTotal) {
+        bestItemSource = "craft";
+        bestItemTotal = craftItemTotal;
+      } else {
+        bestItemSource = "buy";
+        bestItemTotal = ahItemTotal;
+      }
+    } else if (ahItemTotal !== null) {
+      bestItemSource = "buy";
+      bestItemTotal = ahItemTotal;
+    } else if (craftItemTotal !== null) {
+      bestItemSource = "craft";
+      bestItemTotal = craftItemTotal;
+    }
+
+    const grossBuyCost = writFloor !== null && ahItemTotal !== null ? writFloor + ahItemTotal : null;
+    const grossBestCost = writFloor !== null && bestItemTotal !== null ? writFloor + bestItemTotal : null;
+    const netBuyCost = grossBuyCost !== null ? grossBuyCost - def.pouchCopper : null;
+    const netBestCost = grossBestCost !== null ? grossBestCost - def.pouchCopper : null;
+    const waypoint =
+      def.zone && def.x !== null && def.y !== null
+        ? `/way ${def.zone} ${def.x} ${def.y}${def.npc ? ` ${def.npc}` : ""}`
+        : null;
+
+    return {
+      writId: def.writId,
+      questId: def.questId,
+      writName: `Craftsman's Writ: ${def.reqItemName}`,
+      tier: def.tier,
+      rep: def.rep,
+      pouchCopper: def.pouchCopper,
+      reqItemId: def.reqItemId,
+      reqItemName: def.reqItemName,
+      reqQty: def.reqQty,
+      professions: def.professions,
+      npc: def.npc,
+      zone: def.zone,
+      mapId: def.mapId,
+      x: def.x,
+      y: def.y,
+      waypoint,
+      writFloor,
+      writQty: liveWrit?.qty ?? qtyById.get(def.writId) ?? 0,
+      writDemand: liveWrit?.demand ?? 0,
+      icon: liveWrit?.icon || iconById.get(def.writId) || iconById.get(def.reqItemId) || "",
+      quality: liveWrit?.quality ?? 3,
+      itemFloor,
+      itemQty: qtyById.get(def.reqItemId) ?? 0,
+      itemIcon: iconById.get(def.reqItemId) || "",
+      ahItemTotal,
+      craftUnitCost,
+      craftItemTotal,
+      bestItemSource,
+      bestItemTotal,
+      grossBuyCost,
+      grossBestCost,
+      netBuyCost,
+      netBestCost,
+      copperPerRepBuyGross: grossBuyCost !== null ? Math.round(grossBuyCost / def.rep) : null,
+      copperPerRepBuyNet: netBuyCost !== null ? Math.round(netBuyCost / def.rep) : null,
+      copperPerRepBestNet: netBestCost !== null ? Math.round(netBestCost / def.rep) : null
+    };
+  });
+
+  evaluatedWrits.sort(
+    (a, b) =>
+      (a.copperPerRepBuyNet ?? Infinity) - (b.copperPerRepBuyNet ?? Infinity) ||
+      (a.grossBuyCost ?? Infinity) - (b.grossBuyCost ?? Infinity) ||
+      a.reqItemName.localeCompare(b.reqItemName)
+  );
+
+  // Build top multi-writ Zone Turn-In Bundles (fly once, turn in 2-5 cheap writs!)
+  const byZone = new Map<string, EvaluatedCraftsmanWrit[]>();
+  for (const w of evaluatedWrits) {
+    if (!w.zone || w.grossBuyCost === null || w.netBuyCost === null) continue;
+    if ((w.copperPerRepBuyNet ?? Infinity) > 2500) continue; // Keep <= 25s/rep net in zone bundles
+    const list = byZone.get(w.zone) ?? [];
+    list.push(w);
+    byZone.set(w.zone, list);
+  }
+  const writZoneBundles: WritZoneBundle[] = [];
+  for (const [zone, list] of byZone.entries()) {
+    if (list.length < 2) continue;
+    const picks = list.slice(0, 5);
+    const totalRepBase = picks.reduce((s, w) => s + w.rep, 0);
+    const totalGrossBuyCost = picks.reduce((s, w) => s + (w.grossBuyCost ?? 0), 0);
+    const totalNetBuyCost = picks.reduce((s, w) => s + (w.netBuyCost ?? 0), 0);
+    const npcCounts = new Map<string, number>();
+    for (const w of picks) {
+      if (w.npc) npcCounts.set(w.npc, (npcCounts.get(w.npc) ?? 0) + 1);
+    }
+    const sameNpcCount = Math.max(0, ...npcCounts.values());
+    const uniqueWays = [...new Set(picks.map(w => w.waypoint).filter((x): x is string => Boolean(x)))];
+    writZoneBundles.push({
+      zone,
+      writs: picks,
+      totalRepBase,
+      totalGrossBuyCost,
+      totalNetBuyCost,
+      copperPerRepNet: totalRepBase > 0 ? Math.round(totalNetBuyCost / totalRepBase) : 0,
+      sameNpcCount,
+      waypointMacro: uniqueWays.join("\n")
+    });
+  }
+  writZoneBundles.sort(
+    (a, b) => a.copperPerRepNet - b.copperPerRepNet || b.totalRepBase - a.totalRepBase || a.zone.localeCompare(b.zone)
+  );
 
   // Match 67 Tailoring patterns against live CraftingDeal objects
   const tailorDealByName = new Map<string, CraftingDeal>();
@@ -825,6 +1022,8 @@ export function buildDurotarSupplyReport(
   return {
     cheapestEmptyCrates: enrichedCrates,
     cheapestWrits: writs.slice(0, 15),
+    evaluatedWrits,
+    writZoneBundles,
     forgeryLoopRoutes,
     tailoringPatterns,
     orgrimmarCloth,
