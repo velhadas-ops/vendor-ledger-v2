@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
+import sellbacksJson from "../public/vendor-sell-values.json";
+import vendorsJson from "../public/vendor-items.json";
 import { buildCraftingDeals, filterCraftingDeals, sharedCooldownGroupFor } from "../src/domain/crafting.ts";
 import { CLASSIC_COOLDOWNS, evaluateCooldowns } from "../src/domain/cooldowns.ts";
 import { ALL_CRAFTSMAN_WRITS } from "../src/domain/craftsmanWrits.ts";
 import { buildCrossHouseDeals, filterCrossHouseDeals } from "../src/domain/crossHouse.ts";
 import { extractDeMatPrices } from "../src/domain/disenchant.ts";
 import { buildDurotarSupplyReport } from "../src/domain/durotarSupply.ts";
+import { DMF_SPECIAL_ITEMS } from "../src/domain/events.ts";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
 import { buildHistoricalDipDeals, buildHistoryMap, type BulkHistoryFeed } from "../src/domain/history.ts";
+import { parseUmbralTooltipPayload } from "../src/domain/itemTooltip.ts";
 import { buildRareVendorSpawns, RARE_VENDOR_SPAWNS } from "../src/domain/rareVendors.ts";
 import { buildSniperDeals, filterSniperDeals, type SniperDeal } from "../src/domain/sniper.ts";
 import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "../src/domain/vendorWaypoints.ts";
-import type { AuctionScan, CraftingDeal, CraftingRecipeFeed, HouseKey } from "../src/domain/types.ts";
+import type { AuctionScan, CraftingDeal, CraftingRecipeFeed, HouseKey, SellbackCatalog, VendorCatalog } from "../src/domain/types.ts";
 
 describe("Deep-dive audit regressions", () => {
   it("deduplicates mutually exclusive Alchemy Transmute CDs in Gold Goal and caps 1h transmutes", () => {
@@ -537,5 +541,61 @@ describe("Deep-dive audit regressions", () => {
     expect(plan.plays.some(p => p.itemId === 14551)).toBe(true);
     expect(plan.plays.some(p => p.itemId === 14552)).toBe(false);
     expect(plan.plays.some(p => p.itemId === 14553)).toBe(false);
+  });
+
+  it("matches WoW Forever 1.60.1.71346 vendor sellback slash and DB2 per-unit vendor buy prices", () => {
+    const sellbacks = sellbacksJson as unknown as SellbackCatalog;
+    const vendors = vendorsJson as unknown as VendorCatalog;
+
+    // 1. Dec 2026 80% vendor sellback slash (2g50s -> 50s) on the 6 endgame dungeon reagents + Iron Grenade (1s25c)
+    expect(sellbacks.clientBuild).toBe("1.60.1.71346");
+    for (const id of [273125, 273127, 273128, 273129, 273130, 273131]) {
+      expect(sellbacks.values[id]?.[0]).toBe(5_000);
+    }
+    expect(sellbacks.values[4390]?.[0]).toBe(125); // Iron Grenade
+
+    // 2. Stack-sold vendor items stored at exact per-unit price (BuyPrice / VendorStackCount)
+    expect(vendors[3371]?.price).toBe(4); // Empty Vial (20c / 5)
+    expect(vendors[3372]?.price).toBe(40); // Leaded Vial (2s / 5)
+    expect(vendors[8925]?.price).toBe(500); // Crystal Vial (25s / 5)
+    expect(vendors[18256]?.price).toBe(6_000); // Imbued Vial (3g / 5)
+    expect(vendors[2678]?.price).toBe(2); // Mild Spices (10c / 5)
+    expect(vendors[159]?.price).toBe(5); // Refreshing Spring Water (25c / 5)
+    expect(vendors[8766]?.price).toBe(800); // Morning Glory Dew (40s / 5)
+    expect(vendors[21177]?.price).toBe(150); // Symbol of Kings (30s / 20)
+
+    // 3. Single-unit DB2 corrections (reputation skew, throwing weapons, Forever mounts, recipes)
+    expect(vendors[18567]?.price).toBe(150_000); // Elemental Flux (15g)
+    expect(vendors[17030]?.price).toBe(2_000); // Ankh (20s)
+    expect(vendors[16583]?.price).toBe(10_000); // Demonic Figurine (1g)
+    expect(vendors[215369]?.price).toBe(700); // Pattern: Invoker's Cord (7s)
+    expect(vendors[15326]?.price).toBe(24_811); // Gleaming Throwing Axe
+    expect(vendors[18796]?.price).toBe(2_000_000); // Horn of the Swift Brown Wolf (200g)
+
+    // 4. Zero vendor-items entries may have corrupted buy <= verified sellback
+    for (const [idStr, v] of Object.entries(vendors)) {
+      const sb = sellbacks.values[Number(idStr)]?.[0] ?? 0;
+      if (sb > 0) {
+        expect(v.price).toBeGreaterThan(sb);
+      }
+    }
+
+    // 5. Hardcoded rare vendor & DMF costs synced with DB2
+    expect(RARE_VENDOR_SPAWNS.find(r => r.id === 215369)?.baseCost).toBe(700);
+    expect(DMF_SPECIAL_ITEMS.find(i => i.id === 19221)?.vendorCost).toBe(50);
+
+    // 6. Umbral tooltip parser overrides stale pre-slash sell price with verified DB2 sellback
+    const tip = parseUmbralTooltipPayload(
+      273127,
+      {
+        id: 273127,
+        name: "Golem Heart",
+        q: 2,
+        lines: [{ k: "money", t: "Sell Price:", m: 25_000 }]
+      },
+      5_000
+    );
+    const sellLine = tip.lines.find(l => l.tone === "sellprice");
+    expect(sellLine?.copperValue).toBe(5_000);
   });
 });

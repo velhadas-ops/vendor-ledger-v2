@@ -223,7 +223,7 @@ export const RARE_VENDOR_SPAWNS: readonly RareVendorSpawnDef[] = Object.freeze([
     name: "Pattern: Invoker's Cord",
     profession: "Tailoring",
     quality: 2,
-    baseCost: 736,
+    baseCost: 700,
     stockNote: "Limited (1)",
     npcId: 3364,
     vendorName: "Borya",

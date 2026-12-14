@@ -545,7 +545,7 @@ export const DMF_SPECIAL_ITEMS: readonly DmfSpecialItemDef[] = Object.freeze([
     name: "Darkmoon Special Reserve",
     group: "exclusive",
     role: "DMF Vendor Drink (Sylannia)",
-    vendorCost: 2_500,
+    vendorCost: 50,
     waypoint: "/way Mulgore 37.2 38.6 Sylannia (Darkmoon Faire)",
     tip: "Exclusive DMF beverage."
   }

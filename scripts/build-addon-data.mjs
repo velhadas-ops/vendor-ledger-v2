@@ -131,7 +131,7 @@ const RARE_SPAWNS = [
   { id: 14468, name: "Pattern: Runecloth Bag", prof: "Tailoring", cost: 12000, stock: "Limited (1)", npcId: 11189, vendor: "Qia", zone: "Winterspring", hub: "Everlook", x: 61.2, y: 37.2, minM: 45, maxM: 90 },
   { id: 14481, name: "Pattern: Runecloth Gloves", prof: "Tailoring", cost: 16000, stock: "Limited (1)", npcId: 11189, vendor: "Qia", zone: "Winterspring", hub: "Everlook", x: 61.2, y: 37.2, minM: 45, maxM: 90 },
   // Orgrimmar
-  { id: 215369, name: "Pattern: Invoker's Cord", prof: "Tailoring", cost: 736, stock: "Limited (1)", npcId: 3364, vendor: "Borya", zone: "Orgrimmar", hub: "Orgrimmar", x: 63.1, y: 51.4, minM: 30, maxM: 60 },
+  { id: 215369, name: "Pattern: Invoker's Cord", prof: "Tailoring", cost: 700, stock: "Limited (1)", npcId: 3364, vendor: "Borya", zone: "Orgrimmar", hub: "Orgrimmar", x: 63.1, y: 51.4, minM: 30, maxM: 60 },
   { id: 215370, name: "Pattern: Invoker's Mantle", prof: "Tailoring", cost: 700, stock: "Limited (1)", npcId: 3364, vendor: "Borya", zone: "Orgrimmar", hub: "Orgrimmar", x: 63.1, y: 51.4, minM: 30, maxM: 60 },
   { id: 10317, name: "Pattern: Pink Mageweave Shirt", prof: "Tailoring", cost: 4000, stock: "Limited (1)", npcId: 3364, vendor: "Borya", zone: "Orgrimmar", hub: "Orgrimmar", x: 63.1, y: 51.4, minM: 30, maxM: 60 },
   { id: 10314, name: "Pattern: Lavender Mageweave Shirt", prof: "Tailoring", cost: 4000, stock: "Limited (1)", npcId: 3364, vendor: "Borya", zone: "Orgrimmar", hub: "Orgrimmar", x: 63.1, y: 51.4, minM: 30, maxM: 60 },

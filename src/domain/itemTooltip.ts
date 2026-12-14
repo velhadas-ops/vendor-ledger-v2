@@ -81,12 +81,17 @@ export interface UmbralTooltipPayload {
  */
 export function parseUmbralTooltipPayload(
   id: number,
-  payload: UmbralTooltipPayload
+  payload: UmbralTooltipPayload,
+  verifiedSellback?: number | null
 ): ParsedItemTooltip {
   const name = String(payload.name || `Item #${id}`);
   const quality = Number.isFinite(Number(payload.q)) ? Number(payload.q) : 1;
   const icon = String(payload.icon || "");
   const lines: TooltipLine[] = [{ tone: "title", text: name, quality }];
+  const overrideSell =
+    verifiedSellback != null && Number.isSafeInteger(verifiedSellback) && verifiedSellback > 0
+      ? verifiedSellback
+      : null;
 
   for (const row of payload.lines || []) {
     if (row.k === "hr" || row.k === "sp") {
@@ -94,10 +99,12 @@ export function parseUmbralTooltipPayload(
       continue;
     }
     if (row.k === "money" && typeof row.m === "number" && row.m > 0) {
+      const label = (row.t || "Sell Price").replace(/:\s*$/, "");
+      const copperValue = /^sell price$/i.test(label) && overrideSell !== null ? overrideSell : row.m;
       lines.push({
         tone: "sellprice",
-        text: (row.t || "Sell Price").replace(/:\s*$/, ""),
-        copperValue: row.m
+        text: label,
+        copperValue
       });
       continue;
     }
@@ -311,7 +318,8 @@ export async function fetchItemTooltip(
       if (res.ok) {
         const data = (await res.json()) as UmbralTooltipPayload;
         if (data && Array.isArray(data.lines) && data.lines.length > 0) {
-          const parsed = parseUmbralTooltipPayload(id, data);
+          const verifiedSellback = ctx.sellbacks?.values?.[id]?.[0] ?? null;
+          const parsed = parseUmbralTooltipPayload(id, data, verifiedSellback);
           tooltipCache.set(id, { at: Date.now(), data: parsed });
           return parsed;
         }
