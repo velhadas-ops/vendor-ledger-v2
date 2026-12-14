@@ -12,10 +12,11 @@ export interface DeskHeroProps {
 }
 
 /**
- * Clean, border-light Desk Control Strip below the main Painted Hero Banner.
+ * Sleek bottom-attached bronze trim strip seamlessly docked directly below the Painted Hero Banner.
  * Eliminates duplicate desk title/subtitle boxes while preserving full DeskHero prop compatibility.
  */
 export function DeskHero({
+  title,
   actions,
   children
 }: DeskHeroProps) {
@@ -24,19 +25,34 @@ export function DeskHero({
 
   if (!actions && !hasChildren) return null;
 
-  return (
-    <section className="border-b border-[rgba(214,177,120,0.12)] pb-3">
-      <div className="flex flex-wrap items-center justify-between gap-2.5">
-        {hasChildren && (
-          <div className="min-w-[min(100%,380px)] flex-1 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*:first-child]:border-t-0">
-            {children}
-          </div>
-        )}
+  const tabsFirst = title === "Crafting" && Boolean(actions) && hasChildren;
 
-        {actions && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
-            {actions}
-          </div>
+  return (
+    <section className="fv-desk-trim -mx-4 sm:-mx-6 px-4 sm:px-6 py-2.5 mb-3">
+      <div className="flex flex-wrap items-center justify-between gap-2.5">
+        {tabsFirst ? (
+          <>
+            <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+              {actions}
+            </div>
+            <div className="min-w-[min(100%,340px)] flex-1 flex flex-wrap justify-start xl:justify-end [&>.fv-metrics]:justify-start xl:[&>.fv-metrics]:justify-end [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*:first-child]:border-t-0">
+              {children}
+            </div>
+          </>
+        ) : (
+          <>
+            {hasChildren && (
+              <div className="min-w-[min(100%,340px)] flex-1 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*:first-child]:border-t-0">
+                {children}
+              </div>
+            )}
+
+            {actions && (
+              <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
+                {actions}
+              </div>
+            )}
+          </>
         )}
       </div>
     </section>

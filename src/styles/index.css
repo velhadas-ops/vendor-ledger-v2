@@ -152,27 +152,83 @@ body {
   background:
     linear-gradient(
       90deg,
-      rgba(11, 9, 8, 0.96) 0%,
-      rgba(11, 9, 8, 0.84) 36%,
-      rgba(11, 9, 8, 0.36) 72%,
-      rgba(11, 9, 8, 0.62) 100%
+      rgba(11, 9, 8, 0.92) 0%,
+      rgba(11, 9, 8, 0.58) 38%,
+      rgba(11, 9, 8, 0.16) 72%,
+      rgba(11, 9, 8, 0.45) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(16, 44, 66, 0.28) 0%,
-      rgba(11, 9, 8, 0.08) 40%,
-      rgba(11, 9, 8, 0.88) 90%,
+      rgba(16, 44, 66, 0.16) 0%,
+      rgba(11, 9, 8, 0.04) 44%,
+      rgba(11, 9, 8, 0.72) 86%,
       #0b0908 100%
     );
 }
 
 .fv-hero-title {
   font-family: var(--fv-f-display);
-  background: linear-gradient(180deg, #fff6df 0%, #f3c95f 65%, #c7993c 100%);
+  background: linear-gradient(180deg, #fff8e6 0%, #f3c95f 62%, #c7993c 100%);
   -webkit-background-clip: text;
   background-clip: text;
   color: transparent;
-  filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.85));
+  filter: drop-shadow(0 3px 14px rgba(0, 0, 0, 0.9));
+}
+
+.fv-bronze-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(214, 177, 120, 0.28) 25%,
+    rgba(214, 177, 120, 0.28) 75%,
+    transparent 100%
+  );
+}
+
+.fv-desk-trim {
+  background: linear-gradient(180deg, rgba(16, 13, 11, 0.88) 0%, rgba(18, 14, 11, 0.96) 100%);
+  border-top: 1px solid rgba(214, 177, 120, 0.22);
+  border-bottom: 1px solid rgba(214, 177, 120, 0.14);
+  box-shadow: inset 0 1px 0 rgba(255, 223, 142, 0.06);
+}
+
+.fv-browse-row {
+  border: 1px solid transparent;
+  color: var(--fv-ink-2);
+  transition: background-color 130ms ease, border-color 130ms ease, color 130ms ease;
+}
+
+.fv-browse-row:hover {
+  background: rgba(95, 185, 238, 0.09);
+  color: #f4faff;
+}
+
+.fv-browse-row-active {
+  background: linear-gradient(90deg, rgba(20, 76, 112, 0.36) 0%, rgba(28, 22, 18, 0.72) 100%);
+  border-color: rgba(95, 185, 238, 0.36);
+  color: #eef8ff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(215, 244, 255, 0.16);
+}
+
+.fv-browse-child {
+  border: 1px solid transparent;
+  color: var(--fv-ink-3);
+  transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease;
+}
+
+.fv-browse-child:hover {
+  background: rgba(214, 177, 120, 0.07);
+  color: var(--fv-ink);
+}
+
+.fv-browse-child-active {
+  background: linear-gradient(90deg, rgba(56, 156, 216, 0.24) 0%, rgba(20, 76, 112, 0.45) 100%);
+  border-color: rgba(95, 185, 238, 0.45);
+  color: #ffffff;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 rgba(215, 244, 255, 0.22);
 }
 
 /* Warm Black Stone & Oak Surfaces (Quiet Border Contrast) */

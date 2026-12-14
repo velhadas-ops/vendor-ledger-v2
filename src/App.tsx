@@ -1,6 +1,7 @@
 import {
   lazy,
   Suspense,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -10,6 +11,7 @@ import {
   Bell,
   BellRing,
   ChevronDown,
+  ChevronRight,
   ChevronUp,
   Menu,
   Radio,
@@ -19,7 +21,14 @@ import {
   Upload,
   X
 } from "lucide-react";
-import { buildCraftingDeals, isCraftingDealLiquid } from "./domain/crafting.ts";
+import {
+  buildCraftingDeals,
+  CRAFTING_CATEGORY_LABELS,
+  CRAFTING_SLOT_LABELS,
+  dealCraftingCategory,
+  dealCraftingSlot,
+  isCraftingDealLiquid
+} from "./domain/crafting.ts";
 import { filterCrossHouseDeals } from "./domain/crossHouse.ts";
 import {
   buildCraftDisenchantShuffles,
@@ -40,7 +49,14 @@ import { summarizeTradeLedger } from "./domain/tradeLedger.ts";
 import { CommandPalette, type ViewId } from "./components/CommandPalette.tsx";
 import { CompanionModal } from "./components/CompanionModal.tsx";
 import { ItemTooltipLayer } from "./components/ItemTooltipLayer.tsx";
-import { DESK_ICONS, HOUSE_ICONS, WowIcon } from "./components/WowIcon.tsx";
+import {
+  CRAFTING_CATEGORY_ICONS,
+  CRAFTING_SLOT_ICONS,
+  DESK_ICONS,
+  HOUSE_ICONS,
+  WowIcon
+} from "./components/WowIcon.tsx";
+import type { CraftingCategory, CraftingSlot } from "./domain/types.ts";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
 import { FlipsView, type FlipsTab } from "./views/FlipsView.tsx";
@@ -185,6 +201,41 @@ interface NavRow {
   isActive: (v: ViewId) => boolean;
 }
 
+interface CraftBrowseCounts {
+  total: number;
+  byCategory: Record<string, number>;
+  bySlot: Record<string, number>;
+}
+
+const ARMOR_BROWSE_SLOTS: readonly CraftingSlot[] = [
+  "head",
+  "shoulder",
+  "chest",
+  "wrist",
+  "hands",
+  "waist",
+  "legs",
+  "feet",
+  "back",
+  "offhand"
+];
+
+const WEAPON_BROWSE_SLOTS: readonly CraftingSlot[] = [
+  "weapon-1h",
+  "weapon-2h",
+  "ranged"
+];
+
+const LEAF_BROWSE_CATEGORIES: readonly CraftingCategory[] = [
+  "bag",
+  "consumable",
+  "trade-goods",
+  "enchant"
+];
+
+const ARMOR_BROWSE_SLOT_SET = new Set<CraftingSlot>(ARMOR_BROWSE_SLOTS);
+const WEAPON_BROWSE_SLOT_SET = new Set<CraftingSlot>(WEAPON_BROWSE_SLOTS);
+
 export function App() {
   const {
     prefs,
@@ -219,6 +270,11 @@ export function App() {
     typeof window !== "undefined" && location.hash === "#durotar-supply" ? "durotar" : null
   );
   const [craftingRequestedMode, setCraftingRequestedMode] = useState<CraftingMode | undefined>(undefined);
+  const [craftBrowseCategory, setCraftBrowseCategory] = useState<"all" | CraftingCategory>("all");
+  const [craftBrowseSlot, setCraftBrowseSlot] = useState<"all" | CraftingSlot>("all");
+  const [craftBrowseCounts, setCraftBrowseCounts] = useState<CraftBrowseCounts | null>(null);
+  const [armorTreeOpen, setArmorTreeOpen] = useState(false);
+  const [weaponsTreeOpen, setWeaponsTreeOpen] = useState(false);
   const [lookupQuery, setLookupQuery] = useState("");
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [companionModalOpen, setCompanionModalOpen] = useState(false);
@@ -277,6 +333,20 @@ export function App() {
     setMobileNavOpen(false);
     if (location.hash !== "#crafting") history.replaceState(null, "", "#crafting");
   };
+
+  const handleExternalCraftCategoryChange = useCallback((next: "all" | CraftingCategory) => {
+    setCraftBrowseCategory(next);
+    if (next === "armor") setArmorTreeOpen(true);
+    else if (next === "weapon") setWeaponsTreeOpen(true);
+  }, []);
+
+  const handleExternalCraftSlotChange = useCallback((next: "all" | CraftingSlot) => {
+    setCraftBrowseSlot(next);
+    if (next !== "all") {
+      if (ARMOR_BROWSE_SLOT_SET.has(next)) setArmorTreeOpen(true);
+      else if (WEAPON_BROWSE_SLOT_SET.has(next)) setWeaponsTreeOpen(true);
+    }
+  }, []);
 
   useEffect(() => {
     const onHash = () => {
@@ -363,6 +433,28 @@ export function App() {
       ).length,
     [hordeCraftingDeals, ignoredSet, prefs.hideSpikes]
   );
+
+  const fallbackCraftCounts = useMemo<CraftBrowseCounts>(() => {
+    const byCategory: Record<string, number> = {};
+    const bySlot: Record<string, number> = {};
+    let total = 0;
+    for (const d of hordeCraftingDeals) {
+      if (d.isBop || ignoredSet.has(d.id)) continue;
+      total++;
+      const cat = dealCraftingCategory(d);
+      const slot = dealCraftingSlot(d);
+      byCategory[cat] = (byCategory[cat] || 0) + 1;
+      bySlot[slot] = (bySlot[slot] || 0) + 1;
+    }
+    return { total, byCategory, bySlot };
+  }, [hordeCraftingDeals, ignoredSet]);
+
+  const effectiveCraftCounts = craftBrowseCounts ?? fallbackCraftCounts;
+
+  const getBrowseSlotCount = (slot: CraftingSlot): number => {
+    if (craftBrowseCounts) return craftBrowseCounts.bySlot[slot] ?? 0;
+    return fallbackCraftCounts.bySlot[slot] ?? 0;
+  };
 
   const realisticCrossHouseCount = useMemo(
     () =>
@@ -687,6 +779,32 @@ export function App() {
   const liveDealsCount =
     fastFlipsCount + profitableCraftingCount + realisticCrossHouseCount + hotSniperCount;
 
+  const deskProfitableCount =
+    view === "crafting"
+      ? profitableCraftingCount
+      : view === "cross"
+        ? realisticCrossHouseCount
+        : view === "sniper"
+          ? hotSniperCount
+          : view === "events"
+            ? darkmoonReport.buyNowCount
+            : isFlipsView
+              ? fastFlipsCount
+              : profitableCraftingCount;
+
+  const activeBrowseBadge = useMemo(() => {
+    if (view !== "crafting") return null;
+    if (craftBrowseSlot !== "all") {
+      const slotCount = getBrowseSlotCount(craftBrowseSlot);
+      return `${CRAFTING_SLOT_LABELS[craftBrowseSlot]} (${slotCount.toLocaleString()})`;
+    }
+    if (craftBrowseCategory !== "all") {
+      const catCount = effectiveCraftCounts.byCategory[craftBrowseCategory] ?? 0;
+      return `${CRAFTING_CATEGORY_LABELS[craftBrowseCategory]} (${catCount.toLocaleString()})`;
+    }
+    return null;
+  }, [view, craftBrowseSlot, craftBrowseCategory, effectiveCraftCounts, craftBrowseCounts, fallbackCraftCounts]);
+
   const telemetryStatusLabel = useMemo(() => {
     if (market.marketError) return "FEED OFFLINE";
     if (market.source === "local") {
@@ -722,12 +840,12 @@ export function App() {
               ? `${armedAlertCount} price alerts armed`
               : item.label
         }
-        className={`fv-teal-nav-item w-full h-9 px-2.5 rounded-[7px] font-ui text-[12.5px] flex items-center justify-between gap-2 cursor-pointer ${
+        className={`fv-teal-nav-item w-full h-8 px-2.5 rounded-[7px] font-ui text-[12.5px] flex items-center justify-between gap-2 cursor-pointer ${
           active ? "fv-teal-nav-active font-semibold" : "font-medium"
         }`}
       >
         <span className="flex items-center gap-2.5 min-w-0">
-          <WowIcon icon={item.icon} size={20} ring={active ? "gold" : "bronze"} />
+          <WowIcon icon={item.icon} size={18} ring={active ? "teal" : "bronze"} />
           <span className="truncate">{item.label}</span>
         </span>
         <span className="flex items-center gap-1.5 shrink-0">
@@ -769,41 +887,132 @@ export function App() {
     );
   };
 
+  const renderExpandableBrowseGroup = (
+    cat: "armor" | "weapon",
+    label: string,
+    slots: readonly CraftingSlot[],
+    expanded: boolean,
+    setExpanded: (fn: (prev: boolean) => boolean) => void,
+    isMobileDrawer: boolean
+  ) => {
+    const isParentActive = craftBrowseCategory === cat;
+    const catCount = effectiveCraftCounts.byCategory[cat] ?? 0;
+
+    return (
+      <div key={cat}>
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => {
+            if (!expanded) {
+              setExpanded(() => true);
+              setCraftBrowseCategory(cat);
+              setCraftBrowseSlot("all");
+            } else if (craftBrowseCategory !== cat || craftBrowseSlot !== "all") {
+              setCraftBrowseCategory(cat);
+              setCraftBrowseSlot("all");
+            } else {
+              setExpanded(v => !v);
+            }
+          }}
+          className={`w-full h-7 px-2 rounded-[6px] font-ui text-[12px] flex items-center justify-between gap-1.5 cursor-pointer ${
+            isParentActive ? "fv-browse-row-active" : "fv-browse-row font-medium"
+          }`}
+        >
+          <span className="flex items-center gap-2 min-w-0">
+            <WowIcon
+              icon={CRAFTING_CATEGORY_ICONS[cat]}
+              size={16}
+              ring={isParentActive ? "teal" : "bronze"}
+            />
+            <span className="truncate">{label}</span>
+            {expanded ? (
+              <ChevronDown className="w-3 h-3 text-[#5fb9ee] shrink-0" />
+            ) : (
+              <ChevronRight className="w-3 h-3 text-[#978a73] shrink-0" />
+            )}
+          </span>
+          <span
+            className={`text-[10.5px] font-mono-num tabular shrink-0 ${
+              isParentActive ? "text-[#5fb9ee] font-semibold" : "text-[#6e6354]"
+            }`}
+          >
+            {catCount.toLocaleString()}
+          </span>
+        </button>
+
+        {expanded && (
+          <div
+            role="group"
+            aria-label={`${label} slots`}
+            className="mt-0.5 mb-1 ml-3.5 pl-2.5 border-l border-[rgba(214,177,120,0.16)] space-y-0.5"
+          >
+            {slots.map(slot => {
+              const slotActive = craftBrowseSlot === slot && craftBrowseCategory === cat;
+              const slotCount = getBrowseSlotCount(slot);
+              return (
+                <button
+                  key={slot}
+                  type="button"
+                  onClick={() => {
+                    setCraftBrowseCategory(cat);
+                    setCraftBrowseSlot(slot);
+                    if (isMobileDrawer) setMobileNavOpen(false);
+                  }}
+                  aria-current={slotActive ? "true" : undefined}
+                  className={`w-full h-[26px] px-2 rounded-[5px] font-ui text-[11.5px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                    slotActive ? "fv-browse-child-active" : "fv-browse-child font-medium"
+                  }`}
+                >
+                  <span className="flex items-center gap-1.5 min-w-0">
+                    <WowIcon
+                      icon={CRAFTING_SLOT_ICONS[slot]}
+                      size={16}
+                      ring={slotActive ? "teal" : "bronze"}
+                    />
+                    <span className="truncate">{CRAFTING_SLOT_LABELS[slot]}</span>
+                  </span>
+                  <span
+                    className={`text-[10.5px] font-mono-num tabular shrink-0 ${
+                      slotActive ? "text-[#ffdf8e] font-semibold" : "text-[#6e6354]"
+                    }`}
+                  >
+                    {slotCount.toLocaleString()}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+      </div>
+    );
+  };
+
   const renderSidebarBody = (isMobileDrawer: boolean) => (
     <>
-      {/* Floating Borderless Crest Brand Header */}
-      <div className="relative px-3.5 pt-3.5 pb-3 border-b border-[rgba(214,177,120,0.1)] flex items-center justify-between gap-2">
+      {/* Top Brand Block: Floating Borderless Transparent Heraldic Crest */}
+      <div className="relative px-3.5 pt-3 pb-2.5 border-b border-[rgba(214,177,120,0.1)] flex items-center justify-between gap-2">
         <button
           type="button"
           onClick={() => selectView("trade")}
           className="flex items-center gap-2.5 text-left cursor-pointer group min-w-0"
         >
-          <div className="relative w-11 h-11 shrink-0 flex items-center justify-center">
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute -inset-1.5 rounded-full opacity-80 blur-md"
-              style={{
-                background:
-                  "radial-gradient(circle, rgba(243,201,95,0.28) 0%, rgba(95,185,238,0.18) 55%, transparent 78%)"
-              }}
-            />
-            <img
-              src="./assets/vendor-ledger-logo.png"
-              alt="Vendor Ledger"
-              className="relative w-11 h-11 object-contain mix-blend-lighten select-none"
-            />
-          </div>
+          <img
+            src="./assets/vendor-ledger-logo.png"
+            alt="Vendor Ledger"
+            className="w-11 h-11 object-contain select-none shrink-0 drop-shadow-[0_6px_18px_rgba(0,0,0,0.85)]"
+          />
           <div className="min-w-0">
-            <div className="font-ui text-[15px] font-bold tracking-tight text-[#f3e9d7] group-hover:text-[#ffdf8e] transition-colors truncate leading-tight">
-              Vendor Ledger
+            <div className="font-display text-[14px] font-bold tracking-[0.04em] uppercase text-[#f3e9d7] group-hover:text-[#ffdf8e] transition-colors truncate leading-tight">
+              VENDOR LEDGER
             </div>
-            <span className="mt-1 inline-flex items-center gap-1.5 px-2 py-[2px] rounded-full bg-[#e0503f]/14 border border-[#e0503f]/34 text-[10px] font-ui font-semibold tracking-[0.03em] text-[#ffb2a6] leading-tight">
+            <div className="mt-1 inline-flex items-center gap-1.5 text-[10.5px] font-ui font-semibold tracking-[0.02em] text-[#978a73] leading-tight">
               <span className="relative flex h-1.5 w-1.5 shrink-0">
                 <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#e0503f] opacity-70" />
-                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#e0503f]" />
+                <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#e0503f] shadow-[0_0_6px_rgba(224,80,63,0.75)]" />
               </span>
               <span>EU PvP · Horde</span>
-            </span>
+            </div>
           </div>
         </button>
 
@@ -820,18 +1029,141 @@ export function App() {
       </div>
 
       {/* Navigation Groups */}
-      <div className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4 no-scrollbar">
+      <div className="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2.5 no-scrollbar">
         <div>
-          <div className="px-2 pb-1.5 font-ui text-[10px] font-bold tracking-[0.14em] uppercase text-[#6e6354]">
-            TRADING DESKS
+          <div className="px-2 pb-1 font-ui text-[10px] font-bold tracking-[0.12em] uppercase text-[#6e6354]">
+            MARKET DESKS
           </div>
-          <nav aria-label="Trading desks" className="space-y-0.5">
+          <nav aria-label="Market desks" className="space-y-0.5">
             {primaryDesks.map(renderNavItem)}
           </nav>
         </div>
 
+        {view === "crafting" && (
+          <>
+            <div className="fv-bronze-divider mx-1" />
+
+            <div>
+              <div className="px-2 pb-1.5 flex items-center justify-between gap-2">
+                <span className="inline-flex items-center gap-1.5 font-ui text-[10.5px] font-bold tracking-[0.09em] uppercase text-[#c9a36b]">
+                  <span
+                    aria-hidden="true"
+                    className="text-[9px] text-[#5fb9ee] drop-shadow-[0_0_6px_rgba(95,185,238,0.7)]"
+                  >
+                    ◆
+                  </span>
+                  <span>BROWSE</span>
+                </span>
+                {(craftBrowseCategory !== "all" || craftBrowseSlot !== "all") && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setCraftBrowseCategory("all");
+                      setCraftBrowseSlot("all");
+                    }}
+                    className="font-ui text-[10px] font-semibold text-[#5fb9ee] hover:text-[#ffdf8e] cursor-pointer"
+                  >
+                    Reset
+                  </button>
+                )}
+              </div>
+
+              <div role="tree" aria-label="Recipe categories" className="space-y-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setCraftBrowseCategory("all");
+                    setCraftBrowseSlot("all");
+                    if (isMobileDrawer) setMobileNavOpen(false);
+                  }}
+                  aria-current={craftBrowseCategory === "all" && craftBrowseSlot === "all" ? "true" : undefined}
+                  className={`w-full h-7 px-2 rounded-[6px] font-ui text-[12px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                    craftBrowseCategory === "all" && craftBrowseSlot === "all"
+                      ? "fv-browse-row-active"
+                      : "fv-browse-row font-medium"
+                  }`}
+                >
+                  <span className="flex items-center gap-2 min-w-0">
+                    <WowIcon
+                      icon={CRAFTING_CATEGORY_ICONS.all}
+                      size={16}
+                      ring={craftBrowseCategory === "all" && craftBrowseSlot === "all" ? "teal" : "bronze"}
+                    />
+                    <span className="truncate">All Recipes</span>
+                  </span>
+                  <span
+                    className={`text-[10.5px] font-mono-num tabular shrink-0 ${
+                      craftBrowseCategory === "all" && craftBrowseSlot === "all"
+                        ? "text-[#5fb9ee] font-semibold"
+                        : "text-[#6e6354]"
+                    }`}
+                  >
+                    {effectiveCraftCounts.total.toLocaleString()}
+                  </span>
+                </button>
+
+                {renderExpandableBrowseGroup(
+                  "armor",
+                  CRAFTING_CATEGORY_LABELS.armor,
+                  ARMOR_BROWSE_SLOTS,
+                  armorTreeOpen,
+                  setArmorTreeOpen,
+                  isMobileDrawer
+                )}
+
+                {renderExpandableBrowseGroup(
+                  "weapon",
+                  CRAFTING_CATEGORY_LABELS.weapon,
+                  WEAPON_BROWSE_SLOTS,
+                  weaponsTreeOpen,
+                  setWeaponsTreeOpen,
+                  isMobileDrawer
+                )}
+
+                {LEAF_BROWSE_CATEGORIES.map(cat => {
+                  const active = craftBrowseCategory === cat;
+                  const count = effectiveCraftCounts.byCategory[cat] ?? 0;
+                  return (
+                    <button
+                      key={cat}
+                      type="button"
+                      onClick={() => {
+                        setCraftBrowseCategory(cat);
+                        setCraftBrowseSlot("all");
+                        if (isMobileDrawer) setMobileNavOpen(false);
+                      }}
+                      aria-current={active ? "true" : undefined}
+                      className={`w-full h-7 px-2 rounded-[6px] font-ui text-[12px] flex items-center justify-between gap-1.5 cursor-pointer ${
+                        active ? "fv-browse-row-active" : "fv-browse-row font-medium"
+                      }`}
+                    >
+                      <span className="flex items-center gap-2 min-w-0">
+                        <WowIcon
+                          icon={CRAFTING_CATEGORY_ICONS[cat]}
+                          size={16}
+                          ring={active ? "teal" : "bronze"}
+                        />
+                        <span className="truncate">{CRAFTING_CATEGORY_LABELS[cat]}</span>
+                      </span>
+                      <span
+                        className={`text-[10.5px] font-mono-num tabular shrink-0 ${
+                          active ? "text-[#5fb9ee] font-semibold" : "text-[#6e6354]"
+                        }`}
+                      >
+                        {count.toLocaleString()}
+                      </span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div className="fv-bronze-divider mx-1" />
+
         <div>
-          <div className="px-2 pb-1.5 font-ui text-[10px] font-bold tracking-[0.14em] uppercase text-[#6e6354]">
+          <div className="px-2 pb-1 font-ui text-[10px] font-bold tracking-[0.12em] uppercase text-[#6e6354]">
             UTILITIES
           </div>
           <nav aria-label="Utility desks" className="space-y-0.5">
@@ -840,8 +1172,8 @@ export function App() {
         </div>
       </div>
 
-      {/* Bottom Sidebar Dock: Single Online | Local Switch + Compact Setup Summary Trigger */}
-      <div className="px-2.5 py-2.5 border-t border-[rgba(214,177,120,0.1)] bg-[#0e0b09]/75 space-y-2">
+      {/* Single Bottom Dock: Online | Local + Quick Toggles */}
+      <div className="px-2.5 py-2.5 border-t border-[rgba(214,177,120,0.1)] bg-[#0e0b09]/85 space-y-2">
         <div
           className="grid grid-cols-2 p-0.5 rounded-[7px] bg-[#0b0908] border border-[rgba(214,177,120,0.14)] text-[11.5px] font-ui font-semibold"
           role="group"
@@ -890,52 +1222,45 @@ export function App() {
           </button>
         </div>
 
-        <button
-          type="button"
-          data-setup-trigger="true"
-          onClick={() => {
-            if (isMobileDrawer) setMobileNavOpen(false);
-            setSetupOpen(o => (isMobileDrawer ? true : !o));
-          }}
-          className="w-full rounded-[7px] bg-[#16120e]/85 hover:bg-[#1e1813] border border-[rgba(214,177,120,0.1)] hover:border-[rgba(95,185,238,0.34)] px-2.5 py-2 text-left transition-colors cursor-pointer group"
-        >
-          <div className="flex items-center justify-between gap-1.5 text-[10px] font-ui font-bold tracking-[0.12em] uppercase text-[#978a73] group-hover:text-[#c9a36b]">
-            <span className="inline-flex items-center gap-1.5">
-              <SlidersHorizontal className="w-3 h-3 text-[#5fb9ee]" />
-              <span>Setup</span>
-            </span>
-            <span className="text-[#ffdf8e] font-mono-num">{activeSetupCount} active</span>
-          </div>
-          <div className="mt-1.5 flex flex-wrap gap-1 text-[10px] font-ui font-medium">
-            <span
-              className={`px-1.5 py-[1px] rounded ${
-                prefs.honoredDiscount
-                  ? "bg-[#f3c95f]/14 text-[#ffdf8e]"
-                  : "bg-[#1b1612]/60 text-[#6e6354]"
-              }`}
-            >
-              Honored
-            </span>
-            <span
-              className={`px-1.5 py-[1px] rounded ${
-                prefs.useVendorReagents
-                  ? "bg-[#7fd693]/14 text-[#8fc79c]"
-                  : "bg-[#1b1612]/60 text-[#6e6354]"
-              }`}
-            >
-              Vendor Mats
-            </span>
-            <span
-              className={`px-1.5 py-[1px] rounded ${
-                prefs.arcaneSalvager
-                  ? "bg-[#5fb9ee]/16 text-[#a6dcfb]"
-                  : "bg-[#1b1612]/60 text-[#6e6354]"
-              }`}
-            >
-              Arcane Salvager
-            </span>
-          </div>
-        </button>
+        <div className="flex flex-wrap gap-1" role="group" aria-label="Quick trading modifiers">
+          <button
+            type="button"
+            onClick={toggleHonored}
+            aria-pressed={prefs.honoredDiscount}
+            className={`px-2 py-1 rounded-[5px] font-ui text-[10px] font-semibold cursor-pointer transition-colors border ${
+              prefs.honoredDiscount
+                ? "bg-[#f3c95f]/15 border-[#f3c95f]/40 text-[#ffdf8e]"
+                : "bg-[#16120e] border-[rgba(214,177,120,0.1)] text-[#7c705d] hover:text-[#cdbfa7]"
+            }`}
+          >
+            Honored -10%
+          </button>
+          <button
+            type="button"
+            onClick={toggleVendorReagents}
+            aria-pressed={prefs.useVendorReagents}
+            className={`px-2 py-1 rounded-[5px] font-ui text-[10px] font-semibold cursor-pointer transition-colors border ${
+              prefs.useVendorReagents
+                ? "bg-[#7fd693]/14 border-[#7fd693]/35 text-[#8fc79c]"
+                : "bg-[#16120e] border-[rgba(214,177,120,0.1)] text-[#7c705d] hover:text-[#cdbfa7]"
+            }`}
+          >
+            Vendor Mats
+          </button>
+          <button
+            type="button"
+            onClick={toggleArcaneSalvager}
+            aria-pressed={prefs.arcaneSalvager}
+            title="50% chance for +1 extra Dust or Essence on Dust/Essence DE rolls (+0.5 expected)"
+            className={`px-2 py-1 rounded-[5px] font-ui text-[10px] font-semibold cursor-pointer transition-colors border ${
+              prefs.arcaneSalvager
+                ? "bg-[#5fb9ee]/16 border-[#5fb9ee]/40 text-[#a6dcfb]"
+                : "bg-[#16120e] border-[rgba(214,177,120,0.1)] text-[#7c705d] hover:text-[#cdbfa7]"
+            }`}
+          >
+            Arcane Salvager
+          </button>
+        </div>
       </div>
     </>
   );
@@ -955,10 +1280,10 @@ export function App() {
         }}
       />
 
-      {/* Desktop Fixed 228px Left Navigation Rail */}
+      {/* Desktop Fixed 244px Left Navigation Rail */}
       <aside
         aria-label="Primary navigation"
-        className="hidden lg:flex lg:flex-col lg:w-[228px] lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh bg-[#110e0b] border-r border-[rgba(214,177,120,0.11)] select-none"
+        className="hidden lg:flex lg:flex-col lg:w-[244px] lg:shrink-0 lg:sticky lg:top-0 lg:h-dvh bg-[#100d0b] border-r border-[rgba(214,177,120,0.11)] select-none"
       >
         {renderSidebarBody(false)}
       </aside>
@@ -973,7 +1298,7 @@ export function App() {
           />
           <aside
             aria-label="Mobile navigation"
-            className="fixed inset-y-0 left-0 z-50 w-[240px] flex flex-col bg-[#110e0b] border-r border-[rgba(214,177,120,0.18)] shadow-[0_24px_56px_rgba(0,0,0,0.95)] lg:hidden"
+            className="fixed inset-y-0 left-0 z-50 w-[244px] flex flex-col bg-[#100d0b] border-r border-[rgba(214,177,120,0.18)] shadow-[0_24px_56px_rgba(0,0,0,0.95)] lg:hidden"
           >
             {renderSidebarBody(true)}
           </aside>
@@ -982,8 +1307,8 @@ export function App() {
 
       {/* Main Column */}
       <div className="flex-1 min-w-0 flex flex-col">
-        {/* Top Bar 1: Slim 48px Sticky Command Bar */}
-        <header className="sticky top-0 z-30 h-12 bg-[#0c0a09]/92 backdrop-blur-md border-b border-[rgba(214,177,120,0.12)]">
+        {/* Top Bar 1: Slim 44px Sticky Command Bar */}
+        <header className="sticky top-0 z-30 h-11 bg-[#0c0a09]/92 backdrop-blur-md border-b border-[rgba(214,177,120,0.12)]">
           <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-2.5">
             <div className="flex items-center gap-2 min-w-0 flex-1">
               <button
@@ -999,7 +1324,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setPaletteOpen(true)}
-                className="fv-inset h-8 px-2.5 flex-1 min-w-0 max-w-[380px] flex items-center justify-between gap-2 text-left text-xs text-[#978a73] hover:border-[rgba(214,177,120,0.28)] hover:text-[#cdbfa7] cursor-pointer"
+                className="fv-inset h-[30px] px-2.5 flex-1 min-w-0 max-w-[360px] flex items-center justify-between gap-2 text-left text-xs text-[#978a73] hover:border-[rgba(214,177,120,0.28)] hover:text-[#cdbfa7] cursor-pointer"
               >
                 <span className="inline-flex items-center gap-2 min-w-0 truncate">
                   <Search className="w-3.5 h-3.5 text-[#c9a36b] shrink-0" />
@@ -1017,30 +1342,31 @@ export function App() {
             </div>
 
             <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-              {/* WoW-Icon Faction House Pills */}
+              {/* WoW-Icon House Switcher */}
               <div
-                className="hidden sm:flex items-center gap-1.5"
+                className="hidden sm:inline-flex items-center gap-0.5 p-0.5 rounded-[7px] bg-[#0d0b09] border border-[rgba(214,177,120,0.14)]"
+                role="group"
                 aria-label="Tracked auction houses"
               >
                 <span
                   title={`EU PvP Horde (Primary) · ${hordeRowCount.toLocaleString()} listings indexed`}
-                  className="h-7 px-2 rounded-[6px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-semibold bg-[#e0503f]/14 border border-[#e0503f]/36 text-[#ffb2a6]"
+                  className="h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-semibold bg-gradient-to-b from-[#e0503f]/24 to-[#701c16]/42 border border-[#e0503f]/48 text-[#ffece8]"
                 >
-                  <WowIcon icon={HOUSE_ICONS.horde} size={16} ring="horde" />
+                  <WowIcon icon={HOUSE_ICONS.horde} size={15} ring="horde" />
                   <span>Horde</span>
                 </span>
                 <span
                   title={`EU PvP Alliance · ${allianceRowCount.toLocaleString()} listings tracked for floor cross-check`}
-                  className="h-7 px-2 rounded-[6px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium bg-[#1b1612]/80 text-[#9bc8ff]"
+                  className="h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#9bc8ff]"
                 >
-                  <WowIcon icon={HOUSE_ICONS.alliance} size={16} ring="alliance" />
+                  <WowIcon icon={HOUSE_ICONS.alliance} size={15} ring="alliance" />
                   <span className="hidden md:inline">Alliance</span>
                 </span>
                 <span
                   title={`Booty Bay Neutral (Blackwater) · ${bwRowCount.toLocaleString()} listings tracked`}
-                  className="h-7 px-2 rounded-[6px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium bg-[#1b1612]/80 text-[#f5cf7f]"
+                  className="h-[26px] px-2.5 rounded-[5px] inline-flex items-center gap-1.5 font-ui text-[11.5px] font-medium text-[#f5cf7f]"
                 >
-                  <WowIcon icon={HOUSE_ICONS.neutral} size={16} ring="neutral" />
+                  <WowIcon icon={HOUSE_ICONS.neutral} size={15} ring="neutral" />
                   <span className="hidden md:inline">Blackwater</span>
                 </span>
               </div>
@@ -1052,7 +1378,7 @@ export function App() {
                   onClick={() => setSetupOpen(o => !o)}
                   aria-expanded={setupOpen}
                   aria-haspopup="dialog"
-                  className="fv-teal-cta h-8 px-2.5 sm:px-3 rounded-[6px] font-ui text-[11.5px] font-bold tracking-[0.06em] uppercase inline-flex items-center gap-1.5 cursor-pointer"
+                  className="fv-teal-cta h-[30px] px-2.5 sm:px-3 rounded-[6px] font-ui text-[11.5px] font-bold tracking-[0.06em] uppercase inline-flex items-center gap-1.5 cursor-pointer"
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 text-[#88d4ff]" />
                   <span>SETUP</span>
@@ -1179,7 +1505,7 @@ export function App() {
                 onClick={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}
                 disabled={market.loading}
                 aria-label="Refresh market feed"
-                className="fv-btn-ghost h-8 px-2 sm:px-2.5 text-xs font-ui font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
+                className="fv-btn-ghost h-[30px] px-2 sm:px-2.5 text-xs font-ui font-medium inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw className={`w-3.5 h-3.5 ${market.loading ? "animate-spin" : ""}`} />
                 <span className="hidden sm:inline">Refresh</span>
@@ -1188,56 +1514,84 @@ export function App() {
           </div>
         </header>
 
-        {/* Top Bar 2: Compact ~112px Painted Azerothian Hero Banner */}
-        <section className="relative w-full min-h-[112px] overflow-hidden border-b border-[rgba(214,177,120,0.12)] flex items-center">
-          <div
-            aria-hidden="true"
-            className="absolute inset-0 pointer-events-none select-none bg-cover bg-no-repeat"
-            style={{
-              backgroundImage: "url('./assets/hero-banner.png')",
-              backgroundPosition: "62% 35%"
-            }}
+        {/* Top Bar 2: Full-Presence ~156px Luminous Painted Citadel Hero Header */}
+        <section className="relative w-full min-h-[156px] overflow-hidden bg-[#0b0908] flex items-center">
+          <img
+            src="./assets/hero-banner.png"
+            alt=""
+            className="absolute inset-0 w-full h-full object-cover pointer-events-none select-none"
+            style={{ objectPosition: "60% 35%" }}
           />
           <div aria-hidden="true" className="fv-hero-overlay absolute inset-0 pointer-events-none" />
 
-          <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-4">
-            <div className="min-w-0 flex-1">
-              <div className="font-ui text-[10px] font-bold tracking-[0.2em] uppercase text-[#c9a36b] flex items-center gap-1.5">
-                <span>VENDOR LEDGER</span>
-                <span aria-hidden="true" className="text-[#f3c95f] text-[9px]">◆</span>
-                <span className="text-[#f3a69b]">HORDE · PVP · EU</span>
+          <div className="relative z-10 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 flex items-center justify-between gap-4">
+            {/* Left Hero Lockup: Floating Crest + Bronze Hairline + Gold Cinzel H1 */}
+            <div className="flex items-center gap-4 min-w-0 flex-1">
+              <img
+                src="./assets/vendor-ledger-logo.png"
+                alt="Vendor Ledger"
+                className="hidden sm:block w-[76px] h-[76px] object-contain select-none shrink-0"
+                style={{
+                  filter:
+                    "drop-shadow(0 6px 18px rgba(0, 0, 0, 0.85)) drop-shadow(0 0 14px rgba(243, 201, 95, 0.28))"
+                }}
+              />
+              <span
+                aria-hidden="true"
+                className="hidden sm:block w-px h-14 bg-gradient-to-b from-transparent via-[rgba(214,177,120,0.38)] to-transparent shrink-0"
+              />
+              <div className="min-w-0 flex-1">
+                <div className="font-ui text-[10.5px] font-bold tracking-[0.16em] uppercase text-[#c9a36b] flex items-center gap-1.5">
+                  <span aria-hidden="true" className="text-[#5fb9ee] text-[9px]">◆</span>
+                  <span>VENDOR LEDGER · EU PVP · HORDE</span>
+                </div>
+                <div className="mt-0.5 flex flex-wrap items-baseline gap-2.5 min-w-0">
+                  <h1 className="fv-hero-title text-[28px] sm:text-[34px] font-bold leading-[1.06] tracking-[0.03em] uppercase truncate">
+                    {heroMeta.title}
+                  </h1>
+                  {activeBrowseBadge && (
+                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-[rgba(20,76,112,0.52)] border border-[rgba(95,185,238,0.42)] text-[11px] font-ui font-semibold text-[#cceaff]">
+                      {activeBrowseBadge}
+                    </span>
+                  )}
+                </div>
+                <p className="text-[12.5px] text-[#cdbfa7] leading-snug mt-1 max-w-xl line-clamp-2">
+                  {heroMeta.subtitle}
+                </p>
               </div>
-              <h1 className="fv-hero-title text-[24px] sm:text-[28px] font-bold leading-[1.08] tracking-[0.02em] mt-0.5 truncate">
-                {heroMeta.title}
-              </h1>
-              <p className="text-[12px] sm:text-[12.5px] text-[#cdbfa7] leading-snug mt-0.5 max-w-2xl truncate">
-                {heroMeta.subtitle}
-              </p>
             </div>
 
-            {/* Right: Dark Glass Live Telemetry Card */}
-            <div className="hidden md:block rounded-[10px] bg-[#0d0b09]/76 backdrop-blur-md border border-[rgba(214,177,120,0.18)] shadow-[0_14px_32px_-10px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,223,142,0.1)] px-3.5 py-2 shrink-0 min-w-[236px]">
-              <div className="grid grid-cols-2 gap-4 items-center">
+            {/* Right: Frosted Dark-Glass Telemetry Card */}
+            <div className="hidden md:block rounded-[10px] bg-[#0d0b09]/74 backdrop-blur-md border border-[rgba(214,177,120,0.22)] shadow-[0_14px_32px_-10px_rgba(0,0,0,0.9),inset_0_1px_0_rgba(255,223,142,0.1)] px-3.5 py-2.5 shrink-0 md:min-w-[264px] lg:min-w-[288px] xl:min-w-[316px]">
+              <div className="grid grid-cols-3 gap-3 items-center">
                 <div>
-                  <div className="font-ui text-[9.5px] font-bold tracking-[0.12em] uppercase text-[#978a73]">
+                  <div className="font-ui text-[9.5px] font-bold tracking-[0.11em] uppercase text-[#978a73]">
                     ITEMS TRACKED
                   </div>
-                  <div className="font-mono-num text-[16px] font-semibold text-[#f3e9d7] leading-tight mt-0.5">
+                  <div className="font-mono-num text-[15px] font-semibold text-[#f3e9d7] leading-tight mt-0.5">
                     {trackedItemsCount.toLocaleString()}
                   </div>
                 </div>
-                <div className="pl-4 border-l border-[rgba(214,177,120,0.14)]">
-                  <div className="font-ui text-[9.5px] font-bold tracking-[0.12em] uppercase text-[#978a73]">
+                <div className="pl-3 border-l border-[rgba(214,177,120,0.14)]">
+                  <div className="font-ui text-[9.5px] font-bold tracking-[0.11em] uppercase text-[#978a73]">
                     LIVE DEALS
                   </div>
-                  <div className="font-mono-num text-[16px] font-semibold text-[#ffdf8e] leading-tight mt-0.5">
+                  <div className="font-mono-num text-[15px] font-semibold text-[#ffdf8e] leading-tight mt-0.5">
                     {liveDealsCount.toLocaleString()}
+                  </div>
+                </div>
+                <div className="pl-3 border-l border-[rgba(214,177,120,0.14)]">
+                  <div className="font-ui text-[9.5px] font-bold tracking-[0.11em] uppercase text-[#978a73]">
+                    PROFITABLE
+                  </div>
+                  <div className="font-mono-num text-[15px] font-semibold text-[#7fd693] leading-tight mt-0.5">
+                    {deskProfitableCount.toLocaleString()}
                   </div>
                 </div>
               </div>
 
               <div
-                className="mt-1.5 pt-1.5 border-t border-[rgba(214,177,120,0.12)] flex items-center gap-2 text-[10px] font-ui font-semibold tracking-[0.06em] uppercase text-[#cdbfa7]"
+                className="mt-2 pt-1.5 border-t border-[rgba(214,177,120,0.14)] flex items-center gap-2 text-[10px] font-ui font-semibold tracking-[0.06em] uppercase text-[#cdbfa7]"
                 title={freshness.detail}
               >
                 <span className="relative flex h-2 w-2 shrink-0">
@@ -1265,9 +1619,9 @@ export function App() {
         </section>
 
         {/* Main Active Desk Area */}
-        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 py-4 min-w-0">
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 pt-0 pb-5 min-w-0">
           {market.marketError && (
-            <div className="mb-3 px-3.5 py-2.5 rounded-[6px] bg-[#e06253]/10 border border-[#e06253]/30 text-xs text-[#e06253] flex items-center justify-between gap-3">
+            <div className="mt-3 mb-3 px-3.5 py-2.5 rounded-[6px] bg-[#e06253]/10 border border-[#e06253]/30 text-xs text-[#e06253] flex items-center justify-between gap-3">
               <span>Could not load Umbral Market EU PvP Horde feed: {market.marketError}</span>
               <button
                 type="button"
@@ -1353,6 +1707,8 @@ export function App() {
                   } catch {
                     // ignore storage errors
                   }
+                  setCraftBrowseCategory("all");
+                  setCraftBrowseSlot("all");
                   selectView("crafting");
                 }}
                 houseFloors={market.houseFloors}
@@ -1422,6 +1778,12 @@ export function App() {
                   setEventsRequestedTab("durotar");
                   selectView("events");
                 }}
+                hasSidebarBrowse={true}
+                externalCategory={craftBrowseCategory}
+                externalSlot={craftBrowseSlot}
+                onExternalCategoryChange={handleExternalCraftCategoryChange}
+                onExternalSlotChange={handleExternalCraftSlotChange}
+                onBrowseCounts={setCraftBrowseCounts}
               />
             )}
 

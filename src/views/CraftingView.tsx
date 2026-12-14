@@ -1,4 +1,4 @@
-import { Fragment, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import {
   ChevronDown,
   Download,
@@ -75,6 +75,12 @@ import { DESK_ICONS, HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../component
 export type CraftingMode = "all" | "ah" | "de" | "cooldowns";
 type ActiveCraftingTab = "ah" | "de" | "cooldowns";
 
+export interface CraftingBrowseCounts {
+  total: number;
+  byCategory: Record<string, number>;
+  bySlot: Record<string, number>;
+}
+
 interface CraftingViewProps {
   recipeData: CraftingRecipeFeed | null;
   recipeLoading: boolean;
@@ -109,6 +115,12 @@ interface CraftingViewProps {
   initialMode?: CraftingMode;
   arcaneSalvager?: boolean;
   onToggleArcaneSalvager?: () => void;
+  hasSidebarBrowse?: boolean;
+  externalCategory?: "all" | CraftingCategory;
+  externalSlot?: "all" | CraftingSlot;
+  onExternalCategoryChange?: (c: "all" | CraftingCategory) => void;
+  onExternalSlotChange?: (s: "all" | CraftingSlot) => void;
+  onBrowseCounts?: (counts: CraftingBrowseCounts) => void;
 }
 
 type AhSortKey = "profit" | "dailyPotential" | "roi" | "demand" | "stockDays" | "cost" | "floor" | "name";
@@ -126,6 +138,18 @@ const PROF_ORDER: (CraftingProfession | "all")[] = [
   "first-aid",
   "mining"
 ];
+
+const PROF_SHORT: Record<CraftingProfession, string> = {
+  alchemy: "Alch",
+  blacksmithing: "BS",
+  enchanting: "Ench",
+  engineering: "Eng",
+  leatherworking: "LW",
+  tailoring: "Tailor",
+  cooking: "Cook",
+  "first-aid": "Aid",
+  mining: "Smelt"
+};
 
 const CRAFT_CAT_ICONS: Record<CraftingCategory | "all", string> = {
   all: "inv_misc_bag_10_black",
@@ -1030,7 +1054,13 @@ export function CraftingView({
   onSetCooldownUsed = NOOP_COOLDOWN,
   initialMode,
   arcaneSalvager,
-  onToggleArcaneSalvager
+  onToggleArcaneSalvager,
+  hasSidebarBrowse = false,
+  externalCategory,
+  externalSlot,
+  onExternalCategoryChange,
+  onExternalSlotChange,
+  onBrowseCounts
 }: CraftingViewProps) {
   const [mode, setMode] = useSessionState<ActiveCraftingTab>(
     "crafting:mode:v2",
@@ -1048,8 +1078,8 @@ export function CraftingView({
   const deferredQuery = useDeferredValue(query);
 
   // Craft -> AH state (fresh v2 key defaults profitableOnly to true!)
-  const [ahCategory, setAhCategory] = useSessionState<"all" | CraftingCategory>("crafting:ah:cat:v1", "all");
-  const [ahSlot, setAhSlot] = useSessionState<"all" | CraftingSlot>("crafting:ah:slot:v1", "all");
+  const [localAhCategory, setLocalAhCategory] = useSessionState<"all" | CraftingCategory>("crafting:ah:cat:v1", "all");
+  const [localAhSlot, setLocalAhSlot] = useSessionState<"all" | CraftingSlot>("crafting:ah:slot:v1", "all");
   const [slotsExpanded, setSlotsExpanded] = useState(false);
   const [groupByCategory, setGroupByCategory] = useSessionState<boolean>("crafting:ah:groupByCat:v1", false);
   const [profitableOnly, setProfitableOnly] = useSessionState("crafting:profOnly:v2", true);
@@ -1065,8 +1095,8 @@ export function CraftingView({
   const [expandedKey, setExpandedKey] = useState<string | null>(null);
 
   // Craft -> DE state
-  const [deCategory, setDeCategory] = useSessionState<"all" | "weapon" | "armor">("crafting:de:cat", "all");
-  const [deSlot, setDeSlot] = useSessionState<"all" | CraftingSlot>("crafting:de:slot:v1", "all");
+  const [localDeCategory, setLocalDeCategory] = useSessionState<"all" | "weapon" | "armor">("crafting:de:cat", "all");
+  const [localDeSlot, setLocalDeSlot] = useSessionState<"all" | CraftingSlot>("crafting:de:slot:v1", "all");
   const [deQuality, setDeQuality] = useSessionState<"all" | "2" | "3" | "4">("crafting:de:qual", "all");
   const [deTargetMatId, setDeTargetMatId] = useSessionState<number | "all">("crafting:de:mat", "all");
   const [deMaxEnchSkill, setDeMaxEnchSkill] = useSessionState("crafting:de:enchSkill", "");
@@ -1077,6 +1107,88 @@ export function CraftingView({
   const [deDir, setDeDir] = useSessionState<"asc" | "desc">("crafting:de:dir", "desc");
   const [deLimit, setDeLimit] = useState(60);
   const [deMatsOpen, setDeMatsOpen] = useState(false);
+
+  // Sync external Browse tree category / slot with local state cleanly
+  const ahCategory: "all" | CraftingCategory =
+    externalCategory !== undefined && onExternalCategoryChange ? externalCategory : localAhCategory;
+  const ahSlot: "all" | CraftingSlot =
+    externalSlot !== undefined && onExternalSlotChange ? externalSlot : localAhSlot;
+  const deCategory: "all" | "weapon" | "armor" =
+    externalCategory !== undefined &&
+    onExternalCategoryChange &&
+    (externalCategory === "all" || externalCategory === "armor" || externalCategory === "weapon")
+      ? externalCategory
+      : localDeCategory;
+  const deSlot: "all" | CraftingSlot =
+    externalSlot !== undefined && onExternalSlotChange ? externalSlot : localDeSlot;
+
+  const setAhCategory = useCallback(
+    (next: "all" | CraftingCategory) => {
+      setLocalAhCategory(next);
+      if (next === "all" || next === "armor" || next === "weapon") {
+        setLocalDeCategory(next);
+      }
+      onExternalCategoryChange?.(next);
+    },
+    [setLocalAhCategory, setLocalDeCategory, onExternalCategoryChange]
+  );
+
+  const setAhSlot = useCallback(
+    (next: "all" | CraftingSlot) => {
+      setLocalAhSlot(next);
+      setLocalDeSlot(next);
+      onExternalSlotChange?.(next);
+    },
+    [setLocalAhSlot, setLocalDeSlot, onExternalSlotChange]
+  );
+
+  const setDeCategory = useCallback(
+    (next: "all" | "weapon" | "armor") => {
+      setLocalDeCategory(next);
+      setLocalAhCategory(next);
+      onExternalCategoryChange?.(next);
+    },
+    [setLocalDeCategory, setLocalAhCategory, onExternalCategoryChange]
+  );
+
+  const setDeSlot = useCallback(
+    (next: "all" | CraftingSlot) => {
+      setLocalDeSlot(next);
+      setLocalAhSlot(next);
+      onExternalSlotChange?.(next);
+    },
+    [setLocalDeSlot, setLocalAhSlot, onExternalSlotChange]
+  );
+
+  const prevExternalCatRef = useRef(externalCategory);
+  useEffect(() => {
+    if (externalCategory !== undefined) {
+      setLocalAhCategory(externalCategory);
+      if (externalCategory === "all" || externalCategory === "armor" || externalCategory === "weapon") {
+        setLocalDeCategory(externalCategory);
+      } else if (prevExternalCatRef.current !== externalCategory && mode === "de") {
+        setMode("ah");
+      }
+      if (prevExternalCatRef.current !== externalCategory) {
+        setLimit(60);
+        setDeLimit(60);
+      }
+    }
+    prevExternalCatRef.current = externalCategory;
+  }, [externalCategory, mode, setLocalAhCategory, setLocalDeCategory, setMode]);
+
+  const prevExternalSlotRef = useRef(externalSlot);
+  useEffect(() => {
+    if (externalSlot !== undefined) {
+      setLocalAhSlot(externalSlot);
+      setLocalDeSlot(externalSlot);
+      if (prevExternalSlotRef.current !== externalSlot) {
+        setLimit(60);
+        setDeLimit(60);
+      }
+    }
+    prevExternalSlotRef.current = externalSlot;
+  }, [externalSlot, setLocalAhSlot, setLocalDeSlot]);
   const [localArcaneSalvager, setLocalArcaneSalvager] = useSessionState(
     "crafting:de:salvager:v1",
     false
@@ -1256,6 +1368,60 @@ export function CraftingView({
     () => CRAFTING_GEAR_SLOT_ORDER.filter(s => (deSlotCounts[s] ?? 0) > 0),
     [deSlotCounts]
   );
+
+  // Emit live Browse tree counts (for active profession & mode), guarded by memoized sig ref
+  const browseCountsPayload = useMemo(() => {
+    const byCategory: Record<string, number> = {};
+    const bySlot: Record<string, number> = {};
+    let total = 0;
+
+    if (mode === "de") {
+      for (const d of allCraftDeShuffles) {
+        if (ignoredSet.has(d.id)) continue;
+        if (d.isBop && !deIncludeBop) continue;
+        if (profession !== "all" && d.profession !== profession) continue;
+        total++;
+        if (d.category) {
+          byCategory[d.category] = (byCategory[d.category] || 0) + 1;
+        }
+        const s = d.slot ?? classifyCraftItem(d.id, d.name, d.profession).slot;
+        bySlot[s] = (bySlot[s] || 0) + 1;
+      }
+    } else {
+      for (const d of allDeals) {
+        if (d.isBop || ignoredSet.has(d.id)) continue;
+        if (profession !== "all" && d.profession !== profession) continue;
+        total++;
+        const cat = dealCraftingCategory(d);
+        byCategory[cat] = (byCategory[cat] || 0) + 1;
+        const s = dealCraftingSlot(d);
+        bySlot[s] = (bySlot[s] || 0) + 1;
+      }
+    }
+
+    const catSig = Object.keys(byCategory)
+      .sort()
+      .map(k => `${k}:${byCategory[k]}`)
+      .join(",");
+    const slotSig = Object.keys(bySlot)
+      .sort()
+      .map(k => `${k}:${bySlot[k]}`)
+      .join(",");
+    const sig = `${total}|${catSig}|${slotSig}`;
+    return { total, byCategory, bySlot, sig };
+  }, [mode, allDeals, allCraftDeShuffles, ignoredSet, deIncludeBop, profession]);
+
+  const lastBrowseSigRef = useRef<string>("");
+  useEffect(() => {
+    if (!onBrowseCounts) return;
+    if (lastBrowseSigRef.current === browseCountsPayload.sig) return;
+    lastBrowseSigRef.current = browseCountsPayload.sig;
+    onBrowseCounts({
+      total: browseCountsPayload.total,
+      byCategory: browseCountsPayload.byCategory,
+      bySlot: browseCountsPayload.bySlot
+    });
+  }, [onBrowseCounts, browseCountsPayload]);
 
   useEffect(() => {
     if (allDeals.length === 0) return;
@@ -1777,6 +1943,69 @@ export function CraftingView({
   }, [filtered, groupByCategory, sort, direction, limit]);
 
   const visibleDe = filteredDe.slice(0, deLimit);
+
+  // Top 3 profitable recipes for the active view ("◆ BEST MOVES RIGHT NOW")
+  const bestAhMoves = useMemo(() => {
+    const positive = filtered.filter(d => d.profit !== null && d.profit > 0);
+    if (!positive.length) return [];
+    const ranked = [...positive].sort((a, b) => {
+      const aFast = a.vendorBeatsAh || isCraftingDealLiquid(a) ? 1 : 0;
+      const bFast = b.vendorBeatsAh || isCraftingDealLiquid(b) ? 1 : 0;
+      if (bFast !== aFast) return bFast - aFast;
+      return (b.profit ?? 0) - (a.profit ?? 0) || (b.demand ?? 0) - (a.demand ?? 0);
+    });
+    return ranked.slice(0, 3);
+  }, [filtered]);
+
+  const bestDeMoves = useMemo(() => {
+    const positive = filteredDe.filter(d => d.profit > 0);
+    if (!positive.length) return [];
+    return [...positive].sort((a, b) => b.profit - a.profit || b.roi - a.roi).slice(0, 3);
+  }, [filteredDe]);
+
+  const handleSelectBestAh = useCallback(
+    (deal: CraftingDeal) => {
+      const rowKey = `${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
+      const isVisible = grouped.some(g =>
+        g.items.some(item => `${item.profession}-${item.spell ?? item.recipeId ?? item.id}` === rowKey)
+      );
+      if (!isVisible) {
+        setQuery(deal.name);
+        setLimit(60);
+      }
+      setExpandedKey(prev => (prev === rowKey ? null : rowKey));
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(rowKey) : rowKey;
+          document
+            .querySelector(`[data-craft-row="${escaped}"]`)
+            ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+    },
+    [grouped, setQuery]
+  );
+
+  const handleSelectBestDe = useCallback(
+    (deal: DisenchantDeal) => {
+      const rowKey = `de-${deal.id}`;
+      const isVisible = visibleDe.some(item => item.id === deal.id);
+      if (!isVisible) {
+        setQuery(deal.name);
+        setDeLimit(60);
+      }
+      setExpandedKey(prev => (prev === rowKey ? null : rowKey));
+      if (typeof window !== "undefined") {
+        window.requestAnimationFrame(() => {
+          const escaped = typeof CSS !== "undefined" && CSS.escape ? CSS.escape(rowKey) : rowKey;
+          document
+            .querySelector(`[data-craft-row="${escaped}"]`)
+            ?.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        });
+      }
+    },
+    [visibleDe, setQuery]
+  );
   const deMatFilterOptions = useMemo(() => {
     const ids = new Set<number>();
     for (const d of allCraftDeShuffles) {
@@ -1899,14 +2128,15 @@ export function CraftingView({
             })}
           </div>
 
-          {/* Sleek Category & Smart-Collapsible Gear-Slot Filter Strip */}
+          {/* Sleek Category & Smart-Collapsible Gear-Slot Filter Strip (hidden on lg+ when left Browse tree is active) */}
           {mode === "ah" && ahCategoryList.length > 0 && (
-            <div className="space-y-1.5">
+            <div className={hasSidebarBrowse ? "lg:hidden space-y-1.5" : "space-y-1.5"}>
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Categories">
                 <button
                   type="button"
                   onClick={() => {
                     setAhCategory("all");
+                    setAhSlot("all");
                     setLimit(60);
                   }}
                   className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
@@ -2032,7 +2262,13 @@ export function CraftingView({
           )}
 
           {mode === "de" && deSlotList.length > 0 && (
-            <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Gear slots">
+            <div
+              className={
+                hasSidebarBrowse ? "lg:hidden flex flex-wrap items-center gap-1" : "flex flex-wrap items-center gap-1"
+              }
+              role="group"
+              aria-label="Gear slots"
+            >
               <button
                 type="button"
                 onClick={() => {
@@ -2120,6 +2356,152 @@ export function CraftingView({
                   ))}
                 </div>
               )}
+            </section>
+          )}
+
+          {/* 3-Card "◆ BEST MOVES RIGHT NOW" Highlight Strip */}
+          {mode === "ah" && bestAhMoves.length > 0 && (
+            <section aria-label="Best Moves Right Now">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="inline-flex items-center gap-2 font-ui text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#c9a36b]">
+                  <span className="text-[#f3c95f]">◆</span>
+                  <span>Best Moves Right Now</span>
+                </div>
+                <div className="text-[11.5px] text-[#978a73]">
+                  {ahSlot !== "all"
+                    ? `${CRAFTING_SLOT_LABELS[ahSlot]} · highest net gold per craft`
+                    : ahCategory !== "all"
+                      ? `${CRAFTING_CATEGORY_LABELS[ahCategory]} · highest net gold per craft`
+                      : "Highest net gold per craft · verified stock velocity"}
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {bestAhMoves.map((deal, idx) => {
+                  const rowKey = `${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
+                  const isSelected = expandedKey === rowKey;
+                  const dealSlot = dealCraftingSlot(deal);
+                  const tagText = deal.cooldownHours
+                    ? `${PROF_SHORT[deal.profession]} · CD`
+                    : dealSlot !== "other"
+                      ? `${PROF_SHORT[deal.profession]} · ${CRAFTING_SLOT_LABELS[dealSlot]}`
+                      : CRAFTING_PROFESSIONS[deal.profession];
+                  const roiText = deal.roi !== null ? `${Math.round(deal.roi * 100)}% ROI` : null;
+                  const speedText = deal.vendorBeatsAh
+                    ? "Vendor 0%"
+                    : deal.stockDays !== null
+                      ? `${stockDaysText(deal.stockDays)}d stock`
+                      : deal.demand !== null
+                        ? `≈${Math.round(deal.demand)}/d`
+                        : CRAFTING_HOUSES[deal.house];
+                  const rightSub = [roiText, speedText].filter(Boolean).join(" · ");
+
+                  return (
+                    <button
+                      key={rowKey}
+                      type="button"
+                      onClick={() => handleSelectBestAh(deal)}
+                      className={`group text-left rounded-[9px] px-3.5 py-3 transition-all duration-150 cursor-pointer flex items-center justify-between gap-3 ${
+                        idx === 0
+                          ? "bg-[radial-gradient(ellipse_80%_90%_at_100%_0%,rgba(95,185,238,0.09),transparent_60%),linear-gradient(180deg,#1f1813_0%,#130f0c_100%)] border border-[rgba(243,201,95,0.34)] shadow-[inset_0_1px_0_rgba(243,201,95,0.14),0_14px_28px_-20px_rgba(0,0,0,0.9)] hover:border-[rgba(243,201,95,0.55)]"
+                          : "bg-gradient-to-b from-[#1a140f] to-[#130f0c] border border-[rgba(214,177,120,0.14)] shadow-[inset_0_1px_0_rgba(243,201,95,0.08),0_14px_28px_-20px_rgba(0,0,0,0.9)] hover:border-[rgba(214,177,120,0.30)] hover:from-[#211a14] hover:to-[#16110d]"
+                      } ${isSelected ? "ring-1 ring-[#5fb9ee]/60" : ""}`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <ItemIcon
+                          icon={deal.icon}
+                          quality={deal.quality ?? 1}
+                          category="recipes"
+                          badge={deal.yieldQty > 1 ? deal.yieldQty : null}
+                        />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`font-ui text-[13.5px] font-bold leading-snug truncate ${rarityTextClass(deal.quality)}`}
+                          >
+                            {deal.name}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#978a73] min-w-0">
+                            <span className="px-1.5 py-[1px] rounded-[4px] bg-[rgba(95,185,238,0.12)] text-[#9fd8f8] font-ui text-[10px] font-semibold whitespace-nowrap shrink-0">
+                              {tagText}
+                            </span>
+                            {deal.cost !== null && (
+                              <span className="truncate tabular">Cost {copper(deal.cost)}</span>
+                            )}
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <Money value={deal.profit} sign="+" tone="positive" size="md" />
+                        {rightSub && (
+                          <div className="mt-1 font-mono-num text-[11px] text-[#ffdf8e] whitespace-nowrap">
+                            {rightSub}
+                          </div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {mode === "de" && bestDeMoves.length > 0 && (
+            <section aria-label="Best Moves Right Now">
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+                <div className="inline-flex items-center gap-2 font-ui text-[11.5px] font-bold uppercase tracking-[0.09em] text-[#c9a36b]">
+                  <span className="text-[#f3c95f]">◆</span>
+                  <span>Best Moves Right Now</span>
+                </div>
+                <div className="text-[11.5px] text-[#978a73]">
+                  Highest expected DE profit · live Horde mat values
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                {bestDeMoves.map((deal, idx) => {
+                  const rowKey = `de-${deal.id}`;
+                  const isSelected = expandedKey === rowKey;
+                  const profTag = deal.profession
+                    ? PROF_SHORT[deal.profession as CraftingProfession] ?? deal.profession
+                    : "Craft";
+                  const slotTag = deal.slotLabel || (deal.slot ? CRAFTING_SLOT_LABELS[deal.slot] : "DE");
+                  return (
+                    <button
+                      key={rowKey}
+                      type="button"
+                      onClick={() => handleSelectBestDe(deal)}
+                      className={`group text-left rounded-[9px] px-3.5 py-3 transition-all duration-150 cursor-pointer flex items-center justify-between gap-3 ${
+                        idx === 0
+                          ? "bg-[radial-gradient(ellipse_80%_90%_at_100%_0%,rgba(95,185,238,0.09),transparent_60%),linear-gradient(180deg,#1f1813_0%,#130f0c_100%)] border border-[rgba(243,201,95,0.34)] shadow-[inset_0_1px_0_rgba(243,201,95,0.14),0_14px_28px_-20px_rgba(0,0,0,0.9)] hover:border-[rgba(243,201,95,0.55)]"
+                          : "bg-gradient-to-b from-[#1a140f] to-[#130f0c] border border-[rgba(214,177,120,0.14)] shadow-[inset_0_1px_0_rgba(243,201,95,0.08),0_14px_28px_-20px_rgba(0,0,0,0.9)] hover:border-[rgba(214,177,120,0.30)] hover:from-[#211a14] hover:to-[#16110d]"
+                      } ${isSelected ? "ring-1 ring-[#5fb9ee]/60" : ""}`}
+                    >
+                      <div className="flex items-center gap-2.5 min-w-0 flex-1">
+                        <ItemIcon icon={deal.icon} quality={deal.quality} />
+                        <div className="min-w-0 flex-1">
+                          <div
+                            className={`font-ui text-[13.5px] font-bold leading-snug truncate ${rarityTextClass(deal.quality)}`}
+                          >
+                            {deal.name}
+                          </div>
+                          <div className="mt-1 flex items-center gap-1.5 text-[11px] text-[#978a73] min-w-0">
+                            <span className="px-1.5 py-[1px] rounded-[4px] bg-[rgba(95,185,238,0.12)] text-[#9fd8f8] font-ui text-[10px] font-semibold whitespace-nowrap shrink-0">
+                              {profTag} · {slotTag}
+                            </span>
+                            <span className="truncate tabular">Cost {copper(deal.cost)}</span>
+                          </div>
+                        </div>
+                      </div>
+                      <div className="text-right shrink-0">
+                        <Money value={deal.profit} sign="+" tone="positive" size="md" />
+                        <div className="mt-1 font-mono-num text-[11px] text-[#ffdf8e] whitespace-nowrap">
+                          {Math.round(deal.roi * 100)}% ROI · Ench {deal.reqEnchanting}
+                        </div>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </section>
           )}
 
@@ -2451,10 +2833,11 @@ export function CraftingView({
                               return (
                                 <Fragment key={rowKey}>
                                   <tr
+                                    data-craft-row={rowKey}
                                     onClick={() => setExpandedKey(open ? null : rowKey)}
                                     className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                                   >
-                                    <td className="py-3 pl-4 pr-3">
+                                    <td className="py-3.5 pl-4 pr-3">
                                       <div
                                         data-item-id={deal.productId ?? deal.id}
                                         data-item-name={deal.name}
@@ -2473,7 +2856,7 @@ export function CraftingView({
                                             <span className={`font-ui text-[13.5px] font-semibold leading-snug ${rarityTextClass(deal.quality)}`}>
                                               {deal.name}
                                             </span>
-                                            <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[rgba(214,177,120,0.08)] text-[#cdbfa7] border border-[rgba(214,177,120,0.2)] whitespace-nowrap">
+                                            <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[rgba(214,177,120,0.08)] text-[#cdbfa7] whitespace-nowrap">
                                               {slotBadgeLabel}
                                             </span>
                                             {deal.yieldQty > 1 && (
@@ -2533,7 +2916,7 @@ export function CraftingView({
                                       </div>
                                     </td>
 
-                                    <td className="py-3 px-3 text-right hidden xl:table-cell">
+                                    <td className="py-3.5 px-3 text-right hidden xl:table-cell">
                                       {(() => {
                                         const favor = getDurotarFavorInfo(deal.name, deal.profession);
                                         return favor ? (
@@ -2558,7 +2941,7 @@ export function CraftingView({
                                       })()}
                                     </td>
 
-                                    <td className="py-3 px-3 text-right align-middle">
+                                    <td className="py-3.5 px-3 text-right align-middle">
                                       <Money value={deal.cost} emptyText="Missing" />
                                       <div className="text-[11px] text-[#6e6354] mt-0.5">
                                         {deal.cost === null
@@ -2567,7 +2950,7 @@ export function CraftingView({
                                       </div>
                                     </td>
 
-                                    <td className="py-3 px-3 text-right align-middle whitespace-nowrap">
+                                    <td className="py-3.5 px-3 text-right align-middle whitespace-nowrap">
                                       <SellPriceCell
                                         deal={deal}
                                         house={house}
@@ -2576,11 +2959,11 @@ export function CraftingView({
                                       />
                                     </td>
 
-                                    <td className="py-3 px-3 text-right align-middle">
+                                    <td className="py-3.5 px-3 text-right align-middle">
                                       <ProfitCell profit={deal.profit} roi={deal.roi} />
                                     </td>
 
-                                    <td className="py-3 px-3 text-right align-middle">
+                                    <td className="py-3.5 px-3 text-right align-middle">
                                       {deal.vendorBeatsAh ? (
                                         <div className="flex flex-col items-end">
                                           <span className="text-[13px] font-semibold text-[#7fd693]">Always</span>
@@ -2597,7 +2980,7 @@ export function CraftingView({
                                       )}
                                     </td>
 
-                                    <td className="py-3 pl-1 pr-3 text-right">
+                                    <td className="py-3.5 pl-1 pr-3 text-right">
                                       <ChevronDown
                                         className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                           open ? "rotate-180 text-[#f3c95f]" : ""
@@ -2923,10 +3306,11 @@ export function CraftingView({
                           return (
                             <Fragment key={rowKey}>
                               <tr
+                                data-craft-row={rowKey}
                                 onClick={() => setExpandedKey(open ? null : rowKey)}
                                 className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                               >
-                                <td className="py-3 pl-4 pr-3">
+                                <td className="py-3.5 pl-4 pr-3">
                                   <div
                                     data-item-id={deal.id}
                                     data-item-name={deal.name}
@@ -2941,7 +3325,7 @@ export function CraftingView({
                                           {deal.name}
                                         </span>
                                         {(deal.slotLabel || deal.slot) && (
-                                          <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[rgba(214,177,120,0.08)] text-[#cdbfa7] border border-[rgba(214,177,120,0.2)] whitespace-nowrap">
+                                          <span className="px-1.5 py-[1px] rounded-[4px] text-[10px] font-medium bg-[rgba(214,177,120,0.08)] text-[#cdbfa7] whitespace-nowrap">
                                             {deal.slotLabel || (deal.slot ? CRAFTING_SLOT_LABELS[deal.slot] : "")}
                                           </span>
                                         )}
@@ -2986,14 +3370,14 @@ export function CraftingView({
                                   </div>
                                 </td>
 
-                                <td className="py-3 px-3 text-right align-middle">
+                                <td className="py-3.5 px-3 text-right align-middle">
                                   <Money value={deal.cost} />
                                   <div className="text-[11px] text-[#6e6354] mt-0.5">
                                     {deal.materials ? `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}` : "craft"}
                                   </div>
                                 </td>
 
-                                <td className="py-3 px-3 text-right align-middle">
+                                <td className="py-3.5 px-3 text-right align-middle">
                                   <Money value={deal.expectedDeNet} tone="gold" />
                                   <div className="text-[11px] text-[#978a73] mt-0.5 truncate max-w-[185px] ml-auto">
                                     {deal.yields[0]
@@ -3002,7 +3386,7 @@ export function CraftingView({
                                   </div>
                                 </td>
 
-                                <td className="py-3 px-3 text-right align-middle hidden xl:table-cell">
+                                <td className="py-3.5 px-3 text-right align-middle hidden xl:table-cell">
                                   {deal.isBop ? (
                                     <span className="text-[11px] text-[#6e6354]">BoP</span>
                                   ) : deal.hordeFloor !== null ? (
@@ -3015,14 +3399,14 @@ export function CraftingView({
                                   )}
                                 </td>
 
-                                <td className="py-3 px-3 text-right align-middle">
+                                <td className="py-3.5 px-3 text-right align-middle">
                                   <ProfitCell profit={deal.profit} roi={deal.roi} />
                                   <div className="text-[10.5px] text-[#6e6354] mt-0.5 tabular">
                                     {roiPercent(deal.roi)} ROI
                                   </div>
                                 </td>
 
-                                <td className="py-3 pl-1 pr-3 text-right">
+                                <td className="py-3.5 pl-1 pr-3 text-right">
                                   <ChevronDown
                                     className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                       open ? "rotate-180 text-[#f3c95f]" : ""
