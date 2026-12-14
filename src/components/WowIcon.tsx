@@ -1,5 +1,10 @@
-import { useState, type ReactNode } from "react";
-import type { CraftingProfession, HouseKey } from "../domain/types.ts";
+import { useEffect, useState, type ReactNode } from "react";
+import type {
+  CraftingCategory,
+  CraftingProfession,
+  CraftingSlot,
+  HouseKey
+} from "../domain/types.ts";
 
 export const PROFESSION_ICONS: Record<CraftingProfession | "all", string> = {
   all: "inv_misc_bag_10_black",
@@ -49,10 +54,52 @@ export const CATEGORY_ICONS: Record<string, string> = {
   other: "inv_misc_gem_01"
 };
 
+export const CRAFTING_CATEGORY_ICONS: Record<CraftingCategory | "all", string> = {
+  all: "inv_misc_bag_10_black",
+  armor: "inv_chest_plate06",
+  weapon: "inv_sword_04",
+  bag: "inv_misc_bag_08",
+  consumable: "inv_potion_54",
+  "trade-goods": "inv_fabric_moonrag_01",
+  enchant: "inv_enchant_formulagood_01",
+  other: "inv_misc_gear_01"
+};
+
+export const CRAFTING_SLOT_ICONS: Record<CraftingSlot | "all", string> = {
+  all: "inv_chest_plate06",
+  head: "inv_helmet_06",
+  shoulder: "inv_shoulder_09",
+  chest: "inv_chest_cloth_17",
+  wrist: "inv_bracer_07",
+  hands: "inv_gauntlets_05",
+  waist: "inv_belt_04",
+  legs: "inv_pants_04",
+  feet: "inv_boots_05",
+  back: "inv_misc_cape_02",
+  offhand: "inv_shield_06",
+  "weapon-1h": "inv_sword_04",
+  "weapon-2h": "inv_axe_09",
+  ranged: "inv_weapon_bow_07",
+  jewelry: "inv_jewelry_ring_03",
+  bag: "inv_misc_bag_08",
+  consumable: "inv_potion_54",
+  "trade-goods": "inv_fabric_moonrag_01",
+  enchant: "inv_enchant_formulagood_01",
+  other: "inv_misc_gear_01"
+};
+
+export const SNIPER_FILTER_ICONS: Record<"all" | "epic" | "weapon" | "armor" | "rare", string> = {
+  all: "ability_hunter_snipershot",
+  epic: "inv_enchant_shardnexuslarge",
+  weapon: "inv_sword_04",
+  armor: "inv_chest_plate06",
+  rare: "inv_enchant_shardbrilliantlarge"
+};
+
 interface WowIconProps {
   icon: string;
   size?: number;
-  ring?: "bronze" | "gold" | "horde" | "alliance" | "neutral" | "none";
+  ring?: "bronze" | "gold" | "horde" | "alliance" | "neutral" | "teal" | "none";
   fallback?: ReactNode;
   className?: string;
 }
@@ -63,6 +110,7 @@ const RING_STYLES: Record<NonNullable<WowIconProps["ring"]>, string> = {
   horde: "border-[rgba(224,80,63,0.65)]",
   alliance: "border-[rgba(79,147,234,0.65)]",
   neutral: "border-[rgba(224,173,74,0.65)]",
+  teal: "border-[rgba(95,185,238,0.58)] shadow-[0_0_10px_-3px_rgba(95,185,238,0.5)]",
   none: "border-black/70"
 };
 
@@ -75,6 +123,11 @@ export function WowIcon({
 }: WowIconProps) {
   const [stage, setStage] = useState<0 | 1 | 2>(0);
   const slug = icon.toLowerCase();
+
+  useEffect(() => {
+    setStage(0);
+  }, [slug]);
+
   const src =
     stage === 0
       ? `https://wow.zamimg.com/images/wow/icons/medium/${slug}.jpg`
@@ -92,7 +145,6 @@ export function WowIcon({
         <img
           src={src}
           alt=""
-          loading="lazy"
           className="w-full h-full object-cover block scale-[1.06]"
           onError={() => setStage(prev => (prev < 2 ? ((prev + 1) as 1 | 2) : 2))}
         />

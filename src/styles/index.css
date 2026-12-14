@@ -9,10 +9,10 @@
   --fv-solid: #191410;
   --fv-inset: #0d0b09;
 
-  --fv-line: rgba(214, 177, 120, 0.14);
-  --fv-line-2: rgba(214, 177, 120, 0.26);
+  --fv-line: rgba(214, 177, 120, 0.11);
+  --fv-line-2: rgba(214, 177, 120, 0.22);
   --fv-line-3: rgba(243, 201, 95, 0.48);
-  --fv-row-line: rgba(214, 177, 120, 0.08);
+  --fv-row-line: rgba(214, 177, 120, 0.07);
 
   --fv-ink: #f3e9d7;
   --fv-ink-2: #cdbfa7;
@@ -71,7 +71,7 @@ body {
   background-color: var(--fv-bg);
   background-image:
     radial-gradient(ellipse 85% 42% at 52% -8%, rgba(45, 155, 220, 0.08), transparent 60%),
-    radial-gradient(ellipse 75% 44% at 48% -4%, rgba(201, 163, 107, 0.09), transparent 64%),
+    radial-gradient(ellipse 75% 44% at 48% -4%, rgba(201, 163, 107, 0.085), transparent 64%),
     radial-gradient(ellipse 55% 36% at 14% 2%, rgba(224, 80, 63, 0.045), transparent 58%),
     radial-gradient(ellipse 100% 75% at 50% 106%, rgba(0, 0, 0, 0.58), transparent 72%);
   background-attachment: fixed;
@@ -97,7 +97,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* Umbral Market Blue-Teal Navigation Capsule, CTAs & Painted Hero */
+/* Umbral Market Blue-Teal Navigation Pills, CTAs & Painted Hero */
 .fv-teal-capsule {
   background: linear-gradient(180deg, rgba(20, 76, 112, 0.84) 0%, rgba(10, 38, 60, 0.94) 100%);
   border: 1px solid rgba(95, 185, 238, 0.44);
@@ -108,23 +108,23 @@ body {
 
 .fv-teal-nav-item {
   position: relative;
-  color: #c2dff2;
+  color: var(--fv-ink-2);
   border: 1px solid transparent;
   transition: background-color 140ms ease, border-color 140ms ease, color 140ms ease, box-shadow 140ms ease;
 }
 
 .fv-teal-nav-item:hover {
   color: #f4faff;
-  background: rgba(95, 185, 238, 0.14);
+  background: rgba(95, 185, 238, 0.11);
 }
 
 .fv-teal-nav-active {
-  background: linear-gradient(180deg, rgba(66, 168, 228, 0.38) 0%, rgba(24, 92, 138, 0.62) 100%);
-  border-color: rgba(130, 214, 255, 0.52);
+  background: linear-gradient(180deg, rgba(56, 156, 216, 0.34) 0%, rgba(20, 76, 112, 0.58) 100%);
+  border-color: rgba(95, 185, 238, 0.48);
   color: #ffffff;
   box-shadow:
-    inset 0 1px 0 rgba(215, 244, 255, 0.34),
-    0 2px 12px -2px rgba(45, 155, 220, 0.48);
+    inset 0 1px 0 rgba(215, 244, 255, 0.3),
+    0 0 18px -4px rgba(45, 155, 220, 0.48);
 }
 
 .fv-teal-cta {
@@ -152,16 +152,16 @@ body {
   background:
     linear-gradient(
       90deg,
-      rgba(11, 9, 8, 0.94) 0%,
-      rgba(11, 9, 8, 0.8) 38%,
-      rgba(11, 9, 8, 0.42) 72%,
-      rgba(11, 9, 8, 0.68) 100%
+      rgba(11, 9, 8, 0.96) 0%,
+      rgba(11, 9, 8, 0.84) 36%,
+      rgba(11, 9, 8, 0.36) 72%,
+      rgba(11, 9, 8, 0.62) 100%
     ),
     linear-gradient(
       180deg,
-      rgba(16, 44, 66, 0.34) 0%,
-      rgba(11, 9, 8, 0.14) 42%,
-      rgba(11, 9, 8, 0.92) 92%,
+      rgba(16, 44, 66, 0.28) 0%,
+      rgba(11, 9, 8, 0.08) 40%,
+      rgba(11, 9, 8, 0.88) 90%,
       #0b0908 100%
     );
 }
@@ -175,14 +175,14 @@ body {
   filter: drop-shadow(0 2px 12px rgba(0, 0, 0, 0.85));
 }
 
-/* Warm Black Stone & Oak Surfaces */
+/* Warm Black Stone & Oak Surfaces (Quiet Border Contrast) */
 .fv-panel,
 .fv-card {
-  background: linear-gradient(180deg, rgba(27, 22, 18, 0.96) 0%, var(--fv-panel) 100%);
+  background: linear-gradient(180deg, rgba(27, 22, 18, 0.94) 0%, var(--fv-panel) 100%);
   border: 1px solid var(--fv-line);
   border-radius: 8px;
   box-shadow:
-    inset 0 1px 0 rgba(243, 201, 95, 0.08),
+    inset 0 1px 0 rgba(243, 201, 95, 0.06),
     0 18px 40px -24px rgba(0, 0, 0, 0.9);
 }
 
@@ -225,15 +225,15 @@ body {
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.4), 0 0 0 1px rgba(243, 201, 95, 0.16);
 }
 
-/* Unified Segmented Tabs */
+/* Unified Segmented Tabs (Blue-Teal Active) */
 .fv-tabs {
   display: inline-flex;
   align-items: center;
   gap: 2px;
-  padding: 2px;
-  background: var(--fv-inset);
-  border: 1px solid rgba(214, 177, 120, 0.2);
-  border-radius: 6px;
+  padding: 3px;
+  background: rgba(13, 11, 9, 0.9);
+  border: 1px solid var(--fv-line);
+  border-radius: 7px;
   box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45);
 }
 
@@ -244,7 +244,7 @@ body {
   height: 26px;
   padding: 0 10px;
   border: 1px solid transparent;
-  border-radius: 4px;
+  border-radius: 5px;
   font-family: var(--fv-f-ui);
   font-size: 12px;
   font-weight: 600;
@@ -260,21 +260,20 @@ body {
 }
 
 .fv-tab-active {
-  background: linear-gradient(180deg, rgba(38, 124, 176, 0.24) 0%, rgba(243, 201, 95, 0.14) 100%);
-  border-color: rgba(243, 201, 95, 0.46);
-  color: var(--fv-gold-2);
+  background: linear-gradient(180deg, rgba(56, 156, 216, 0.34) 0%, rgba(20, 76, 112, 0.58) 100%);
+  border-color: rgba(95, 185, 238, 0.48);
+  color: #eef8ff;
   box-shadow:
-    inset 0 1px 0 rgba(175, 230, 255, 0.2),
-    0 0 12px -4px rgba(95, 185, 238, 0.28),
-    0 1px 4px rgba(0, 0, 0, 0.35);
+    inset 0 1px 0 rgba(215, 244, 255, 0.28),
+    0 0 14px -4px rgba(45, 155, 220, 0.45);
 }
 
 .fv-tab-active:hover {
-  background: linear-gradient(180deg, rgba(46, 140, 196, 0.3) 0%, rgba(243, 201, 95, 0.18) 100%);
-  color: var(--fv-gold-2);
+  background: linear-gradient(180deg, rgba(66, 168, 228, 0.4) 0%, rgba(24, 92, 138, 0.64) 100%);
+  color: #ffffff;
 }
 
-/* Tactile Bronze Metric Strip & Compact KPIs */
+/* Borderless Warm-Surface Metric Strip & Compact KPIs */
 .fv-metrics {
   display: flex;
   flex-wrap: wrap;
@@ -289,18 +288,16 @@ body {
   align-items: baseline;
   gap: 6px;
   padding: 5px 10px;
-  background: linear-gradient(180deg, rgba(27, 22, 18, 0.88) 0%, rgba(13, 11, 9, 0.94) 100%);
-  border: 1px solid var(--fv-line);
+  background: rgba(27, 22, 18, 0.75);
+  border: 1px solid transparent;
   border-radius: 6px;
-  box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.06), 0 4px 10px -6px rgba(0, 0, 0, 0.8);
 }
 
 .fv-kpi {
-  background: linear-gradient(180deg, rgba(27, 22, 18, 0.9) 0%, var(--fv-inset) 100%);
+  background: linear-gradient(180deg, rgba(27, 22, 18, 0.86) 0%, var(--fv-inset) 100%);
   border: 1px solid var(--fv-line);
   border-radius: 6px;
   padding: 10px 12px;
-  box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.06);
 }
 
 .fv-stat-strip {
@@ -327,27 +324,42 @@ body {
   flex: none;
 }
 
-/* Warm Stone Filter Chips & Gilded Buttons */
+/* Quiet Warm Stone Chips & Gilded / Teal Active States */
+.fv-pill-quiet {
+  background: rgba(27, 22, 18, 0.78);
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--fv-ink-2);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+
+.fv-pill-quiet:hover {
+  background: var(--fv-raise);
+  color: var(--fv-ink);
+}
+
 .fv-pill {
-  background: var(--fv-panel-2);
-  border: 1px solid var(--fv-line);
+  background: rgba(27, 22, 18, 0.78);
+  border: 1px solid transparent;
   border-radius: 6px;
   color: var(--fv-ink-2);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .fv-pill:hover {
-  border-color: var(--fv-line-2);
+  border-color: var(--fv-line);
   color: var(--fv-ink);
   background: var(--fv-raise);
 }
 
 .fv-pill-active {
-  background: linear-gradient(180deg, rgba(243, 201, 95, 0.16) 0%, rgba(201, 163, 107, 0.09) 100%);
+  background: linear-gradient(180deg, rgba(243, 201, 95, 0.18) 0%, rgba(201, 163, 107, 0.1) 100%);
   border: 1px solid var(--fv-line-3);
   border-radius: 6px;
   color: var(--fv-gold-2);
-  box-shadow: inset 0 1px 0 rgba(255, 223, 142, 0.14);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 223, 142, 0.16),
+    0 0 14px -6px rgba(243, 201, 95, 0.32);
 }
 
 .fv-horde-pill {
@@ -386,15 +398,15 @@ body {
 }
 
 .fv-btn-ghost {
-  background: var(--fv-panel-2);
-  border: 1px solid var(--fv-line-2);
+  background: rgba(27, 22, 18, 0.82);
+  border: 1px solid var(--fv-line);
   border-radius: 6px;
   color: var(--fv-ink-2);
   transition: background-color 120ms ease, border-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
 
 .fv-btn-ghost:hover:not(:disabled) {
-  border-color: var(--fv-line-3);
+  border-color: var(--fv-line-2);
   background: var(--fv-raise);
   color: var(--fv-ink);
   box-shadow: inset 0 1px 0 rgba(243, 201, 95, 0.08);
@@ -403,7 +415,7 @@ body {
 /* Warm Oak Table & Inline Accordion Expansion */
 .fv-table-head {
   background: linear-gradient(180deg, #18130f 0%, var(--fv-sidebar) 100%);
-  border-bottom: 1px solid var(--fv-line-2);
+  border-bottom: 1px solid var(--fv-line);
 }
 
 .fv-table-head th {
@@ -434,7 +446,7 @@ body {
 .fv-det {
   background: var(--fv-inset);
   box-shadow: inset 2px 0 0 var(--fv-gold), inset 0 1px 0 rgba(214, 177, 120, 0.08);
-  border-bottom: 1px solid var(--fv-line-2);
+  border-bottom: 1px solid var(--fv-line);
   animation: fvFadeIn 130ms ease-out;
 }
 
@@ -452,7 +464,7 @@ body {
 .fv-group-head {
   background: linear-gradient(90deg, rgba(243, 201, 95, 0.065) 0%, var(--fv-sidebar) 55%);
   border-bottom: 1px solid var(--fv-line);
-  border-top: 1px solid var(--fv-line-2);
+  border-top: 1px solid var(--fv-line);
 }
 
 /* Rarity color classes */

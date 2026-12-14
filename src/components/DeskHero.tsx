@@ -12,39 +12,26 @@ export interface DeskHeroProps {
 }
 
 /**
- * Compact Umbral Stone & Bronze sub-header strip paired cleanly below the main
- * painted Hero Banner (no duplicate giant H1). Preserves all DeskHero props.
+ * Clean, border-light Desk Control Strip below the main Painted Hero Banner.
+ * Eliminates duplicate desk title/subtitle boxes while preserving full DeskHero prop compatibility.
  */
 export function DeskHero({
-  title,
-  description,
   actions,
   children
 }: DeskHeroProps) {
-  return (
-    <section className="fv-panel relative overflow-hidden px-3.5 py-2.5">
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 top-0 h-px bg-gradient-to-r from-transparent via-[#5fb9ee]/35 to-[#f3c95f]/35"
-      />
+  const hasChildren =
+    children !== undefined && children !== null && children !== false;
 
+  if (!actions && !hasChildren) return null;
+
+  return (
+    <section className="border-b border-[rgba(214,177,120,0.12)] pb-3">
       <div className="flex flex-wrap items-center justify-between gap-2.5">
-        <div className="min-w-0 flex-1 flex items-center gap-2">
-          <span
-            aria-hidden="true"
-            className="text-[#f3c95f] text-[10px] leading-none shrink-0 drop-shadow-[0_0_6px_rgba(243,201,95,0.5)]"
-          >
-            ◆
-          </span>
-          <h2 className="font-ui text-[13px] font-bold tracking-[0.01em] text-[#f3e9d7] leading-snug truncate">
-            {title}
-          </h2>
-          {description && (
-            <p className="hidden xl:block text-[11.5px] text-[#978a73] truncate leading-snug before:content-['·'] before:mr-2 before:text-[#6e6354]">
-              {description}
-            </p>
-          )}
-        </div>
+        {hasChildren && (
+          <div className="min-w-[min(100%,380px)] flex-1 [&>*:first-child]:mt-0 [&>*:first-child]:pt-0 [&>*:first-child]:border-t-0">
+            {children}
+          </div>
+        )}
 
         {actions && (
           <div className="flex flex-wrap items-center gap-2 shrink-0 max-w-full">
@@ -52,13 +39,6 @@ export function DeskHero({
           </div>
         )}
       </div>
-
-      {children && <div className="mt-2">{children}</div>}
-
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-x-0 bottom-0 h-px bg-gradient-to-r from-[#c9a36b]/25 via-[#5fb9ee]/18 to-transparent"
-      />
     </section>
   );
 }
@@ -75,14 +55,17 @@ export interface MetricStripProps {
 }
 
 /**
- * Tactile bronze-framed KPI tile strip with subtle gradient depth.
+ * Borderless warm-surface KPI chip strip.
  */
 export function MetricStrip({ items, className = "" }: MetricStripProps) {
   if (!items.length) return null;
   return (
     <div className={`fv-metrics ${className}`.trim()}>
       {items.map((item, idx) => (
-        <div key={`${item.label}-${idx}`} className="fv-metric">
+        <div
+          key={`${item.label}-${idx}`}
+          className="fv-metric bg-[#1b1612]/75 border border-transparent"
+        >
           <span className="font-ui text-[11px] font-medium text-[#978a73]">{item.label}</span>
           <span className="text-xs font-semibold text-[#f3e9d7] tabular">
             {item.value}
@@ -110,7 +93,7 @@ export interface DeskTabsProps {
 }
 
 /**
- * Unified 32px segmented tab bar with warm stone/bronze frame and subtle teal/gold active highlight.
+ * Unified 32px segmented tab bar with Umbral blue-teal active pill and gold ◆ diamond marker.
  */
 export function DeskTabs({
   tabs,
@@ -137,7 +120,7 @@ export function DeskTabs({
             {isActive && (
               <span
                 aria-hidden="true"
-                className="text-[8px] leading-none text-[#5fb9ee] drop-shadow-[0_0_6px_rgba(95,185,238,0.85)]"
+                className="text-[8px] leading-none text-[#f3c95f] drop-shadow-[0_0_6px_rgba(243,201,95,0.85)]"
               >
                 ◆
               </span>

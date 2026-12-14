@@ -70,6 +70,7 @@ import { OrderBookStrip, type OrderBookHouse } from "../components/OrderBookStri
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
+import { DESK_ICONS, HOUSE_ICONS, PROFESSION_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 export type CraftingMode = "all" | "ah" | "de" | "cooldowns";
 type ActiveCraftingTab = "ah" | "de" | "cooldowns";
@@ -125,6 +126,53 @@ const PROF_ORDER: (CraftingProfession | "all")[] = [
   "first-aid",
   "mining"
 ];
+
+const CRAFT_CAT_ICONS: Record<CraftingCategory | "all", string> = {
+  all: "inv_misc_bag_10_black",
+  armor: "inv_chest_plate06",
+  weapon: "inv_sword_04",
+  bag: "inv_misc_bag_08",
+  consumable: "inv_potion_54",
+  "trade-goods": "inv_fabric_moonrag_01",
+  enchant: "inv_enchant_formulagood_01",
+  other: "inv_misc_gear_01"
+};
+
+const CRAFT_SLOT_ICONS: Record<CraftingSlot | "all", string> = {
+  all: "inv_chest_plate06",
+  head: "inv_helmet_06",
+  shoulder: "inv_shoulder_09",
+  chest: "inv_chest_cloth_17",
+  wrist: "inv_bracer_07",
+  hands: "inv_gauntlets_05",
+  waist: "inv_belt_04",
+  legs: "inv_pants_04",
+  feet: "inv_boots_05",
+  back: "inv_misc_cape_02",
+  offhand: "inv_shield_06",
+  "weapon-1h": "inv_sword_04",
+  "weapon-2h": "inv_axe_09",
+  ranged: "inv_weapon_bow_07",
+  jewelry: "inv_jewelry_ring_03",
+  bag: "inv_misc_bag_08",
+  consumable: "inv_potion_54",
+  "trade-goods": "inv_fabric_moonrag_01",
+  enchant: "inv_enchant_formulagood_01",
+  other: "inv_misc_gear_01"
+};
+
+const GEAR_PROFESSIONS: ReadonlySet<CraftingProfession> = new Set([
+  "blacksmithing",
+  "leatherworking",
+  "tailoring",
+  "engineering"
+]);
+
+const BORDERLESS_PILL =
+  "bg-[#1b1612]/80 border border-transparent hover:bg-[#241d17] text-[#cdbfa7] transition-colors";
+
+const ACTIVE_TEAL_PILL =
+  "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5] shadow-[0_0_12px_-4px_rgba(95,185,238,0.45)] transition-colors";
 
 const EMPTY_COOLDOWNS: Readonly<Record<string, number>> = {};
 const NOOP_COOLDOWN = () => {};
@@ -875,25 +923,24 @@ function SellPriceCell({
         ? Math.round(deal.vendorSellValue / deal.yieldQty)
         : null;
     return (
-      <div className="inline-flex flex-col items-end min-w-[136px]">
-        <div className="w-full rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
-          <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#7fd693]/80 bg-[#7fd693]/[0.06]">
-            <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#7fd693] leading-none shrink-0">
-              Vendor
-            </span>
-            <Money value={deal.vendorSellValue} size="xs" tone="positive" />
-          </div>
-          {deal.gross !== null && (
-            <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[rgba(214,177,120,0.20)]">
-              <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#6e6354] leading-none shrink-0">
-                AH
-              </span>
-              <Money value={deal.gross} size="xs" tone="muted" />
-            </div>
-          )}
+      <div className="inline-flex flex-col items-end leading-tight text-right">
+        <div className="inline-flex items-baseline gap-1.5">
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#7fd693] leading-none">
+            Vendor
+          </span>
+          <Money value={deal.vendorSellValue} size="sm" tone="positive" />
         </div>
-        <div className="text-[9.5px] text-[#978a73] text-right leading-none mt-1 pr-0.5 tabular">
-          0% cut{unitVendor !== null ? ` · ×${deal.yieldQty} (${copper(unitVendor)})` : ""}
+        <div className="inline-flex items-center gap-1.5 mt-1 text-[10.5px] leading-none text-[#7c705d] tabular">
+          {deal.gross !== null && (
+            <>
+              <span>AH</span>
+              <Money value={deal.gross} size="xs" tone="muted" />
+              <span>·</span>
+            </>
+          )}
+          <span>
+            0% cut{unitVendor !== null ? ` · ×${deal.yieldQty} (${copper(unitVendor)})` : ""}
+          </span>
         </div>
       </div>
     );
@@ -910,37 +957,29 @@ function SellPriceCell({
     deal.gross !== null
       ? deal.yieldQty > 1
         ? `×${deal.yieldQty} (${copper(deal.floor ?? 0)} ea) · −${deal.cutPercent}%`
-        : `−${deal.cutPercent}% cut`
+        : `−${deal.cutPercent}%`
       : "unlisted";
 
   if (house === "neutral" || house === "alliance") {
     const isBw = house === "neutral";
     return (
-      <div className="inline-flex flex-col items-end min-w-[136px]">
-        <div className="w-full rounded-[6px] bg-[#0d0b09] border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
-          <div
-            className={`flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 ${
-              isBw ? "border-l-[#f3c95f]/80" : "border-l-[#5fb9ee]/80"
+      <div className="inline-flex flex-col items-end leading-tight text-right">
+        <div className="inline-flex items-baseline gap-1.5">
+          <span
+            className={`text-[10px] font-semibold uppercase tracking-wider leading-none ${
+              isBw ? "text-[#f3c95f]" : "text-[#5fb9ee]"
             }`}
           >
-            <span
-              className={`text-[9.5px] font-bold tracking-wider uppercase leading-none shrink-0 ${
-                isBw ? "text-[#f3c95f]" : "text-[#5fb9ee]"
-              }`}
-            >
-              {isBw ? "BW" : "A"}
-            </span>
-            <Money value={deal.gross} size="xs" tone="gold" />
-          </div>
-          <div className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#e0503f]/65">
-            <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#978a73] leading-none shrink-0">
-              {isBw ? "H" : "BW"}
-            </span>
-            <Money value={isBw ? hordeTotal : bwTotal} size="xs" tone="muted" />
-          </div>
+            {isBw ? "BW" : "A"}
+          </span>
+          <Money value={deal.gross} size="sm" tone="gold" />
         </div>
-        <div className="text-[9.5px] text-[#978a73] text-right leading-none mt-1 pr-0.5 tabular">
-          {subNote}
+        <div className="inline-flex items-center gap-1.5 mt-1 text-[10.5px] leading-none text-[#7c705d] tabular">
+          <span className="text-[10px] font-semibold uppercase text-[#978a73]">
+            {isBw ? "H" : "BW"}
+          </span>
+          <Money value={isBw ? hordeTotal : bwTotal} size="xs" tone="muted" />
+          <span>· {subNote}</span>
         </div>
       </div>
     );
@@ -1011,6 +1050,7 @@ export function CraftingView({
   // Craft -> AH state (fresh v2 key defaults profitableOnly to true!)
   const [ahCategory, setAhCategory] = useSessionState<"all" | CraftingCategory>("crafting:ah:cat:v1", "all");
   const [ahSlot, setAhSlot] = useSessionState<"all" | CraftingSlot>("crafting:ah:slot:v1", "all");
+  const [slotsExpanded, setSlotsExpanded] = useState(false);
   const [groupByCategory, setGroupByCategory] = useSessionState<boolean>("crafting:ah:groupByCat:v1", false);
   const [profitableOnly, setProfitableOnly] = useSessionState("crafting:profOnly:v2", true);
   const [craftSubMats, setCraftSubMats] = useSessionState("crafting:subMats:v1", true);
@@ -1756,9 +1796,17 @@ export function CraftingView({
     return buildAuctionatorSearchList("Craft→DE Top Mats", auctionatorTerms);
   }, [filteredDe]);
 
+  const autoShowAhSlots =
+    ahCategory === "armor" ||
+    ahCategory === "weapon" ||
+    (profession !== "all" && GEAR_PROFESSIONS.has(profession)) ||
+    ahSlot !== "all";
+  const showAhSlotRow = ahSlotList.length > 0 && (autoShowAhSlots || slotsExpanded);
+
   return (
     <div className="space-y-3">
       <DeskHero
+        icon={DESK_ICONS.crafting}
         title="Crafting"
         description={
           mode === "de"
@@ -1818,7 +1866,7 @@ export function CraftingView({
         />
       ) : (
         <>
-          {/* Compact Flat Profession Filter Chips (h-8, zero WowIcon rings) */}
+          {/* Profession Filter Chips with real WoW icons & borderless warm surfaces */}
           <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Professions">
             {PROF_ORDER.map(prof => {
               const active = profession === prof;
@@ -1834,9 +1882,14 @@ export function CraftingView({
                     setDeLimit(60);
                   }}
                   className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
-                    active ? "fv-pill-active" : "fv-pill"
+                    active ? "fv-pill-active" : BORDERLESS_PILL
                   }`}
                 >
+                  <WowIcon
+                    icon={PROFESSION_ICONS[prof]}
+                    size={16}
+                    ring={active ? "gold" : "none"}
+                  />
                   <span>{label}</span>
                   <span className={`text-[11px] tabular ${active ? "text-[#f3c95f]" : "text-[#6e6354]"}`}>
                     {count.toLocaleString()}
@@ -1846,7 +1899,7 @@ export function CraftingView({
             })}
           </div>
 
-          {/* Sleek Category & Gear-Slot Filter Strip */}
+          {/* Sleek Category & Smart-Collapsible Gear-Slot Filter Strip */}
           {mode === "ah" && ahCategoryList.length > 0 && (
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-center gap-1.5" role="group" aria-label="Categories">
@@ -1856,12 +1909,15 @@ export function CraftingView({
                     setAhCategory("all");
                     setLimit(60);
                   }}
-                  className={`h-7 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                    ahCategory === "all"
-                      ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                      : "fv-pill"
+                  className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                    ahCategory === "all" ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                   }`}
                 >
+                  <WowIcon
+                    icon={CRAFT_CAT_ICONS.all}
+                    size={16}
+                    ring={ahCategory === "all" ? "gold" : "none"}
+                  />
                   <span>All</span>
                   <span
                     className={`text-[11px] tabular ${ahCategory === "all" ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}
@@ -1883,12 +1939,15 @@ export function CraftingView({
                         }
                         setLimit(60);
                       }}
-                      className={`h-7 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                        active
-                          ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                          : "fv-pill"
+                      className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                        active ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                       }`}
                     >
+                      <WowIcon
+                        icon={CRAFT_CAT_ICONS[cat]}
+                        size={16}
+                        ring={active ? "gold" : "none"}
+                      />
                       <span>{CRAFTING_CATEGORY_LABELS[cat]}</span>
                       <span className={`text-[11px] tabular ${active ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}>
                         {count.toLocaleString()}
@@ -1896,9 +1955,27 @@ export function CraftingView({
                     </button>
                   );
                 })}
+
+                {ahSlotList.length > 0 && !autoShowAhSlots && (
+                  <button
+                    type="button"
+                    onClick={() => setSlotsExpanded(v => !v)}
+                    aria-expanded={slotsExpanded}
+                    className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium whitespace-nowrap cursor-pointer ${
+                      slotsExpanded ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
+                    }`}
+                  >
+                    <WowIcon
+                      icon="inv_helmet_06"
+                      size={14}
+                      ring={slotsExpanded ? "gold" : "none"}
+                    />
+                    <span>{slotsExpanded ? "Gear Slots ▴" : "Gear Slots ▾"}</span>
+                  </button>
+                )}
               </div>
 
-              {ahSlotList.length > 0 && (
+              {showAhSlotRow && (
                 <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Gear slots">
                   <button
                     type="button"
@@ -1906,12 +1983,15 @@ export function CraftingView({
                       setAhSlot("all");
                       setLimit(60);
                     }}
-                    className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      ahSlot === "all"
-                        ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                        : "fv-pill"
+                    className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap cursor-pointer ${
+                      ahSlot === "all" ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                     }`}
                   >
+                    <WowIcon
+                      icon={CRAFT_SLOT_ICONS.all}
+                      size={16}
+                      ring={ahSlot === "all" ? "gold" : "none"}
+                    />
                     <span>All Slots</span>
                     <span
                       className={`text-[10.5px] tabular ${ahSlot === "all" ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}
@@ -1930,12 +2010,15 @@ export function CraftingView({
                           setAhSlot(slot);
                           setLimit(60);
                         }}
-                        className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                          active
-                            ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                            : "fv-pill"
+                        className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap cursor-pointer ${
+                          active ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                         }`}
                       >
+                        <WowIcon
+                          icon={CRAFT_SLOT_ICONS[slot]}
+                          size={16}
+                          ring={active ? "gold" : "none"}
+                        />
                         <span>{CRAFTING_SLOT_LABELS[slot]}</span>
                         <span className={`text-[10.5px] tabular ${active ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}>
                           {count.toLocaleString()}
@@ -1956,12 +2039,15 @@ export function CraftingView({
                   setDeSlot("all");
                   setDeLimit(60);
                 }}
-                className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                  deSlot === "all"
-                    ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                    : "fv-pill"
+                className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap cursor-pointer ${
+                  deSlot === "all" ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                 }`}
               >
+                <WowIcon
+                  icon={CRAFT_SLOT_ICONS.all}
+                  size={16}
+                  ring={deSlot === "all" ? "gold" : "none"}
+                />
                 <span>All Slots</span>
                 <span
                   className={`text-[10.5px] tabular ${deSlot === "all" ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}
@@ -1980,12 +2066,15 @@ export function CraftingView({
                       setDeSlot(slot);
                       setDeLimit(60);
                     }}
-                    className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1 text-[11.5px] font-medium whitespace-nowrap cursor-pointer transition-colors ${
-                      active
-                        ? "bg-[rgba(45,155,220,0.22)] border border-[#5fb9ee]/45 text-[#9fd0f5]"
-                        : "fv-pill"
+                    className={`h-7 px-2 rounded-[5px] inline-flex items-center gap-1.5 text-[11.5px] font-medium whitespace-nowrap cursor-pointer ${
+                      active ? ACTIVE_TEAL_PILL : BORDERLESS_PILL
                     }`}
                   >
+                    <WowIcon
+                      icon={CRAFT_SLOT_ICONS[slot]}
+                      size={16}
+                      ring={active ? "gold" : "none"}
+                    />
                     <span>{CRAFTING_SLOT_LABELS[slot]}</span>
                     <span className={`text-[10.5px] tabular ${active ? "text-[#5fb9ee]" : "text-[#6e6354]"}`}>
                       {count.toLocaleString()}
@@ -2057,16 +2146,29 @@ export function CraftingView({
 
                     {/* House source segmented bar */}
                     <div className="fv-tabs h-8">
-                      {(["horde", "neutral", "alliance", "local"] as CraftingHouseKey[]).map(h => (
-                        <button
-                          key={h}
-                          type="button"
-                          onClick={() => setHouse(h)}
-                          className={`fv-tab ${house === h ? "fv-tab-active" : ""}`}
-                        >
-                          {h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}
-                        </button>
-                      ))}
+                      {(["horde", "neutral", "alliance", "local"] as CraftingHouseKey[]).map(h => {
+                        const active = house === h;
+                        const houseRing = active
+                          ? h === "horde"
+                            ? "horde"
+                            : h === "alliance"
+                              ? "alliance"
+                              : h === "neutral"
+                                ? "neutral"
+                                : "gold"
+                          : "none";
+                        return (
+                          <button
+                            key={h}
+                            type="button"
+                            onClick={() => setHouse(h)}
+                            className={`fv-tab inline-flex items-center gap-1.5 ${active ? "fv-tab-active" : ""}`}
+                          >
+                            <WowIcon icon={HOUSE_ICONS[h]} size={15} ring={houseRing} />
+                            <span>{h === "local" ? "Auctionator" : CRAFTING_HOUSES[h]}</span>
+                          </button>
+                        );
+                      })}
                     </div>
 
                     <select
@@ -2178,7 +2280,7 @@ export function CraftingView({
                           type="button"
                           onClick={() => setMinSaleRate(r)}
                           className={`h-8 px-2 rounded-[6px] text-xs font-medium cursor-pointer ${
-                            minSaleRate === r ? "fv-pill-active" : "fv-pill"
+                            minSaleRate === r ? "fv-pill-active" : BORDERLESS_PILL
                           }`}
                         >
                           {r === 0 ? "Any" : `≥${r}%`}
@@ -2190,7 +2292,7 @@ export function CraftingView({
                       type="button"
                       onClick={() => setProfitableOnly(p => !p)}
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-                        profitableOnly ? "fv-pill-active" : "fv-pill"
+                        profitableOnly ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       Profitable only
@@ -2201,7 +2303,7 @@ export function CraftingView({
                       onClick={() => setCraftSubMats(v => !v)}
                       title="Price intermediate reagents (bolts, bars, grinding stones, hides) from raw mats when cheaper than AH"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        craftSubMats ? "fv-pill-active" : "fv-pill"
+                        craftSubMats ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Hammer className="w-3 h-3" />
@@ -2213,7 +2315,7 @@ export function CraftingView({
                       onClick={onToggleVendorReagents}
                       title="Price vendor-sold reagents (vials, threads, dyes, fluxes) at vendor cost when cheaper than AH"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        useVendorReagents ? "fv-pill-active" : "fv-pill"
+                        useVendorReagents ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Store className="w-3 h-3" />
@@ -2228,7 +2330,7 @@ export function CraftingView({
                       }}
                       title="Group visible recipes by slot/category (Helm, Belt, 2H Weapon, Bags, etc.) sorted by best profit"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        groupByCategory ? "fv-pill-active" : "fv-pill"
+                        groupByCategory ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Layers className="w-3 h-3" />
@@ -2352,7 +2454,7 @@ export function CraftingView({
                                     onClick={() => setExpandedKey(open ? null : rowKey)}
                                     className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                                   >
-                                    <td className="py-2 pl-4 pr-3">
+                                    <td className="py-3 pl-4 pr-3">
                                       <div
                                         data-item-id={deal.productId ?? deal.id}
                                         data-item-name={deal.name}
@@ -2431,7 +2533,7 @@ export function CraftingView({
                                       </div>
                                     </td>
 
-                                    <td className="py-2 px-3 text-right hidden xl:table-cell">
+                                    <td className="py-3 px-3 text-right hidden xl:table-cell">
                                       {(() => {
                                         const favor = getDurotarFavorInfo(deal.name, deal.profession);
                                         return favor ? (
@@ -2456,7 +2558,7 @@ export function CraftingView({
                                       })()}
                                     </td>
 
-                                    <td className="py-2 px-3 text-right align-middle">
+                                    <td className="py-3 px-3 text-right align-middle">
                                       <Money value={deal.cost} emptyText="Missing" />
                                       <div className="text-[11px] text-[#6e6354] mt-0.5">
                                         {deal.cost === null
@@ -2465,7 +2567,7 @@ export function CraftingView({
                                       </div>
                                     </td>
 
-                                    <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                                    <td className="py-3 px-3 text-right align-middle whitespace-nowrap">
                                       <SellPriceCell
                                         deal={deal}
                                         house={house}
@@ -2474,11 +2576,11 @@ export function CraftingView({
                                       />
                                     </td>
 
-                                    <td className="py-2 px-3 text-right align-middle">
+                                    <td className="py-3 px-3 text-right align-middle">
                                       <ProfitCell profit={deal.profit} roi={deal.roi} />
                                     </td>
 
-                                    <td className="py-2 px-3 text-right align-middle">
+                                    <td className="py-3 px-3 text-right align-middle">
                                       {deal.vendorBeatsAh ? (
                                         <div className="flex flex-col items-end">
                                           <span className="text-[13px] font-semibold text-[#7fd693]">Always</span>
@@ -2495,7 +2597,7 @@ export function CraftingView({
                                       )}
                                     </td>
 
-                                    <td className="py-2 pl-1 pr-3 text-right">
+                                    <td className="py-3 pl-1 pr-3 text-right">
                                       <ChevronDown
                                         className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                           open ? "rotate-180 text-[#f3c95f]" : ""
@@ -2702,7 +2804,7 @@ export function CraftingView({
                       onClick={() => setCraftSubMats(v => !v)}
                       title="Price intermediate reagents (bolts, bars, grinding stones, hides) from raw mats when cheaper than AH"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        craftSubMats ? "fv-pill-active" : "fv-pill"
+                        craftSubMats ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Hammer className="w-3 h-3" />
@@ -2713,7 +2815,7 @@ export function CraftingView({
                       type="button"
                       onClick={onToggleVendorReagents}
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        useVendorReagents ? "fv-pill-active" : "fv-pill"
+                        useVendorReagents ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Store className="w-3 h-3" />
@@ -2725,7 +2827,7 @@ export function CraftingView({
                       onClick={handleToggleArcaneSalvager}
                       title="Arcane Salvager (Ench 140 campfire deployable): 50% chance for +1 extra Dust or Essence on Dust/Essence DE rolls (+0.5 expected; +0 on Shards/Crystals)"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        effectiveArcaneSalvager ? "fv-pill-active" : "fv-pill"
+                        effectiveArcaneSalvager ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <Sparkles className="w-3 h-3" />
@@ -2737,7 +2839,7 @@ export function CraftingView({
                       onClick={() => setDeIncludeBop(v => !v)}
                       title="Show Bind-on-Pickup crafts that can only be disenchanted if Crafter and Enchanter are on the same character"
                       className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                        deIncludeBop ? "fv-pill-active" : "fv-pill"
+                        deIncludeBop ? "fv-pill-active" : BORDERLESS_PILL
                       }`}
                     >
                       <span>Include BoP (same-char Ench)</span>
@@ -2824,7 +2926,7 @@ export function CraftingView({
                                 onClick={() => setExpandedKey(open ? null : rowKey)}
                                 className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                               >
-                                <td className="py-2 pl-4 pr-3">
+                                <td className="py-3 pl-4 pr-3">
                                   <div
                                     data-item-id={deal.id}
                                     data-item-name={deal.name}
@@ -2884,14 +2986,14 @@ export function CraftingView({
                                   </div>
                                 </td>
 
-                                <td className="py-2 px-3 text-right align-middle">
+                                <td className="py-3 px-3 text-right align-middle">
                                   <Money value={deal.cost} />
                                   <div className="text-[11px] text-[#6e6354] mt-0.5">
                                     {deal.materials ? `${deal.materials.length} ${deal.materials.length === 1 ? "mat" : "mats"}` : "craft"}
                                   </div>
                                 </td>
 
-                                <td className="py-2 px-3 text-right align-middle">
+                                <td className="py-3 px-3 text-right align-middle">
                                   <Money value={deal.expectedDeNet} tone="gold" />
                                   <div className="text-[11px] text-[#978a73] mt-0.5 truncate max-w-[185px] ml-auto">
                                     {deal.yields[0]
@@ -2900,7 +3002,7 @@ export function CraftingView({
                                   </div>
                                 </td>
 
-                                <td className="py-2 px-3 text-right align-middle hidden xl:table-cell">
+                                <td className="py-3 px-3 text-right align-middle hidden xl:table-cell">
                                   {deal.isBop ? (
                                     <span className="text-[11px] text-[#6e6354]">BoP</span>
                                   ) : deal.hordeFloor !== null ? (
@@ -2913,14 +3015,14 @@ export function CraftingView({
                                   )}
                                 </td>
 
-                                <td className="py-2 px-3 text-right align-middle">
+                                <td className="py-3 px-3 text-right align-middle">
                                   <ProfitCell profit={deal.profit} roi={deal.roi} />
                                   <div className="text-[10.5px] text-[#6e6354] mt-0.5 tabular">
                                     {roiPercent(deal.roi)} ROI
                                   </div>
                                 </td>
 
-                                <td className="py-2 pl-1 pr-3 text-right">
+                                <td className="py-3 pl-1 pr-3 text-right">
                                   <ChevronDown
                                     className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                       open ? "rotate-180 text-[#f3c95f]" : ""

@@ -43,7 +43,7 @@ import { OrderBookStrip } from "../components/OrderBookStrip.tsx";
 import { PriceHistoryChart } from "../components/PriceHistoryChart.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
-import { DESK_ICONS } from "../components/WowIcon.tsx";
+import { DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface SniperViewProps {
   deals: SniperDeal[];
@@ -88,6 +88,17 @@ const RARE_HUBS: readonly (RareVendorHub | "all")[] = [
   "Moonglade",
   "Other"
 ];
+
+const SNIPER_GEAR_ICONS: Record<SegmentKey, string> = {
+  all: "inv_chest_plate06",
+  epic: "inv_enchant_shardnexuslarge",
+  weapon: "inv_sword_04",
+  armor: "inv_shield_06",
+  rare: "inv_enchant_shardbrilliantlarge"
+};
+
+const BORDERLESS_CHIP =
+  "bg-[#1b1612]/80 border border-transparent hover:bg-[#241d17] text-[#cdbfa7] transition-colors";
 
 export function SniperView({
   deals,
@@ -688,7 +699,7 @@ export function SniperView({
                   type="button"
                   onClick={() => setRareHub(hub)}
                   className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-                    rareHub === hub ? "fv-pill-active" : "fv-pill"
+                    rareHub === hub ? "fv-pill-active" : BORDERLESS_CHIP
                   }`}
                 >
                   {hub === "all" ? "All hubs" : hub}
@@ -701,7 +712,7 @@ export function SniperView({
               onClick={() => setRareIncludeUnlisted(v => !v)}
               title="Show rare vendor recipes with 0 Horde AH listings"
               className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-                rareIncludeUnlisted ? "fv-pill-active" : "fv-pill"
+                rareIncludeUnlisted ? "fv-pill-active" : BORDERLESS_CHIP
               }`}
             >
               Include unlisted (0 AH)
@@ -828,7 +839,7 @@ export function SniperView({
                                 : ""
                             }`}
                           >
-                            <td className="py-2 pl-3.5 pr-2 align-middle">
+                            <td className="py-3 pl-3.5 pr-2 align-middle">
                               <div
                                 data-item-id={row.id}
                                 data-item-name={row.name}
@@ -856,7 +867,7 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2 px-2.5 align-middle">
+                            <td className="py-3 px-2.5 align-middle">
                               <div className="flex flex-col items-start gap-1 text-xs">
                                 <a
                                   href={`https://www.wowhead.com/forever/npc=${row.npcId}`}
@@ -874,11 +885,11 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2 px-2.5 text-right align-middle">
+                            <td className="py-3 px-2.5 text-right align-middle">
                               <Money value={row.vendorCost} size="sm" />
                             </td>
 
-                            <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2.5 text-right align-middle whitespace-nowrap">
                               <DualHousePrice
                                 hordeFloor={row.listed ? row.floor : null}
                                 bwFloor={houseFloors?.get(row.id)?.neutral}
@@ -888,7 +899,7 @@ export function SniperView({
                               />
                             </td>
 
-                            <td className="py-2 px-2.5 text-right align-middle">
+                            <td className="py-3 px-2.5 text-right align-middle">
                               {row.profit !== null ? (
                                 <div className="inline-flex flex-col items-end gap-0.5">
                                   <ProfitCell profit={row.profit} roi={row.roi} />
@@ -901,7 +912,7 @@ export function SniperView({
                               )}
                             </td>
 
-                            <td className="py-2 px-2.5 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2.5 text-right align-middle whitespace-nowrap">
                               <StockSpeed
                                 demand={row.demand}
                                 stockDays={row.stockDays}
@@ -912,7 +923,7 @@ export function SniperView({
                             </td>
 
                             <td
-                              className="py-2 px-2.5 text-right align-middle"
+                              className="py-3 px-2.5 text-right align-middle"
                               onClick={e => e.stopPropagation()}
                             >
                               <div className="flex flex-col items-end gap-1" title={timer.detail}>
@@ -960,7 +971,7 @@ export function SniperView({
                             </td>
 
                             <td
-                              className="py-2 pl-2 pr-2 text-right align-middle"
+                              className="py-3 pl-2 pr-2 text-right align-middle"
                               onClick={e => e.stopPropagation()}
                             >
                               <div className="inline-flex items-center justify-end gap-1">
@@ -996,7 +1007,7 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2 pl-1 pr-3 text-right align-middle">
+                            <td className="py-3 pl-1 pr-3 text-right align-middle">
                               <ChevronDown
                                 className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""
@@ -1120,18 +1131,26 @@ export function SniperView({
                   ["armor", "Armor"],
                   ["rare", "Rares (Blue)"]
                 ] as [SegmentKey, string][]
-              ).map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setSegment(key)}
-                  className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-                    segment === key ? "fv-pill-active" : "fv-pill"
-                  }`}
-                >
-                  {label}
-                </button>
-              ))}
+              ).map(([key, label]) => {
+                const active = segment === key;
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => setSegment(key)}
+                    className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer ${
+                      active ? "fv-pill-active" : BORDERLESS_CHIP
+                    }`}
+                  >
+                    <WowIcon
+                      icon={SNIPER_GEAR_ICONS[key]}
+                      size={15}
+                      ring={active ? "gold" : "none"}
+                    />
+                    <span>{label}</span>
+                  </button>
+                );
+              })}
             </div>
 
             <button
@@ -1139,7 +1158,7 @@ export function SniperView({
               onClick={() => setHotOnly(v => !v)}
               title="Only show confirmed snipes (active wall undercut, ≥18% 24h drop, or below Alliance)"
               className={`h-8 px-2.5 rounded-[6px] text-xs font-medium inline-flex items-center gap-1.5 cursor-pointer ${
-                hotOnly ? "fv-pill-active" : "fv-pill"
+                hotOnly ? "fv-pill-active" : BORDERLESS_CHIP
               }`}
             >
               <Flame className="w-3.5 h-3.5" />
@@ -1305,7 +1324,7 @@ export function SniperView({
                             onClick={() => setExpandedId(open ? null : deal.id)}
                             className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                           >
-                            <td className="py-2 pl-3.5 pr-2 max-w-[270px]">
+                            <td className="py-3 pl-3.5 pr-2 max-w-[270px]">
                               <div
                                 data-item-id={deal.id}
                                 data-item-name={deal.name}
@@ -1329,7 +1348,7 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2 text-right align-middle whitespace-nowrap">
                               <DualHousePrice
                                 hordeFloor={deal.floor}
                                 bwFloor={houseFloors?.get(deal.id)?.neutral}
@@ -1339,14 +1358,14 @@ export function SniperView({
                               />
                             </td>
 
-                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2 text-right align-middle whitespace-nowrap">
                               <Money value={deal.targetResale} size="sm" tone="muted" />
                               <div className="text-[10.5px] font-mono-num text-[#7fd693] mt-0.5">
                                 −{deal.discountPct}%
                               </div>
                             </td>
 
-                            <td className="py-2 px-2 align-middle">
+                            <td className="py-3 px-2 align-middle">
                               <span
                                 className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded-[5px] border text-[10.5px] font-semibold leading-none ${
                                   deal.tier === "hot"
@@ -1365,11 +1384,11 @@ export function SniperView({
                               </div>
                             </td>
 
-                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2 text-right align-middle whitespace-nowrap">
                               <ProfitCell profit={deal.profit} roi={deal.roi} />
                             </td>
 
-                            <td className="py-2 px-2 text-right align-middle whitespace-nowrap">
+                            <td className="py-3 px-2 text-right align-middle whitespace-nowrap">
                               <StockSpeed
                                 demand={deal.demand}
                                 stockDays={deal.stockDays}
@@ -1379,7 +1398,7 @@ export function SniperView({
                               />
                             </td>
 
-                            <td className="py-2 pl-1 pr-3 text-right">
+                            <td className="py-3 pl-1 pr-3 text-right">
                               <ChevronDown
                                 className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                                   open ? "rotate-180 text-[#e5be67]" : ""

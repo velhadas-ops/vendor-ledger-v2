@@ -26,10 +26,9 @@ export interface DualHousePriceProps {
 }
 
 /**
- * Unified Umbral-inspired Horde + Blackwater (BW) price cell used across every desk.
- * Uses a single calm obsidian recessed card with subtle 2px left faction accents and a
- * 1-glance BW buyer-reality indicator (solid sage dot = active BW buyers, amber = thin BW,
- * hollow dim dot = no real BW buyers / Alliance cheaper / dead).
+ * Clean 2-line typographic Horde + Blackwater (BW) price cell used across every desk.
+ * Line 1: crisp Horde AH price right-aligned (no cramped inner box).
+ * Line 2: subtle muted BW price with 1-glance buyer-reality dot + optional sub-note.
  */
 export function DualHousePrice({
   hordeFloor,
@@ -81,75 +80,68 @@ export function DualHousePrice({
           ? "Cheaper to buy on Blackwater (BW) AH than Horde AH"
           : "Live Blackwater (BW) neutral AH floor";
 
+  const showHordeTag = Boolean(hordeLabel && hordeLabel !== "H");
+
   return (
     <div
-      className={`inline-flex flex-col min-w-[136px] ${
-        align === "right" ? "ml-auto" : ""
+      className={`inline-flex flex-col leading-tight ${
+        align === "right" ? "items-end ml-auto text-right" : "items-start text-left"
       }`}
     >
-      <div className="rounded-[6px] bg-[#0d0b09]/95 border border-[rgba(214,177,120,0.16)] divide-y divide-[rgba(214,177,120,0.10)] overflow-hidden">
-        {/* Row 1: Horde AH */}
-        <div
-          title="EU PvP Horde AH lowest buyout (5% AH cut)"
-          className="flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 border-l-[#e0503f]/75"
-        >
-          <span className="text-[9.5px] font-bold tracking-wider uppercase text-[#d69890] leading-none shrink-0">
+      {/* Line 1: Crisp Horde AH price */}
+      <div
+        title="EU PvP Horde AH lowest buyout (5% AH cut)"
+        className="inline-flex items-baseline gap-1.5"
+      >
+        {showHordeTag && (
+          <span className="text-[10px] font-semibold uppercase tracking-wider text-[#978a73] leading-none">
             {hordeLabel}
           </span>
-          <Money value={hasHorde ? hordeFloor : null} size="xs" tone="gold" />
-        </div>
-
-        {/* Row 2: Blackwater (BW) AH with real buyer-activity cue */}
-        <div
-          title={bwTitle}
-          className={`flex items-center justify-between gap-2 pl-2 pr-2 py-[3px] border-l-2 ${
-            bwIsWin
-              ? "border-l-[#7fd693]/80 bg-[#7fd693]/[0.06]"
-              : !hasBw || (mode === "sell" && bwNoRealBuyers)
-                ? "border-l-[rgba(214,177,120,0.20)]"
-                : bwActiveBuyers
-                  ? "border-l-[#7fd693]/55"
-                  : "border-l-[#e0ad4a]/65"
-          }`}
-        >
-          <span
-            className={`inline-flex items-center gap-1 text-[9.5px] font-bold tracking-wider uppercase leading-none shrink-0 ${
-              bwIsWin
-                ? "text-[#7fd693]"
-                : !hasBw || (mode === "sell" && bwNoRealBuyers)
-                  ? "text-[#6e6354]"
-                  : "text-[#c9a36b]"
-            }`}
-          >
-            <span>BW</span>
-            {hasBw && bwMeta && (
-              <span
-                aria-label={bwMeta.shortTag}
-                className={`w-[5px] h-[5px] rounded-full shrink-0 ${
-                  bwActiveBuyers
-                    ? "bg-[#7fd693]"
-                    : bwThin
-                      ? "bg-[#e0ad4a]"
-                      : "border border-[#6e6354] bg-transparent"
-                }`}
-              />
-            )}
-          </span>
-          <span className={mode === "sell" && bwNoRealBuyers ? "opacity-60" : ""}>
-            <Money
-              value={hasBw ? bwFloor : null}
-              size="xs"
-              tone={bwIsWin ? "positive" : "muted"}
-            />
-          </span>
-        </div>
+        )}
+        <Money value={hasHorde ? hordeFloor : null} size="sm" tone="gold" />
       </div>
 
-      {subNote && (
-        <div className="text-[9.5px] text-[#978a73] text-right leading-none mt-1 pr-0.5">
-          {subNote}
-        </div>
-      )}
+      {/* Line 2: Subtle muted BW price (+ optional subNote / -5%) */}
+      <div
+        title={bwTitle}
+        className="inline-flex items-center gap-1.5 mt-1 text-[11px] leading-none"
+      >
+        <span
+          className={`inline-flex items-center gap-1 text-[10px] font-semibold tracking-wide uppercase ${
+            bwIsWin
+              ? "text-[#7fd693]"
+              : !hasBw || (mode === "sell" && bwNoRealBuyers)
+                ? "text-[#6e6354]"
+                : "text-[#978a73]"
+          }`}
+        >
+          <span>BW</span>
+          {hasBw && bwMeta && (
+            <span
+              aria-label={bwMeta.shortTag}
+              className={`w-[5px] h-[5px] rounded-full shrink-0 ${
+                bwActiveBuyers
+                  ? "bg-[#7fd693]"
+                  : bwThin
+                    ? "bg-[#e0ad4a]"
+                    : "border border-[#6e6354] bg-transparent"
+              }`}
+            />
+          )}
+        </span>
+        <span className={mode === "sell" && bwNoRealBuyers ? "opacity-55" : ""}>
+          <Money
+            value={hasBw ? bwFloor : null}
+            size="xs"
+            tone={bwIsWin ? "positive" : "muted"}
+          />
+        </span>
+        {subNote && (
+          <span className="text-[10px] text-[#7c705d] tabular">
+            · {subNote}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

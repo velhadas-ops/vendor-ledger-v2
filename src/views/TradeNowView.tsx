@@ -21,7 +21,7 @@ import { OrderBookStrip } from "../components/OrderBookStrip.tsx";
 import { ProfitCell } from "../components/ProfitCell.tsx";
 import { StockSpeed } from "../components/StockSpeed.tsx";
 import { VendorBadge } from "../components/VendorBadge.tsx";
-import { DESK_ICONS } from "../components/WowIcon.tsx";
+import { CATEGORY_ICONS, DESK_ICONS, WowIcon } from "../components/WowIcon.tsx";
 
 interface TradeNowViewProps {
   items: OpportunityItem[];
@@ -411,18 +411,28 @@ export function TradeNowView({
             ["manuals", "Manuals"],
             ["potions", "Potions"],
             ["supplies", "Supplies"]
-          ].map(([key, label]) => (
-            <button
-              key={key}
-              type="button"
-              onClick={() => setCategory(key)}
-              className={`h-8 px-3 rounded-[6px] text-xs font-medium cursor-pointer ${
-                category === key ? "fv-pill-active" : "fv-pill"
-              }`}
-            >
-              {label}
-            </button>
-          ))}
+          ].map(([key, label]) => {
+            const active = category === key;
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setCategory(key)}
+                className={`h-8 px-2.5 rounded-[6px] inline-flex items-center gap-1.5 text-xs font-medium cursor-pointer transition-colors ${
+                  active
+                    ? "fv-pill-active"
+                    : "bg-[#1b1612]/80 border border-transparent hover:bg-[#241d17] text-[#cdbfa7]"
+                }`}
+              >
+                <WowIcon
+                  icon={CATEGORY_ICONS[key] ?? CATEGORY_ICONS.all}
+                  size={15}
+                  ring={active ? "gold" : "none"}
+                />
+                <span>{label}</span>
+              </button>
+            );
+          })}
         </div>
 
         <div className="flex flex-wrap items-center gap-1.5">
@@ -435,8 +445,10 @@ export function TradeNowView({
               key={days}
               type="button"
               onClick={() => setMaxStockDays(days)}
-              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-                maxStockDays === days ? "fv-pill-active" : "fv-pill"
+              className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer transition-colors ${
+                maxStockDays === days
+                  ? "fv-pill-active"
+                  : "bg-[#1b1612]/80 border border-transparent hover:bg-[#241d17] text-[#cdbfa7]"
               }`}
             >
               {lbl}
@@ -445,8 +457,10 @@ export function TradeNowView({
           <button
             type="button"
             onClick={() => setMaxCost(maxCost === "1" ? "" : "1")}
-            className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer ${
-              maxCost === "1" ? "fv-pill-active" : "fv-pill"
+            className={`h-8 px-2.5 rounded-[6px] text-xs font-medium cursor-pointer transition-colors ${
+              maxCost === "1"
+                ? "fv-pill-active"
+                : "bg-[#1b1612]/80 border border-transparent hover:bg-[#241d17] text-[#cdbfa7]"
             }`}
           >
             Budget ≤1g
@@ -572,7 +586,7 @@ export function TradeNowView({
                         onClick={() => setExpandedId(open ? null : item.id)}
                         className={`fv-row cursor-pointer ${open ? "fv-row-open" : ""}`}
                       >
-                        <td className="py-2 pl-4 pr-3">
+                        <td className="py-3 pl-4 pr-3">
                           <div
                             data-item-id={item.id}
                             data-item-name={item.name}
@@ -605,10 +619,10 @@ export function TradeNowView({
                             </div>
                           </div>
                         </td>
-                        <td className="py-2 px-3 text-right align-middle">
+                        <td className="py-3 px-3 text-right align-middle">
                           <Money value={item.cost} />
                         </td>
-                        <td className="py-2 px-3 text-right align-middle whitespace-nowrap">
+                        <td className="py-3 px-3 text-right align-middle whitespace-nowrap">
                           <DualHousePrice
                             hordeFloor={item.floor}
                             bwFloor={houseFloors.get(item.id)?.neutral}
@@ -616,10 +630,10 @@ export function TradeNowView({
                             mode="sell"
                           />
                         </td>
-                        <td className="py-2 px-3 text-right align-middle">
+                        <td className="py-3 px-3 text-right align-middle">
                           <ProfitCell profit={item.profit} roi={item.roi} />
                         </td>
-                        <td className="py-2 px-3 text-right align-middle">
+                        <td className="py-3 px-3 text-right align-middle">
                           <StockSpeed
                             demand={item.demand}
                             stockDays={item.stockDays}
@@ -627,10 +641,10 @@ export function TradeNowView({
                             bwMeta={bwMetaMap?.get(item.id) ?? null}
                           />
                         </td>
-                        <td className="py-2 px-3 text-right align-middle">
+                        <td className="py-3 px-3 text-right align-middle">
                           <Money value={item.potential} tone="gold" />
                         </td>
-                        <td className="py-2 pl-1 pr-3 text-right">
+                        <td className="py-3 pl-1 pr-3 text-right">
                           <ChevronDown
                             className={`w-4 h-4 text-[#6e6354] transition-transform duration-150 inline-block ${
                               open ? "rotate-180 text-[#e5be67]" : ""
