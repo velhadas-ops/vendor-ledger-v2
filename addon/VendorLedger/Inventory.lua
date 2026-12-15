@@ -25,17 +25,17 @@ local function getSlotInfo(bag, slot)
   if C and C.GetContainerItemInfo then
     local info = C.GetContainerItemInfo(bag, slot)
     if type(info) == "table" and info.itemID then
-      return info.itemID, info.stackCount or 1, info.isBound == true, info.quality, info.hasNoValue == true, info.hyperlink
+      return info.itemID, info.stackCount or 1, info.isBound == true, info.quality, info.hasNoValue == true, info.hyperlink, info.isLocked == true
     end
     return nil
   end
   if GetContainerItemInfo then
-    local _, count, _, quality, _, _, link, _, hasNoValue, itemId, isBound = GetContainerItemInfo(bag, slot)
+    local _, count, locked, quality, _, _, link, _, hasNoValue, itemId, isBound = GetContainerItemInfo(bag, slot)
     if not itemId and type(link) == "string" then
       itemId = tonumber(link:match("item:(%d+)"))
     end
     if itemId then
-      return itemId, count or 1, isBound == true, quality, hasNoValue == true, link
+      return itemId, count or 1, isBound == true, quality, hasNoValue == true, link, locked == true
     end
   end
   return nil
@@ -79,19 +79,19 @@ local function isBankCurrentlyOpen()
 end
 
 local function getItemDetails(itemId, itemLink)
-  local name = nil
+  local rawName = nil
   local quality, classID, subClassID = nil, nil, nil
   if C_Item and C_Item.GetItemInfo then
     local n, _, q, _, _, _, _, _, _, _, _, cid, scid = C_Item.GetItemInfo(itemLink or itemId)
-    name = n
+    rawName = n
     quality, classID, subClassID = q, cid, scid
   elseif GetItemInfo then
     local n, _, q, _, _, _, _, _, _, _, _, cid, scid = GetItemInfo(itemLink or itemId)
-    name = n
+    rawName = n
     quality, classID, subClassID = q, cid, scid
   end
-  name = name or (ns.GetItemNameSafe and ns:GetItemNameSafe(itemId))
-  return name or ("Item #" .. tostring(itemId)), quality or 1, classID, subClassID
+  local name = rawName or (ns.GetItemNameSafe and ns:GetItemNameSafe(itemId))
+  return name or ("Item #" .. tostring(itemId)), quality or 1, classID, subClassID, (rawName ~= nil)
 end
 
 local function isBagSlotQuestItem(bag, slot)
@@ -108,6 +108,10 @@ local function isBagSlotQuestItem(bag, slot)
     end
   end
   return false
+end
+
+function ns:IsBagSlotQuestItem(bag, slot)
+  return isBagSlotQuestItem(bag, slot)
 end
 
 -- Returns true if an item should NEVER be marked "VENDOR IT" or auto-sold
@@ -143,7 +147,7 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
     return c
   end
 
-  local name, quality, classID, subClassID = getItemDetails(itemId, itemLink)
+  local name, quality, classID, subClassID, hasInfo = getItemDetails(itemId, itemLink)
   if type(knownQuality) == "number" then quality = knownQuality end
 
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
@@ -168,7 +172,9 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
     deSalvager = deMeta and deMeta.salvager or false,
     at = now
   }
-  itemPriceCache[cacheKey] = c
+  if hasInfo then
+    itemPriceCache[cacheKey] = c
+  end
   return c
 end
 
@@ -192,15 +198,21 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   local deValue = eco.deValue
   local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
 
-  local vendorTotal = sellback * count
-  local ahNetTotal = ahNet * count
-  local deTotal = deValue * count
+  local routeNeed = (ppNeed and (ppNeed.need or 0) > 0) and ppNeed.need or 0
+  local extra = routeNeed > 0 and math.max(0, count - routeNeed) or count
+  local exitCount = routeNeed > 0 and extra or count
+
+  local vendorTotal = sellback * exitCount
+  local ahNetTotal = ahNet * exitCount
+  local deTotal = deValue * exitCount
 
   -- 1. Protected for ProfPlanner leveling route?
-  if ppNeed and (ppNeed.need or 0) > 0 then
-    local extra = math.max(0, count - ppNeed.need)
+  if routeNeed > 0 then
     local profList = table.concat(ppNeed.profs or {}, ", ")
     if extra == 0 then
+      local fullVendor = sellback * count
+      local fullAhNet = ahNet * count
+      local fullDe = deValue * count
       return {
         id = itemId,
         name = name,
@@ -208,18 +220,18 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
         count = count,
         verdict = "KEEP",
         badge = "|cff7ec8e3KEEP (Route)|r",
-        reason = string.format("%s needs %d", profList ~= "" and profList or "Route", ppNeed.need),
+        reason = string.format("%s needs %d", profList ~= "" and profList or "Route", routeNeed),
         sellback = sellback,
-        vendorTotal = vendorTotal,
+        vendorTotal = fullVendor,
         ahPrice = ahPrice,
         ahSource = eco.ahSource,
         ahAgeDays = eco.ahAgeDays,
         itemLink = itemLink,
         ahNet = ahNet,
-        ahNetTotal = ahNetTotal,
+        ahNetTotal = fullAhNet,
         deValue = deValue,
-        deTotal = deTotal,
-        bestTotal = math.max(vendorTotal, ahNetTotal, deTotal),
+        deTotal = fullDe,
+        bestTotal = math.max(fullVendor, fullAhNet, fullDe),
         gainVsVendor = 0,
         isBound = isBound
       }
@@ -227,12 +239,12 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   end
 
   -- Skip non-sellable clutter with zero value everywhere (Hearthstone, quest items, etc.)
-  if sellback == 0 and ahNet == 0 and deValue == 0 then
+  if routeNeed == 0 and sellback == 0 and ahNet == 0 and deValue == 0 then
     return nil
   end
 
-  -- Grey junk (quality 0) is always VENDOR (nobody buys greys on AH)
-  if quality == 0 then
+  -- Grey junk (quality 0) is always VENDOR (nobody buys greys on AH) unless route-protected
+  if quality == 0 and routeNeed == 0 then
     return {
       id = itemId,
       name = name,
@@ -254,10 +266,13 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
     }
   end
 
-  -- 2. Disenchant beats both NPC Vendor AND net AH?
+  -- 2. Disenchant beats both NPC Vendor AND net AH? (Only on extra units if route-protected)
   if deValue > sellback and (isBound or not ahPrice or deValue > ahNet) and (deValue - sellback) >= 50 then
-    local gainTotal = (deValue - sellback) * count
+    local gainTotal = (deValue - sellback) * exitCount
     local salvagerTag = eco.deSalvager and " · Salvager" or ""
+    local deReason = routeNeed > 0
+      and string.format("Keep %d (Route), DE %d extra (+%s vs NPC)", routeNeed, exitCount, ns:FormatMoney(deValue - sellback))
+      or string.format("DE %s%s (+%s vs NPC)", ns:FormatMoney(deValue), salvagerTag, ns:FormatMoney(deValue - sellback))
     return {
       id = itemId,
       name = name,
@@ -265,7 +280,7 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
       count = count,
       verdict = "DE",
       badge = "|cffb589f7DISENCHANT|r",
-      reason = string.format("DE %s%s (+%s vs NPC)", ns:FormatMoney(deValue), salvagerTag, ns:FormatMoney(deValue - sellback)),
+      reason = deReason,
       sellback = sellback,
       vendorTotal = vendorTotal,
       ahPrice = ahPrice,
@@ -285,13 +300,13 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   -- 3. Net AH (-5% cut) meaningfully beats NPC Vendor?
   -- Require at least +1s50c stack profit (or +25% margin) so we don't tell players to auction 2s junk for 5c gain.
   local ahGainUnit = ahNet - sellback
-  local ahGainTotal = ahGainUnit * count
+  local ahGainTotal = ahGainUnit * exitCount
   local worthAH = (not isBound) and ahNet > sellback and (
     ahGainTotal >= 150 or (sellback > 0 and ahGainUnit >= math.floor(sellback * 0.25) and ahGainTotal >= 50)
   )
   if worthAH then
-    local extraNote = (ppNeed and count > ppNeed.need)
-      and string.format("Keep %d, AH %d extra", ppNeed.need, count - ppNeed.need)
+    local extraNote = routeNeed > 0
+      and string.format("Keep %d (Route), AH %d extra", routeNeed, exitCount)
       or (sellback > 0
         and string.format("AH %s (+%s vs NPC)", ns:FormatMoney(ahPrice), ns:FormatMoney(ahGainUnit))
         or string.format("AH %s each", ns:FormatMoney(ahPrice)))
@@ -315,6 +330,32 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
       deTotal = deTotal,
       bestTotal = ahNetTotal,
       gainVsVendor = ahGainTotal,
+      isBound = isBound
+    }
+  end
+
+  -- Never tell players to vendor a stack containing protected ProfPlanner route mats!
+  if routeNeed > 0 then
+    return {
+      id = itemId,
+      name = name,
+      quality = quality,
+      count = count,
+      verdict = "KEEP",
+      badge = "|cff7ec8e3KEEP (Route)|r",
+      reason = string.format("Keep %d (Route) · %d extra", routeNeed, exitCount),
+      sellback = sellback,
+      vendorTotal = vendorTotal,
+      ahPrice = ahPrice,
+      ahSource = eco.ahSource,
+      ahAgeDays = eco.ahAgeDays,
+      itemLink = itemLink,
+      ahNet = ahNet,
+      ahNetTotal = ahNetTotal,
+      deValue = deValue,
+      deTotal = deTotal,
+      bestTotal = math.max(vendorTotal, ahNetTotal, deTotal),
+      gainVsVendor = 0,
       isBound = isBound
     }
   end
@@ -382,7 +423,7 @@ local function getBankItemsMap()
   if isBankCurrentlyOpen() then
     ns:SnapshotBank()
   end
-  if VendorLedgerCharDB and type(VendorLedgerCharDB.bankSnapshot) == "table" and next(VendorLedgerCharDB.bankSnapshot) ~= nil then
+  if VendorLedgerCharDB and VendorLedgerCharDB.bankSnapshotAt ~= nil and type(VendorLedgerCharDB.bankSnapshot) == "table" then
     return VendorLedgerCharDB.bankSnapshot, "cached"
   end
   -- Automatic fallback: read ProfPlanner's already-recorded Bank inventory for this character!
@@ -505,8 +546,8 @@ function ns:SellSafeVendorItems()
   local estCopper = 0
   for _, bag in ipairs(getBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
-      local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue and quality == 0 and not isBagSlotQuestItem(bag, slot) then
+      local id, count, bound, quality, hasNoValue, _, isLocked = getSlotInfo(bag, slot)
+      if id and count and count > 0 and not hasNoValue and not isLocked and quality == 0 and not isBagSlotQuestItem(bag, slot) then
         local eco = getCachedItemEconomics(id, quality)
         if eco.classID ~= 12 and eco.sellback and eco.sellback > 0 then
           local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(id) or nil
@@ -541,8 +582,8 @@ function ns:GetBagSellbackFlips()
 
   for _, bag in ipairs(getBagIds()) do
     for slot = 1, getBagNumSlots(bag) do
-      local id, count, bound, quality, hasNoValue = getSlotInfo(bag, slot)
-      if id and count and count > 0 and not hasNoValue and not bound and not isBagSlotQuestItem(bag, slot) then
+      local id, count, bound, quality, hasNoValue, _, isLocked = getSlotInfo(bag, slot)
+      if id and count and count > 0 and not hasNoValue and not isLocked and not bound and not isBagSlotQuestItem(bag, slot) then
         local eco = getCachedItemEconomics(id, quality)
         -- Trade Goods (classID == 7) only, quality 1-2, where NPC sellback strictly beats AH floor
         if eco.classID == 7 and (eco.quality == 1 or eco.quality == 2)
@@ -582,14 +623,31 @@ function ns:SellBagSellbackFlips()
     ns:Print("No AH -> Vendor Trade Goods flips found in your bags.")
     return
   end
+  local soldSlots = 0
+  local soldCopper = 0
+  local soldIds = {}
+  local soldTypes = 0
   for _, s in ipairs(slots) do
-    if C and C.UseContainerItem then
-      C.UseContainerItem(s.bag, s.slot)
-    elseif UseContainerItem then
-      UseContainerItem(s.bag, s.slot)
+    local curId, _, _, _, _, _, isLocked = getSlotInfo(s.bag, s.slot)
+    if curId == s.id and not isLocked then
+      if C and C.UseContainerItem then
+        C.UseContainerItem(s.bag, s.slot)
+      elseif UseContainerItem then
+        UseContainerItem(s.bag, s.slot)
+      end
+      soldSlots = soldSlots + 1
+      soldCopper = soldCopper + (s.payout or 0)
+      if not soldIds[s.id] then
+        soldIds[s.id] = true
+        soldTypes = soldTypes + 1
+      end
     end
   end
-  ns:Print(string.format("Sold |cff7fd693%d AH -> Vendor flip stack(s)|r (%d item types) for %s!", #slots, #summary, ns:FormatMoney(totalCopper)))
+  if soldSlots > 0 then
+    ns:Print(string.format("Sold |cff7fd693%d AH -> Vendor flip stack(s)|r (%d item types) for %s!", soldSlots, soldTypes, ns:FormatMoney(soldCopper)))
+  else
+    ns:Print("No unlocked AH -> Vendor Trade Goods flips available to sell.")
+  end
 end
 
 function ns:InitInventory()

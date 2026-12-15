@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import sellbacksJson from "../public/vendor-sell-values.json";
 import vendorsJson from "../public/vendor-items.json";
 import { auctionatorToScan } from "../src/domain/auctionator.ts";
@@ -20,11 +20,18 @@ import {
   filterDisenchantDeals
 } from "../src/domain/disenchant.ts";
 import { buildDurotarSupplyReport } from "../src/domain/durotarSupply.ts";
-import { DMF_SPECIAL_ITEMS } from "../src/domain/events.ts";
+import { buildDarkmoonMarketReport, DMF_SPECIAL_ITEMS } from "../src/domain/events.ts";
 import { buildGoldCampaign } from "../src/domain/goldCampaign.ts";
-import { buildHistoricalDipDeals, buildHistoryMap, type BulkHistoryFeed } from "../src/domain/history.ts";
+import {
+  buildBwMetaMap,
+  buildHistoricalDipDeals,
+  buildHistoryMap,
+  type BulkHistoryFeed
+} from "../src/domain/history.ts";
 import { parseUmbralTooltipPayload } from "../src/domain/itemTooltip.ts";
+import { buildReverseOpportunities } from "../src/domain/opportunities.ts";
 import { buildRareVendorSpawns, RARE_VENDOR_SPAWNS } from "../src/domain/rareVendors.ts";
+import { buildMarketSeasonality, fetchMarketIntradayClock } from "../src/domain/sellTiming.ts";
 import { buildSniperDeals, filterSniperDeals, type SniperDeal } from "../src/domain/sniper.ts";
 import { isLikelyAllianceOnlyVendor, isLimitedStockVendorItem } from "../src/domain/vendorWaypoints.ts";
 import type { AuctionScan, CraftingDeal, CraftingRecipeFeed, HouseKey, SellbackCatalog, VendorCatalog } from "../src/domain/types.ts";
@@ -1105,5 +1112,399 @@ describe("Deep-dive audit regressions", () => {
     expect(thOn.profit).toBeGreaterThan(thOff.profit);
     expect(craftDeOff.some(d => d.id === 13856)).toBe(false);
     expect(craftDeOn.some(d => d.id === 13856)).toBe(true);
+  });
+
+  it("guards buildBwMetaMap on empty BW history, filters buildHistoryMap by calendar cutoff, and passes item id to vendor guard", () => {
+    const neutralScan: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "minp", "qty", "n"],
+      rows: [[14344, "", "", "Large Brilliant Shard", 50_000, 100, 20]]
+    };
+    const emptyMeta = buildBwMetaMap(
+      { horde: neutralScan, alliance: neutralScan, neutral: neutralScan },
+      new Map()
+    );
+    expect(emptyMeta.size).toBe(0);
+    expect(buildBwMetaMap({ horde: neutralScan, alliance: neutralScan, neutral: neutralScan }, null).size).toBe(0);
+
+    // Sparse 30-day history where all entries are >14 days old must NOT populate med14d / avg7d
+    const startSec = Math.floor(Date.UTC(2026, 9, 1) / 1000);
+    const days = Array.from({ length: 30 }, (_, i) => startSec + i * 86_400);
+    const sparseFeed: BulkHistoryFeed = {
+      days,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        "99010": days.map((_, i) => (i < 5 ? [10_000, 10_000, 10_000, 10] : null))
+      }
+    };
+    const sparseHist = buildHistoryMap(sparseFeed).get(99010)!;
+    expect(sparseHist.points).toHaveLength(5);
+    expect(sparseHist.med14d).toBeNull();
+    expect(sparseHist.avg7d).toBeNull();
+    expect(sparseHist.trend7dPct).toBeNull();
+
+    // Curated Horde-accessible vendor route (e.g. 12239 has Alliance representative NPC in Shatari or GOLD_GOAL_VENDOR_ROUTES)
+    // Pass id to isLikelyAllianceOnlyVendor so Horde-accessible GOLD_GOAL_VENDOR_ROUTES item is skipped as a vendor item in 14d Dips
+    const dipDays = Array.from({ length: 7 }, (_, i) => startSec + i * 86_400);
+    const dipHist = buildHistoryMap({
+      days: dipDays,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: { "6328": dipDays.map(() => [20_000, 20_000, 20_000, 30]) }
+    });
+    const dipScan: AuctionScan = {
+      ts: startSec + 7 * 86_400,
+      fields: ["id", "bkey", "sfx", "name", "cls", "minp", "qty", "sold_per_day", "sale_rate"],
+      rows: [[6328, "", "", "Recipe: Longjaw Mud Snapper", 9, 4_000, 10, 15, 0.6]]
+    };
+    const dips = buildHistoricalDipDeals(dipScan, dipHist, null, {
+      6328: { price: 400, npc: 4897, npccount: 1 } // Recipe 6328 is in GOLD_GOAL_VENDOR_ROUTES (Horde-accessible!)
+    });
+    expect(dips.some(d => d.id === 6328)).toBe(false);
+  });
+
+  it("does not cache null in fetchMarketIntradayClock when all benchmark fetches fail and avoids fake weekdays in empty seasonality", async () => {
+    const origFetch = globalThis.fetch;
+    try {
+      globalThis.fetch = vi.fn(async () => {
+        throw new Error("Network down");
+      }) as unknown as typeof fetch;
+
+      await expect(fetchMarketIntradayClock(99116)).rejects.toThrow(/Unable to reach Umbral Market hourly history/);
+
+      // Immediate retry when backend recovers MUST NOT be poisoned by cached null!
+      const start = new Date(2026, 10, 30, 0, 0, 0).getTime();
+      const hourlyPoints = Array.from({ length: 168 }, (_, h) => {
+        const tsMs = start + h * 3600_000;
+        const localH = new Date(tsMs).getHours();
+        const mult = localH >= 18 && localH <= 20 ? 1.15 : localH >= 3 && localH <= 5 ? 0.88 : 1.0;
+        return [Math.floor(tsMs / 1000), Math.round(50_000 * mult), Math.round(50_000 * mult), Math.round(50_000 * mult), 100];
+      });
+      globalThis.fetch = vi.fn(async () => ({
+        ok: true,
+        json: async () => ({ res: "1h", fields: ["ts", "minp", "mkt", "med", "qty"], points: hourlyPoints })
+      })) as unknown as typeof fetch;
+
+      const recovered = await fetchMarketIntradayClock(99116, start + 18 * 3600_000);
+      expect(recovered).not.toBeNull();
+      expect(recovered!.bestWindowStart).toBe(18);
+    } finally {
+      globalThis.fetch = origFetch;
+      vi.restoreAllMocks();
+    }
+
+    // Seasonality with historyMap.size > 0 but 0 liquid 14d+ items must NOT fabricate Wednesday/Sunday
+    const shortDays = Array.from({ length: 5 }, (_, i) => Math.floor(Date.UTC(2026, 10, 1) / 1000) + i * 86_400);
+    const shortHist = buildHistoryMap({
+      days: shortDays,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: { "13452": shortDays.map(() => [50_000, 50_000, 50_000, 50]) }
+    });
+    const scan: AuctionScan = {
+      ts: Math.floor(Date.UTC(2026, 10, 6) / 1000),
+      fields: ["id", "name", "cls", "minp", "qty", "sold_per_day"],
+      rows: [[13452, "Elixir of the Mongoose", 0, 50_000, 50, 10]]
+    };
+    const report = buildMarketSeasonality(scan, shortHist, null, Date.UTC(2026, 10, 6, 12, 0, 0));
+    expect(report.analyzedItems).toBe(0);
+    expect(report.verdictSubtitle).not.toContain("Wednesday");
+    expect(report.verdictSubtitle).not.toContain("Sunday");
+  });
+
+  it("caps sniper yesterday reconstruction against live market/median when unanchored and supports local scan qty depth", () => {
+    const onlineNoAnchor: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "cls", "q", "ilvl", "req", "minp", "mkt", "med", "chg24", "n", "qty", "sold_per_day", "sale_rate"],
+      rows: [
+        // Unanchored -85% chg24 revert where mkt & med both sit right at floor (10g) -> must NOT invent 66.7g targetResale!
+        [13127, "", "", "Frostreaver Crown", 4, 3, 55, 50, 100_000, 102_000, 102_000, -85, 5, 5, 2.0, 0.4]
+      ]
+    };
+    expect(buildSniperDeals(onlineNoAnchor)).toHaveLength(0);
+
+    // Local Auctionator scan has n=0, source="local", qty>=2 -> allowed without 14d history
+    const localScan: AuctionScan = {
+      source: "local",
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "cls", "q", "ilvl", "req", "minp", "mkt", "med", "chg24", "n", "qty", "sold_per_day", "sale_rate"],
+      rows: [
+        [2801, "", "", "Blade of Hanna", 2, 4, 64, 59, 4_000_000, 6_000_000, 6_000_000, 0, 0, 3, 0.4, 0.25]
+      ]
+    };
+    const localDeals = buildSniperDeals(localScan);
+    expect(localDeals).toHaveLength(1);
+    expect(localDeals[0].id).toBe(2801);
+  });
+
+  it("carries unrounded raw quantities across nested multi-yield sub-crafts without double-rounding or cost divergence", () => {
+    const feed: CraftingRecipeFeed = {
+      recipes: [
+        // Sub 1: yields 2x Intermediate A from 1x Raw Herb (100c) -> 0.5 Raw Herb (50c) per unit of A
+        {
+          recipe: 1,
+          spell: 90001,
+          name: "Intermediate A",
+          profession: "alchemy",
+          skill: 100,
+          product: 91001,
+          qty: 2,
+          reagents: [[91000, 1]],
+          taught_by: []
+        },
+        // Sub 2: yields 1x Intermediate B from 1x Intermediate A -> 0.5 Raw Herb (50c) per unit of B
+        {
+          recipe: 2,
+          spell: 90002,
+          name: "Intermediate B",
+          profession: "alchemy",
+          skill: 110,
+          product: 91002,
+          qty: 1,
+          reagents: [[91001, 1]],
+          taught_by: []
+        },
+        // Top-level: crafts Final Flask from 4x Intermediate B -> exact 2x Raw Herb = 200c (never 4x = 400c!)
+        {
+          recipe: 3,
+          spell: 90003,
+          name: "Final Flask",
+          profession: "alchemy",
+          skill: 120,
+          product: 91003,
+          qty: 1,
+          reagents: [[91002, 4]],
+          taught_by: []
+        }
+      ]
+    };
+    const scan: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "minp", "mkt", "med", "qty", "sold_per_day", "sale_rate"],
+      rows: [
+        [91000, "", "", "Raw Herb", 100, 100, 100, 2, 50, 0.8], // Exactly 2 listed on AH!
+        [91001, "", "", "Intermediate A", 500, 500, 500, 10, 20, 0.5],
+        [91002, "", "", "Intermediate B", 500, 500, 500, 10, 20, 0.5],
+        [91003, "", "", "Final Flask", 1000, 1000, 1000, 10, 20, 0.6]
+      ]
+    };
+
+    const deals = buildCraftingDeals(feed, scan, "horde");
+    const finalDeal = deals.find(d => d.productId === 91003)!;
+    expect(finalDeal).toBeDefined();
+    expect(finalDeal.cost).toBe(200);
+    expect(finalDeal.materials[0].priceSource).toBe("craft");
+    expect(finalDeal.materials[0].craftIngredients).toEqual([
+      expect.objectContaining({ id: 91000, quantity: 2, unitPrice: 100, subtotal: 200 })
+    ]);
+  });
+
+  it("picks budget-affordable shared cooldown transmutes, expands crafted shoppingTerms, and enforces skill caps on null-skill crafts", () => {
+    const mkTransmute = (id: number, name: string, spell: number, cost: number, floor: number): CraftingDeal => ({
+      id,
+      productId: id,
+      name,
+      category: "crafted",
+      icon: "",
+      quality: 1,
+      recipeName: `Transmute: ${name}`,
+      recipeId: id,
+      spell,
+      profession: "alchemy",
+      skill: 275,
+      taughtBy: [],
+      taughtByNames: [],
+      yieldQty: 1,
+      cooldownHours: 48,
+      cooldownDays: 2,
+      materials: [
+        {
+          id: 4305,
+          name: "Bolt of Silk Cloth",
+          icon: "",
+          quantity: 1,
+          unitPrice: cost,
+          ahUnitPrice: cost * 2,
+          vendorUnitPrice: null,
+          priceSource: "craft",
+          craftUnitPrice: cost,
+          craftRecipeName: "Bolt of Silk Cloth",
+          craftIngredients: [
+            {
+              id: 4306,
+              name: "Silk Cloth",
+              icon: "",
+              quantity: 4,
+              unitPrice: Math.floor(cost / 4),
+              ahUnitPrice: Math.floor(cost / 4),
+              vendorUnitPrice: null,
+              priceSource: "ah",
+              subtotal: cost,
+              listedQty: 100,
+              missingReason: ""
+            }
+          ],
+          subtotal: cost,
+          listedQty: 50,
+          missingReason: ""
+        }
+      ],
+      usesVendorReagent: false,
+      cost,
+      floor,
+      market: floor,
+      vendorSellValue: 100,
+      vendorBeatsAh: false,
+      gross: floor,
+      net: Math.floor(floor * 0.95),
+      profit: Math.floor(floor * 0.95) - cost,
+      roi: (Math.floor(floor * 0.95) - cost) / cost,
+      demand: 50,
+      saleRate: 0.7,
+      stockQty: 100,
+      stockSource: "online",
+      stockDays: 2,
+      dailyPotential: Math.floor((Math.floor(floor * 0.95) - cost) / 2),
+      cutPercent: 5,
+      house: "horde",
+      anomaly: { level: "ok", ratio: 1, reason: "" }
+    });
+
+    // Arcanite costs 15g (exceeds 5g budget), Essence of Water costs 2g (affordable!)
+    const arcanite = mkTransmute(12360, "Arcanite Bar", 17187, 150_000, 400_000);
+    const water = mkTransmute(7080, "Essence of Water", 17563, 20_000, 80_000);
+    const nullSkillCraft: CraftingDeal = {
+      ...mkTransmute(15407, "Cured Rugged Hide", 19047, 10_000, 60_000),
+      profession: "leatherworking",
+      skill: null,
+      cooldownHours: null,
+      cooldownDays: null,
+      demand: 25
+    };
+
+    const budgetPlan = buildGoldCampaign(
+      {
+        opportunities: [],
+        craftingDeals: [arcanite, water, nullSkillCraft],
+        crossHouseDeals: [],
+        reverseOpportunities: [],
+        vendors: null
+      },
+      {
+        targetGold: 1000,
+        currentGold: 0,
+        workingCapitalGold: 5, // 5g budget
+        strategies: { crafting: true, crossHouse: false, vendor: false, reverse: false, sniper: false },
+        professions: [],
+        professionSkills: { alchemy: 300, leatherworking: 150 } // skill 150 < 300 blocks null-skill recipe!
+      }
+    );
+
+    const waterPlay = budgetPlan.plays.find(p => p.itemId === 7080);
+    expect(waterPlay).toBeDefined();
+    expect(waterPlay!.shoppingTerms).toEqual(["Silk Cloth"]);
+    expect(budgetPlan.plays.some(p => p.itemId === 12360)).toBe(false);
+    expect(budgetPlan.plays.some(p => p.itemId === 15407)).toBe(false);
+  });
+
+  it("sums per-row reverse totals, tracks BW-only cooldown mats, filters null stockDays on maxStockDays, and caps DMF deck arb", () => {
+    // 1. Reverse flip suffix sum + cheapest suffix name
+    const revScan: AuctionScan = {
+      ts: Math.floor(Date.now() / 1000),
+      fields: ["id", "bkey", "sfx", "name", "minp", "mkt", "qty"],
+      rows: [
+        [864, "b1", "1185", "Knightly Longsword of the Bear", 9500, 9500, 2], // profit 216 * 2 = 432
+        [864, "b2", "1186", "Knightly Longsword of the Monkey", 9200, 9200, 3] // profit 516 * 3 = 1548
+      ]
+    };
+    const rev = buildReverseOpportunities(revScan, {
+      values: { 864: [9716, "Knightly Longsword", "Weapon"] }
+    });
+    expect(rev).toHaveLength(1);
+    expect(rev[0].name).toBe("Knightly Longsword of the Monkey");
+    expect(rev[0].totalProfit).toBe(432 + 1548);
+
+    // 2. CooldownTracker BW-only mats flag
+    const floors = new Map<number, Partial<Record<HouseKey, number>>>([
+      [14342, { horde: 700_000 }],
+      [14256, { neutral: 20_000 }] // Felcloth ONLY on BW, unlisted on Horde
+    ]);
+    const cds = evaluateCooldowns(floors, {}, Date.now());
+    const mooncloth = cds.find(c => c.def.key === "mooncloth")!;
+    expect(mooncloth.usesBhOnlyMats).toBe(true);
+
+    // 3. CrossHouse maxStockDays excludes stockDays === null
+    const filteredCross = filterCrossHouseDeals(
+      [
+        {
+          id: 1,
+          name: "Null Stock Item",
+          category: "supplies",
+          icon: "",
+          quality: 1,
+          buyHouse: "horde",
+          sellHouse: "neutral",
+          buy: 10_000,
+          resale: 30_000,
+          resaleAfterCut: 25_500,
+          cutPercent: 15,
+          profit: 15_500,
+          roi: 1.55,
+          demand: 0,
+          stockQty: 5,
+          stockDays: null,
+          buyQty: 5,
+          buyAuctions: 2,
+          sellAuctions: 2,
+          saleRate: 0.5,
+          market: 30_000,
+          avgSale: 30_000,
+          otherFactionHouse: "alliance",
+          otherFactionFloor: 35_000,
+          buyerSavings: 5_000,
+          sellability: "verified",
+          sellabilityReason: "ok",
+          prices: { horde: 10_000, alliance: 35_000, neutral: 30_000 }
+        }
+      ],
+      { maxStockDays: "14", minDaily: "0", minProfit: "0", minRoi: "0" }
+    );
+    expect(filteredCross).toHaveLength(0);
+
+    // 4. DMF Deck arb uses effectiveDeckResale and 0.95 cap, and honors isWallTrap on specials
+    const dmfDays = Array.from({ length: 7 }, (_, i) => Math.floor(Date.UTC(2026, 10, 1) / 1000) + i * 86_400);
+    const dmfHist = buildHistoryMap({
+      days: dmfDays,
+      fields: ["minp", "mkt", "med", "qty"],
+      items: {
+        // Warlords Deck 19257: 14d med 100g, live 120g (1.2x > 1.15x so effectiveDeckResale capped at 1.1x = 110g)
+        "19257": dmfDays.map(() => [1_000_000, 1_000_000, 1_000_000, 5]),
+        // Darkmoon Special Reserve 19221: 14d med 2s, today spiked to 20g wall trap!
+        "19221": dmfDays.map((_, i) => [i === 6 ? 200_000 : 200, 200, 200, 5])
+      }
+    });
+    const dmfScan: AuctionScan = {
+      ts: dmfDays[6] + 3600,
+      fields: ["id", "bkey", "sfx", "name", "cls", "q", "minp", "mkt", "med", "qty", "sold_per_day"],
+      rows: [
+        [19257, "", "", "Warlords Deck", 15, 4, 1_200_000, 1_200_000, 1_200_000, 3, 2],
+        [19258, "", "", "Ace of Warlords", 3, 3, 100_000, 100_000, 100_000, 3, 2],
+        [19259, "", "", "Two of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19260, "", "", "Three of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19261, "", "", "Four of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19262, "", "", "Five of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19263, "", "", "Six of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19264, "", "", "Seven of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19265, "", "", "Eight of Warlords", 3, 2, 100_000, 100_000, 100_000, 3, 2],
+        [19221, "", "", "Darkmoon Special Reserve", 0, 1, 200_000, 200_000, 200_000, 1, 1]
+      ]
+    };
+    const dmfReport = buildDarkmoonMarketReport(dmfScan, { historyMap: dmfHist });
+    const deckPlay = dmfReport.topPlays.find(p => p.id === 19257 && p.kind === "deck")!;
+    expect(deckPlay).toBeDefined();
+    expect(deckPlay.refPrice).toBe(1_100_000);
+    expect(deckPlay.maxBuyCap).toBe(Math.floor(1_100_000 * 0.95));
+
+    const reserveRow = dmfReport.exclusives.find(e => e.id === 19221)!;
+    expect(reserveRow.signal).toBe("spiked");
+    expect(dmfReport.topPlays.some(p => p.id === 19221)).toBe(false);
   });
 });

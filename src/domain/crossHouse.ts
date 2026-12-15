@@ -677,7 +677,7 @@ export function filterCrossHouseDeals(
         item.profit >= minProfit &&
         item.roi * 100 >= minRoi &&
         item.demand >= minDaily &&
-        (maxStockDays === Infinity || (item.stockDays === null ? minDaily === 0 : item.stockDays <= maxStockDays))
+        (maxStockDays === Infinity || (item.stockDays !== null && item.stockDays <= maxStockDays))
     )
     .sort((a, b) => {
       const left = sortValue(a);

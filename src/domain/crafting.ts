@@ -563,8 +563,13 @@ interface SubCraftPlan {
   recipeName: string;
   yieldQty: number;
   batchCost: number;
+  exactUnitCost: number;
   unitCost: number;
   rawPerBatch: RawBatchIngredient[];
+}
+
+function ceilQty(value: number): number {
+  return Math.max(0, Math.ceil(value - 1e-9));
 }
 
 export interface ReagentPricingContext {
@@ -696,9 +701,9 @@ export function buildReagentPricingContext(
               (directUnitCost === null || nestedPlan.unitCost < directUnitCost);
 
             if (useNested && nestedPlan) {
-              batchCost += nestedPlan.unitCost * qty;
+              batchCost += nestedPlan.exactUnitCost * qty;
               for (const raw of nestedPlan.rawPerBatch) {
-                const addQty = Math.ceil((raw.qty * qty) / nestedPlan.yieldQty);
+                const addQty = (raw.qty * qty) / nestedPlan.yieldQty;
                 const prev = rawMerged.get(raw.id);
                 if (prev) {
                   prev.qty += addQty;
@@ -750,26 +755,31 @@ export function buildReagentPricingContext(
             }
           }
 
-          if (!valid || !Number.isSafeInteger(batchCost) || batchCost <= 0) continue;
+          if (!valid || !Number.isFinite(batchCost) || batchCost <= 0) continue;
+          const roundedBatchCost = Math.max(1, Math.round(batchCost));
+          if (!Number.isSafeInteger(roundedBatchCost)) continue;
 
           // Verify cumulative AH raw quantities don't exceed listed stock
           let stockOk = true;
           for (const raw of rawMerged.values()) {
-            if (raw.priceSource === "ah" && !raw.uncountedLocal && raw.listedQty < raw.qty) {
+            const neededQty = ceilQty(raw.qty);
+            if (raw.priceSource === "ah" && !raw.uncountedLocal && raw.listedQty < neededQty) {
               stockOk = false;
               break;
             }
           }
           if (!stockOk) continue;
 
-          const unitCost = Math.max(1, Math.ceil(batchCost / sub.yieldQty));
+          const exactUnitCost = batchCost / sub.yieldQty;
+          const unitCost = Math.max(1, ceilQty(exactUnitCost));
           const prevPlan = planMap.get(sub.productId);
-          if (!prevPlan || unitCost < prevPlan.unitCost) {
+          if (!prevPlan || exactUnitCost < prevPlan.exactUnitCost - 1e-9) {
             planMap.set(sub.productId, {
               productId: sub.productId,
               recipeName: String(sub.recipe.name || names.get(sub.productId) || `Item #${sub.productId}`),
               yieldQty: sub.yieldQty,
-              batchCost,
+              batchCost: roundedBatchCost,
+              exactUnitCost,
               unitCost,
               rawPerBatch: [...rawMerged.values()]
             });
@@ -842,15 +852,17 @@ export function priceRecipeMaterials(
 
     let subFeasible = false;
     let expandedRaw: CraftingSubIngredient[] | undefined;
+    const craftSubtotal = subPlan ? Math.max(1, ceilQty(subPlan.exactUnitCost * quantity)) : null;
     if (
       subPlan &&
-      (vendorPrice === null || subPlan.unitCost < vendorPrice) &&
-      (!ahAvailableForPair || !listed || subPlan.unitCost < listed.floor)
+      craftSubtotal !== null &&
+      (vendorPrice === null || craftSubtotal < vendorPrice * quantity) &&
+      (!ahAvailableForPair || !listed || craftSubtotal < listed.floor * quantity)
     ) {
       subFeasible = true;
       const builtRaw: CraftingSubIngredient[] = [];
       for (const raw of subPlan.rawPerBatch) {
-        const rawQty = Math.ceil((raw.qty * quantity) / subPlan.yieldQty);
+        const rawQty = ceilQty((raw.qty * quantity) / subPlan.yieldQty);
         if (
           raw.priceSource === "ah" &&
           !raw.uncountedLocal &&
@@ -882,8 +894,9 @@ export function priceRecipeMaterials(
     let craftUnitPrice: number | null = null;
     let craftRecipeName: string | null = null;
     let craftIngredients: CraftingSubIngredient[] | undefined;
+    let pairSubtotal: number | null = null;
 
-    if (subFeasible && subPlan && expandedRaw) {
+    if (subFeasible && subPlan && expandedRaw && craftSubtotal !== null) {
       for (const ing of expandedRaw) {
         if (ing.priceSource === "ah") {
           ahUnitsNeeded.set(ing.id, (ahUnitsNeeded.get(ing.id) || 0) + ing.quantity);
@@ -892,6 +905,7 @@ export function priceRecipeMaterials(
         }
       }
       unitPrice = subPlan.unitCost;
+      pairSubtotal = craftSubtotal;
       priceSource = "craft";
       craftUnitPrice = subPlan.unitCost;
       craftRecipeName = subPlan.recipeName;
@@ -899,18 +913,20 @@ export function priceRecipeMaterials(
       usesCraftedSubMat = true;
     } else if (pickVendorDirect && vendorPrice !== null) {
       unitPrice = vendorPrice;
+      pairSubtotal = vendorPrice * quantity;
       priceSource = "vendor";
       usesVendorReagent = true;
     } else if (ahAvailableForPair && listed) {
       ahUnitsNeeded.set(reagentId, (ahUnitsNeeded.get(reagentId) || 0) + quantity);
       unitPrice = listed.floor;
+      pairSubtotal = listed.floor * quantity;
       priceSource = "ah";
     } else {
       complete = false;
       missingReason = !listed ? "No AH listing" : `Only ${listed.qty} listed`;
     }
 
-    const subtotal = unitPrice !== null ? unitPrice * quantity : null;
+    const subtotal = pairSubtotal;
     if (subtotal !== null && cost !== null) cost += subtotal;
 
     materials.push({

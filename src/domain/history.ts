@@ -126,6 +126,10 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
   const iQty = fields.indexOf("qty");
   if (iMinp < 0) return out;
 
+  const latestDayTs = days[days.length - 1];
+  const cutoff7d = latestDayTs - (6 * 86_400 + 3_600);
+  const cutoff14d = latestDayTs - (13 * 86_400 + 3_600);
+  const cutoff30d = latestDayTs - (29 * 86_400 + 3_600);
   const startIdx30 = Math.max(0, days.length - 30);
 
   for (const [idStr, series] of Object.entries(feed.items)) {
@@ -149,13 +153,13 @@ export function buildHistoryMap(feed: BulkHistoryFeed | null | undefined): Map<n
       const qty = Number.isFinite(rawQty) ? Math.max(0, rawQty) : 0;
       const pt: HistoryPoint = { ts: days[i], minp, mkt, med, qty };
       points.push(pt);
-      if (i >= startIdx30) last30.push(pt);
+      if (i >= startIdx30 && pt.ts >= cutoff30d) last30.push(pt);
     }
 
     if (!points.length) continue;
 
-    const last7 = last30.slice(-7);
-    const last14 = last30.slice(-14);
+    const last7 = last30.filter(p => p.ts >= cutoff7d);
+    const last14 = last30.filter(p => p.ts >= cutoff14d);
     const minp7 = last7.map(p => p.minp);
     const minp14 = last14.map(p => p.minp);
     const minp30 = last30.map(p => p.minp);
@@ -336,6 +340,7 @@ export function buildBwMetaMap(
   houseFloors?: Map<number, Partial<Record<HouseKey, number>>> | null
 ): Map<number, BwHouseMeta> {
   const out = new Map<number, BwHouseMeta>();
+  if (!bwHistoryMap || bwHistoryMap.size === 0) return out;
   const neutral = houseScans?.neutral;
   if (!neutral || !Array.isArray(neutral.fields) || !Array.isArray(neutral.rows)) return out;
 
@@ -498,7 +503,7 @@ export function buildHistoricalDipDeals(
 
     // Skip Horde-accessible NPC vendor items (e.g. 8s vendor recipes should never be "14d AH dips"!)
     const vEntry = vendors?.[id];
-    if (vEntry && vEntry.price > 0 && !isLikelyAllianceOnlyVendor(vEntry.npc ?? null, vEntry.npccount ?? null)) {
+    if (vEntry && vEntry.price > 0 && !isLikelyAllianceOnlyVendor(vEntry.npc ?? null, vEntry.npccount ?? null, id)) {
       continue;
     }
 

@@ -132,6 +132,7 @@ export function SellTimingView({
   const [clock, setClock] = useState<HourlySellTiming | null>(null);
   const [clockLoading, setClockLoading] = useState(false);
   const [clockErr, setClockErr] = useState("");
+  const [clockNonce, setClockNonce] = useState(0);
   const [hoverHour, setHoverHour] = useState<number | null>(null);
 
   useEffect(() => {
@@ -142,8 +143,14 @@ export function SellTimingView({
       .then(data => {
         if (alive) setClock(data);
       })
-      .catch(() => {
-        if (alive) setClockErr("Unable to load 7d hourly benchmark clock right now.");
+      .catch(err => {
+        if (alive) {
+          setClockErr(
+            err instanceof Error && err.message
+              ? err.message
+              : "Unable to load 7d hourly benchmark clock right now."
+          );
+        }
       })
       .finally(() => {
         if (alive) setClockLoading(false);
@@ -151,7 +158,7 @@ export function SellTimingView({
     return () => {
       alive = false;
     };
-  }, [hordeHouseId]);
+  }, [hordeHouseId, clockNonce]);
 
   const toggleSort = (key: SortKey) => {
     if (sort === key) {
@@ -370,9 +377,15 @@ export function SellTimingView({
       >
         <div className="flex items-center gap-2 min-w-0 flex-1">
           <CalendarClock className="w-3.5 h-3.5 text-[#e5be67] shrink-0" />
-          <span className="font-semibold text-[#f1efe9] shrink-0">{report.verdictTitle}</span>
+          <span className="font-semibold text-[#f1efe9] shrink-0">
+            {!historyLoading && report.analyzedItems === 0 && report.verdictTitle.startsWith("Waiting")
+              ? "28-day history unavailable"
+              : report.verdictTitle}
+          </span>
           <span className="text-[#978a73] truncate">
-            {report.verdictSubtitle}
+            {!historyLoading && report.analyzedItems === 0 && report.verdictTitle.startsWith("Waiting")
+              ? "28-day history unavailable — retry refresh"
+              : report.verdictSubtitle}
             {clock ? ` · Peak ${clock.bestWindowLabel} ${clock.tzLabel}` : ""}
           </span>
         </div>
@@ -420,6 +433,10 @@ export function SellTimingView({
           {historyLoading && report.analyzedItems === 0 ? (
             <div className="h-[180px] grid place-items-center text-xs text-[#978a73]">
               Analyzing 28 days of EU PvP Horde history…
+            </div>
+          ) : !historyLoading && report.analyzedItems === 0 ? (
+            <div className="h-[180px] grid place-items-center text-xs text-[#978a73] text-center px-4">
+              28-day history unavailable — retry refresh
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -537,8 +554,15 @@ export function SellTimingView({
               Loading 7-day hourly benchmarks…
             </div>
           ) : clockErr ? (
-            <div className="h-[150px] grid place-items-center text-xs text-[#f07a62]">
-              {clockErr}
+            <div className="h-[150px] flex flex-col items-center justify-center gap-2 text-xs text-[#f07a62] text-center px-4">
+              <span>{clockErr}</span>
+              <button
+                type="button"
+                onClick={() => setClockNonce(n => n + 1)}
+                className="fv-btn-ghost h-7 px-2.5 text-xs font-medium text-[#f3e9d7] cursor-pointer"
+              >
+                Retry
+              </button>
             </div>
           ) : clock ? (
             <div className="space-y-2">

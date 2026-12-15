@@ -133,7 +133,15 @@ local DE_PURPLE_BRACKETS = {
   { 50,  { DE_SHARD.lrad, 2, 4 } },
   { 55,  { DE_SHARD.sbril, 2, 4 } },
   { 60,  { DE_SHARD.nexus, 1, 1 } },
-  { 999, { DE_SHARD.nexus, 1, 2 } },
+  { 999, { DE_SHARD.nexus, 1, 1 } },
+}
+
+local NON_DE_EQUIP_LOCS = {
+  INVTYPE_BODY = true,
+  INVTYPE_TABARD = true,
+  INVTYPE_BAG = true,
+  INVTYPE_AMMO = true,
+  INVTYPE_QUIVER = true,
 }
 
 function ns:IsArcaneSalvagerEnabled()
@@ -171,11 +179,11 @@ local function getBracketOutcomes(itemId, itemLink)
     if okNo and blocked then return nil, false end
   end
 
-  local quality, ilvl, classID
+  local quality, ilvl, equipLoc, classID, subClassID
   local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
   if getInfo then
-    local _, _, q, lv, _, _, _, _, _, _, _, cid = getInfo(itemLink or itemId)
-    quality, ilvl, classID = q, lv, cid
+    local _, _, q, lv, _, _, _, _, eloc, _, _, cid, scid = getInfo(itemLink or itemId)
+    quality, ilvl, equipLoc, classID, subClassID = q, lv, eloc, cid, scid
   end
   if itemLink and C_Item and C_Item.GetDetailedItemLevelInfo then
     local okLv, eff = pcall(C_Item.GetDetailedItemLevelInfo, itemLink)
@@ -188,6 +196,12 @@ local function getBracketOutcomes(itemId, itemLink)
     return nil, true
   end
   if quality < 2 or quality > 4 or (classID ~= 2 and classID ~= 4) then
+    return nil, false
+  end
+  if not equipLoc or equipLoc == "" or NON_DE_EQUIP_LOCS[equipLoc] then
+    return nil, false
+  end
+  if classID == 2 and (subClassID == 20 or subClassID == 14) then
     return nil, false
   end
 
@@ -277,7 +291,7 @@ function ns:GetDisenchantPrice(itemId, itemLink)
   if api and api.GetDisenchantPriceByItemID then
     local ok, val = pcall(api.GetDisenchantPriceByItemID, ns.ADDON_NAME, itemId)
     if ok and type(val) == "number" and val > 0 then
-      return math.floor(val), { salvager = false, source = "Auctionator" }
+      return math.floor(val * 0.95 + 0.5), { salvager = false, source = "Auctionator" }
     end
   end
   return nil, nil
@@ -302,32 +316,52 @@ local function getMyProfPlannerNeedMap()
   local map = {}
   if type(ProfPlannerDB) == "table" and type(ProfPlannerDB.needs) == "table" then
     local myName = (UnitName("player") or ""):lower()
+    local rawRealm = (GetNormalizedRealmName and GetNormalizedRealmName()) or (GetRealmName and GetRealmName()) or ""
+    local myRealm = rawRealm:lower():gsub("[%s%-']", "")
+    local exactTables = {}
+    local bareTables = {}
+    local nameOnlyCount = 0
     for charKey, tbl in pairs(ProfPlannerDB.needs) do
       if type(charKey) == "string" and type(tbl) == "table" then
-        local charName = (charKey:match("^(.-)%-") or charKey):lower()
-        if charName == myName then
-          for prof, plan in pairs(tbl) do
-            if type(plan) == "table" then
-              if type(plan.items) == "table" then
-                for itemId, e in pairs(plan.items) do
-                  if type(e) == "table" and (e.need or 0) > 0 then
-                    local cur = map[itemId]
-                    if cur then
-                      cur.need = cur.need + (e.need or 0)
-                      cur.buy = cur.buy + (e.buy or 0)
-                      table.insert(cur.profs, prof)
-                    else
-                      map[itemId] = { need = e.need or 0, buy = e.buy or 0, profs = { prof } }
-                    end
-                  end
+        local cName, cRealm = charKey:match("^(.-)%-(.+)$")
+        if cName then
+          if cName:lower() == myName then
+            nameOnlyCount = nameOnlyCount + 1
+            local normRealm = cRealm:lower():gsub("[%s%-']", "")
+            if myRealm ~= "" and normRealm == myRealm then
+              table.insert(exactTables, tbl)
+            elseif myRealm == "" then
+              table.insert(bareTables, tbl)
+            end
+          end
+        elseif charKey:lower() == myName then
+          nameOnlyCount = nameOnlyCount + 1
+          table.insert(bareTables, tbl)
+        end
+      end
+    end
+    local matchedTables = (#exactTables > 0) and exactTables or ((nameOnlyCount == 1) and bareTables or {})
+    for _, tbl in ipairs(matchedTables) do
+      for prof, plan in pairs(tbl) do
+        if type(plan) == "table" then
+          if type(plan.items) == "table" then
+            for itemId, e in pairs(plan.items) do
+              if type(e) == "table" and (e.need or 0) > 0 then
+                local cur = map[itemId]
+                if cur then
+                  cur.need = cur.need + (e.need or 0)
+                  cur.buy = cur.buy + (e.buy or 0)
+                  table.insert(cur.profs, prof)
+                else
+                  map[itemId] = { need = e.need or 0, buy = e.buy or 0, profs = { prof } }
                 end
               end
-              if type(plan.recipes) == "table" then
-                for itemId in pairs(plan.recipes) do
-                  if not map[itemId] then
-                    map[itemId] = { need = 1, buy = 1, profs = { prof .. " recipe" } }
-                  end
-                end
+            end
+          end
+          if type(plan.recipes) == "table" then
+            for itemId in pairs(plan.recipes) do
+              if not map[itemId] then
+                map[itemId] = { need = 1, buy = 1, profs = { prof .. " recipe" } }
               end
             end
           end

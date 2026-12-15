@@ -89,7 +89,12 @@ function ns:GetAHPrice(itemId, itemLink)
         ffKey = k
       end
     elseif not variant then
-      if not (ffMarket.HasSuffixes and ffMarket.HasSuffixes(itemId)) then
+      local hasSuffixes = false
+      if ffMarket.HasSuffixes then
+        local okS, res = pcall(ffMarket.HasSuffixes, itemId)
+        hasSuffixes = okS and res == true
+      end
+      if not hasSuffixes then
         ffKey = tostring(itemId)
       end
     end
@@ -217,18 +222,21 @@ function ns:SetWaypoint(zone, x, y, label, mapId)
   local pinned = false
 
   if TomTom and TomTom.AddWaypoint and resolvedMap > 0 then
-    pcall(TomTom.AddWaypoint, TomTom, resolvedMap, x / 100, y / 100, {
+    local okTomTom = pcall(TomTom.AddWaypoint, TomTom, resolvedMap, x / 100, y / 100, {
       title = title,
       persistent = false,
       minimap = true,
       world = true
     })
-    pinned = true
+    if okTomTom then
+      pinned = true
+    end
   end
 
   if C_Map and C_Map.SetUserWaypoint and resolvedMap > 0 then
     local canPin = (not C_Map.CanSetUserWaypointOnMap) or C_Map.CanSetUserWaypointOnMap(resolvedMap)
     if canPin then
+      local mapPinned = false
       local ok = pcall(function()
         local point = nil
         if UiMapPoint and UiMapPoint.CreateFromCoordinates then
@@ -241,10 +249,12 @@ function ns:SetWaypoint(zone, x, y, label, mapId)
           if C_SuperTrack and C_SuperTrack.SetSuperTrackedUserWaypoint then
             C_SuperTrack.SetSuperTrackedUserWaypoint(true)
           end
-          pinned = true
+          mapPinned = true
         end
       end)
-      if not ok then pinned = false end
+      if ok and mapPinned then
+        pinned = true
+      end
     end
   end
 
@@ -259,7 +269,7 @@ end
 function ns:PinHubLoop(hubName)
   local seen = {}
   local vendors = {}
-  for _, r in ipairs(ns.Data.RareSpawns) do
+  for _, r in ipairs((ns.Data and ns.Data.RareSpawns) or {}) do
     if r.hub == hubName and not seen[r.npcId] then
       seen[r.npcId] = true
       table.insert(vendors, r)

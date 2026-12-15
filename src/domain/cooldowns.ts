@@ -123,6 +123,7 @@ export interface EvaluatedCooldown {
   bestMatCost: number | null;
   bhMatSavings: number;
   cheaperBhMats: string[];
+  usesBhOnlyMats: boolean;
   profitHorde: number | null;
   profitBestMats: number | null;
   dailyProfit: number | null;
@@ -172,6 +173,7 @@ export function evaluateCooldowns(
       let hordeMatCost: number | null = 0;
       let bestMatCost: number | null = 0;
       const cheaperBhMats: string[] = [];
+      let usesBhOnlyMats = false;
 
       for (const [matId, qty, matName] of def.reagents) {
         const prices = houseFloors.get(matId);
@@ -193,6 +195,9 @@ export function evaluateCooldowns(
           bestMatCost += bestUnit * qty;
         }
 
+        if (hPrice === null && bhPrice !== null) {
+          usesBhOnlyMats = true;
+        }
         if (hPrice !== null && bhPrice !== null && bhPrice < hPrice) {
           cheaperBhMats.push(matName);
         }
@@ -217,6 +222,7 @@ export function evaluateCooldowns(
         bestMatCost,
         bhMatSavings,
         cheaperBhMats,
+        usesBhOnlyMats,
         profitHorde,
         profitBestMats,
         dailyProfit,

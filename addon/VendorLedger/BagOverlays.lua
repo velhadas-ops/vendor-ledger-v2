@@ -144,6 +144,10 @@ local function updateBlizzardButton(button, bag, slot)
     hideOverlay(button)
     return
   end
+  if ns.IsBagSlotQuestItem and ns:IsBagSlotQuestItem(bag, slot) then
+    hideOverlay(button)
+    return
+  end
   if C and C.GetContainerItemInfo then
     local info = C.GetContainerItemInfo(bag, slot)
     if type(info) == "table" and info.itemID then
@@ -172,6 +176,16 @@ local function updateBagBrotherButton(button)
   if not button then return end
   local info = button.info
   if not button.hasItem or type(info) ~= "table" or not info.itemID then
+    hideOverlay(button)
+    return
+  end
+  if info.isQuestItem or info.questID then
+    hideOverlay(button)
+    return
+  end
+  local bag = button.bag or (button.GetBag and button:GetBag())
+  local slot = button.GetID and button:GetID()
+  if bag ~= nil and slot ~= nil and ns.IsBagSlotQuestItem and ns:IsBagSlotQuestItem(bag, slot) then
     hideOverlay(button)
     return
   end
@@ -280,15 +294,17 @@ function ns:InitBagOverlays()
   -- 30-second economics cache must be checked again even if the AH stays open.
   if C_Timer and C_Timer.NewTicker then
     C_Timer.NewTicker(30, function()
+      if InCombatLockdown and InCombatLockdown() then return end
       local visible = false
       for btn in pairs(overlayRegistry) do
-        if btn:IsShown() then visible = true break end
+        if btn:IsVisible() then visible = true break end
       end
       if visible then
         if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
         ns:RefreshAllBagOverlays(true)
       end
-      if ns.mainFrame and ns.mainFrame:IsShown() and ns.RefreshBagsTab then
+      local curTab = (ns.GetActiveTab and ns:GetActiveTab()) or ns.activeTab
+      if ns.mainFrame and ns.mainFrame:IsShown() and curTab == "bags" and ns.RefreshBagsTab then
         ns:RefreshBagsTab()
       end
     end)

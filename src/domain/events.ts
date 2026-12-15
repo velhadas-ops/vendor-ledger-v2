@@ -1041,6 +1041,7 @@ export function buildDarkmoonMarketReport(
       assembleProfit !== null &&
       assembleProfit >= 15_000 &&
       assembleCost !== null &&
+      effectiveDeckResale !== null &&
       deckFloor !== null
     ) {
       topPlays.push({
@@ -1052,10 +1053,10 @@ export function buildDarkmoonMarketReport(
         badge: "Deck Arbitrage",
         signal: "buy-dip",
         buyPrice: assembleCost,
-        refPrice: deckFloor,
+        refPrice: effectiveDeckResale,
         estProfit: assembleProfit,
         reason: `8 cards cost less than finished ${def.deckName} (−5% AH cut)`,
-        maxBuyCap: deckFloor,
+        maxBuyCap: Math.floor(effectiveDeckResale * 0.95),
         suggestedQty: 1
       });
     }
@@ -1094,10 +1095,23 @@ export function buildDarkmoonMarketReport(
     const saleRate = live?.saleRate ?? 0;
     const vendorFlipProfit =
       def.vendorCost !== undefined && floor !== null ? Math.floor(floor * 0.95) - def.vendorCost : null;
+    const evalHist = evaluatePriceAgainstHistory(floor, hist);
 
-    const sig = classifyPreEventSignal(floor, median, change24, demand, null);
+    const sig = evalHist.isWallTrap
+      ? {
+          signal: "spiked" as EventBuySignal,
+          note: `Wall trap: ${evalHist.pctVs14d ?? 0}% above 14d median — don't buy`,
+          discountPct: evalHist.pctVs14d !== null ? -evalHist.pctVs14d : null
+        }
+      : classifyPreEventSignal(floor, median, change24, demand, null);
 
-    if (def.group === "exclusive" && vendorFlipProfit !== null && vendorFlipProfit >= 10_000 && def.vendorCost) {
+    if (
+      def.group === "exclusive" &&
+      !evalHist.isWallTrap &&
+      vendorFlipProfit !== null &&
+      vendorFlipProfit >= 10_000 &&
+      def.vendorCost
+    ) {
       topPlays.push({
         id: def.id,
         name: def.name,
@@ -1113,7 +1127,7 @@ export function buildDarkmoonMarketReport(
         maxBuyCap: def.vendorCost,
         suggestedQty: 1
       });
-    } else if (floor !== null && sig.signal === "buy-dip") {
+    } else if (floor !== null && !evalHist.isWallTrap && sig.signal === "buy-dip") {
       const estProfit = Math.max(0, Math.floor(median * 0.95) - floor);
       if (estProfit >= 40) {
         topPlays.push({
@@ -1175,9 +1189,12 @@ export function buildDarkmoonMarketReport(
       vendorFlipProfit,
       med14d,
       trend7dPct: hist?.trend7dPct ?? null,
-      signal: vendorFlipProfit !== null && vendorFlipProfit >= 10_000 ? "buy-dip" : sig.signal,
+      signal:
+        !evalHist.isWallTrap && vendorFlipProfit !== null && vendorFlipProfit >= 10_000
+          ? "buy-dip"
+          : sig.signal,
       signalNote:
-        vendorFlipProfit !== null && vendorFlipProfit >= 10_000
+        !evalHist.isWallTrap && vendorFlipProfit !== null && vendorFlipProfit >= 10_000
           ? "Buy at DMF vendor during Faire week, sell off-week"
           : sig.note
     };

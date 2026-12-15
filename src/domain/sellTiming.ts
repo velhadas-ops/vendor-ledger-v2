@@ -759,9 +759,25 @@ export function buildMarketSeasonality(
   const buyAll = allProfile.bestBuyDay;
   const bestRaid = raidProfile?.bestSellDay ?? bestAll;
 
+  if (analyzedItems === 0 || !bestAll || !buyAll) {
+    return {
+      todayDow,
+      categories,
+      swings,
+      allItems,
+      analyzedItems,
+      sellNowCount,
+      holdCount,
+      buyDipCount,
+      verdictTitle: "Insufficient 28-day liquid history",
+      verdictSubtitle: "Not enough liquid items with 14+ days of EU PvP Horde history to map weekly sell peaks.",
+      verdictTone: "fair"
+    };
+  }
+
   let verdictTone: SellTimingAction = "fair";
   let verdictTitle = `${WEEKDAY_FULL[todayDow]}: Balanced Market`;
-  let verdictSubtitle = `Peak sell day across ${analyzedItems.toLocaleString()} liquid items is ${bestAll?.fullLabel ?? "Wednesday"} (${bestAll ? `${bestAll.deltaPct >= 0 ? "+" : ""}${bestAll.deltaPct.toFixed(1)}%` : "peak"}), while ${buyAll?.fullLabel ?? "Sunday"} is cheapest for restocking.`;
+  let verdictSubtitle = `Peak sell day across ${analyzedItems.toLocaleString()} liquid items is ${bestAll.fullLabel} (${bestAll.deltaPct >= 0 ? "+" : ""}${bestAll.deltaPct.toFixed(1)}%), while ${buyAll.fullLabel} is cheapest for restocking.`;
 
   if (bestAll && todayDow === bestAll.dow) {
     verdictTone = "sell-now";
@@ -808,8 +824,14 @@ export async function fetchMarketIntradayClock(
   const settled = await Promise.allSettled(
     INTRADAY_BENCHMARK_ITEMS.map(item => fetchItemHourlyHistory(item.id, houseId, "7d"))
   );
-  const series = settled
-    .filter((r): r is PromiseFulfilledResult<HistoryPoint[]> => r.status === "fulfilled" && r.value.length >= 24)
+  const fulfilled = settled.filter(
+    (r): r is PromiseFulfilledResult<HistoryPoint[]> => r.status === "fulfilled"
+  );
+  if (fulfilled.length === 0) {
+    throw new Error("Unable to reach Umbral Market hourly history");
+  }
+  const series = fulfilled
+    .filter(r => r.value.length >= 24)
     .map(r => r.value);
 
   const computed = computeHourlySellTiming(series, nowMs);

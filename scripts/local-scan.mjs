@@ -172,6 +172,7 @@ export class LocalScanCache {
 
     const usable = [];
     const contributingKeys = [];
+    const failureReasons = [];
     let totalChunks = 0;
     let maxFileModified = 0;
 
@@ -182,36 +183,41 @@ export class LocalScanCache {
         contributingKeys.push(key);
         totalChunks += entry.chunks || 1;
         if (file.modified > maxFileModified) maxFileModified = file.modified;
+      } else if (entry.reason) {
+        failureReasons.push(`${entry.kind || file.kind}: ${entry.reason}`);
       }
     }
 
     if (!usable.length) {
       return {
         available: false,
-        reason: files.length
-          ? "No usable PvP Horde scan found in local addon files (Auctionator, ForeverForge, TSM AppHelper)."
-          : "No WoW Forever addon price files (Auctionator, ForeverForge, TSM AppHelper) were found in account folders."
+        reason: failureReasons.length
+          ? `Failed to parse local addon price files (${failureReasons.join("; ")}).`
+          : files.length
+            ? "No usable PvP Horde scan found in local addon files (Auctionator, ForeverForge, TSM AppHelper)."
+            : "No WoW Forever addon price files (Auctionator, ForeverForge, TSM AppHelper) were found in account folders."
       };
     }
 
     const merged = mergeLocalSources(usable);
-    if (!merged.prices.size || merged.latestDay < 0) {
+    if (!merged.prices.size) {
       return {
         available: false,
         reason: "No usable PvP Horde scan found in local addon files."
       };
     }
 
+    const minRetainedDay = merged.latestDay >= 0 ? merged.latestDay - 2 : -1;
     const prices = [];
     for (const [id, item] of merged.prices) {
-      if (item.day !== merged.latestDay) continue;
+      if (merged.latestDay >= 0 && item.day >= 0 && item.day < minRetainedDay) continue;
       prices.push([id, { price: item.price, day: item.day, quantity: item.quantity }]);
     }
 
     if (!prices.length) {
       return {
         available: false,
-        reason: "No usable PvP Horde scan found for the latest observation day."
+        reason: "No usable PvP Horde scan found for the recent observation window."
       };
     }
 

@@ -421,12 +421,16 @@ export function buildReverseOpportunities(
       const bestAh = Math.min(prev.ah, ah);
       const bestProfit = sell - bestAh;
       const mergedCheapQty = (prev.estCheapQty ?? 1) + estCheapQty;
+      const rowTotalProfit = profit * Math.max(1, qty);
+      const resolvedName =
+        scanName && !/^Item #\d+$/.test(scanName) ? scanName : catalogName || `Item #${id}`;
       bestById.set(id, {
         ...prev,
+        name: ah < prev.ah ? resolvedName : prev.name,
         ah: bestAh,
         profit: bestProfit,
         qty: mergedQty,
-        totalProfit: bestProfit * Math.max(1, mergedQty),
+        totalProfit: prev.totalProfit + rowTotalProfit,
         roi: bestProfit / bestAh,
         depthTier: prev.depthTier === "deep" || depthTier === "deep" ? "deep" : "thin",
         estCheapQty: Math.min(mergedQty || 1, mergedCheapQty)

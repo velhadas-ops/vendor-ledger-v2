@@ -489,4 +489,126 @@ ForeverForgeAuctionDB = {
       await new Promise<void>(resolve => server.close(() => resolve()));
     }
   });
+
+  it("retains cross-midnight multi-source scans within latestDay - 2 and preserves parse error reasons", async () => {
+    const { fs, os, path } = await loadNodeBuiltins();
+    const tmpRoot: string = await fs.mkdtemp(path.join(os.tmpdir(), "vl2-midnight-"));
+    try {
+      const accountRoot: string = path.join(tmpRoot, "WTF", "Account");
+      const svDir: string = path.join(accountRoot, "103302702#1", "SavedVariables");
+      const tsmDir: string = path.join(tmpRoot, "Interface", "AddOns", "TradeSkillMaster_AppHelper");
+      await fs.mkdir(svDir, { recursive: true });
+      await fs.mkdir(tsmDir, { recursive: true });
+
+      const tDayAfterMidnight = Math.floor(Date.UTC(2026, 11, 15, 0, 5, 0) / 1000); // day D+1
+      const tDayBeforeMidnight = Math.floor(Date.UTC(2026, 11, 14, 23, 55, 0) / 1000); // day D
+      const tTwoDaysBefore = Math.floor(Date.UTC(2026, 11, 13, 12, 0, 0) / 1000); // day D-1 (latestDay - 2)
+      const tTooOld = Math.floor(Date.UTC(2026, 11, 11, 12, 0, 0) / 1000); // day D-3 (outside window)
+
+      const ffLua = `
+ForeverForgeAuctionDB = {
+  ["lastFullScan"] = ${tDayBeforeMidnight},
+  ["market"] = {
+    ["EU-PvP-Horde"] = {
+      ["items"] = {
+        [1001] = { ["low"] = 5000, ["qty"] = 4, ["t"] = ${tDayBeforeMidnight} },
+        [1002] = { ["low"] = 6000, ["qty"] = 2, ["t"] = ${tTwoDaysBefore} },
+        [1003] = { ["low"] = 7000, ["qty"] = 1, ["t"] = ${tTooOld} },
+      },
+    },
+  },
+}
+`;
+      await fs.writeFile(path.join(svDir, "ForeverForge_Auction.lua"), ffLua, "utf8");
+
+      const tsmLua = `select(2, ...).LoadData("AUCTIONDB_NON_COMMODITY_DATA","PvP-Horde",[[return {downloadTime=${tDayAfterMidnight},fields={"itemString","minBuyout","numAuctions"},data={{2001,7PV,3}}}]])`;
+      await fs.writeFile(path.join(tsmDir, "AppData.lua"), tsmLua, "utf8");
+
+      const cache = new LocalScanCache([accountRoot]);
+      const snap = await cache.snapshot();
+      expect(snap.available).toBe(true);
+      expect(snap.latestDay).toBe(tsMsToAuctionatorDay(tDayAfterMidnight * 1000));
+      const priceMap = new Map<number, AuctionatorObservation>(
+        (snap.prices ?? []) as unknown as [number, AuctionatorObservation][]
+      );
+      expect(priceMap.has(2001)).toBe(true); // post-midnight TSM
+      expect(priceMap.has(1001)).toBe(true); // pre-midnight ForeverForge (retained!)
+      expect(priceMap.has(1002)).toBe(true); // latestDay - 2 (retained!)
+      expect(priceMap.has(1003)).toBe(false); // latestDay - 4 (excluded)
+      expect(snap.latestCount).toBe(priceMap.size);
+
+      // Verify parse failure reasons are surfaced when all found files fail
+      await fs.rm(path.join(tsmDir, "AppData.lua"));
+      await fs.writeFile(path.join(svDir, "ForeverForge_Auction.lua"), "corrupt_table = {}", "utf8");
+      const errSnap = await cache.snapshot();
+      expect(errSnap.available).toBe(false);
+      expect(errSnap.reason).toContain("Not a ForeverForge_Auction SavedVariables file");
+    } finally {
+      await fs.rm(tmpRoot, { recursive: true, force: true });
+    }
+  });
+
+  it("rejects PvE, Normal, RP, and Alliance realms in ForeverForge market and packed.prices fallback", async () => {
+    const pricesBlob = await packForeverForgeBlob({
+      "EU-PvE-Horde": { "101": { "20800": 1111 } },
+      "Normal-Horde": { "102": { "20800": 2222 } },
+      "RP-Horde": { "103": { "20800": 3333 } },
+      "EU-PvP-Alliance": { "104": { "20800": 4444 } },
+      "EU-PvP-Horde": { "105": { "20800": 5555 } },
+      Horde: { "106": { "20800": 6666 } }
+    });
+
+    const luaFallback = `
+ForeverForgeAuctionDB = {
+  ["packed"] = {
+    ["prices"] = "${pricesBlob}",
+  },
+}
+`;
+    const fallbackPrices = parseForeverForgeAuction(luaFallback);
+    expect(fallbackPrices.has(101)).toBe(false);
+    expect(fallbackPrices.has(102)).toBe(false);
+    expect(fallbackPrices.has(103)).toBe(false);
+    expect(fallbackPrices.has(104)).toBe(false);
+    expect(fallbackPrices.get(105)?.price).toBe(5555);
+    expect(fallbackPrices.get(106)?.price).toBe(6666);
+
+    const plainLua = `
+ForeverForgeAuctionDB = {
+  ["market"] = {
+    ["EU-PvE-Horde"] = {
+      ["items"] = { [201] = { ["low"] = 1000, ["qty"] = 1, ["t"] = 1797274000 } },
+    },
+    ["Normal-Horde"] = {
+      ["items"] = { [202] = { ["low"] = 1000, ["qty"] = 1, ["t"] = 1797274000 } },
+    },
+    ["RP-Horde"] = {
+      ["items"] = { [203] = { ["low"] = 1000, ["qty"] = 1, ["t"] = 1797274000 } },
+    },
+    ["EU-PvP-Horde"] = {
+      ["items"] = { [204] = { ["low"] = 4200, ["qty"] = 3, ["t"] = 1797274000 } },
+    },
+  },
+}
+`;
+    const plainPrices = parseForeverForgeAuction(plainLua);
+    expect(plainPrices.size).toBe(1);
+    expect(plainPrices.get(204)?.price).toBe(4200);
+  });
+
+  it("caps inflateRawSync output at 64 MB for oversized packed ForeverForge blobs", async () => {
+    const { zlib } = await loadNodeBuiltins();
+    const bomb = new Uint8Array(65 * 1024 * 1024);
+    const deflated: Uint8Array = zlib.deflateRawSync(bomb);
+    const b64 = bytesToBase64(deflated);
+    const lua = `
+ForeverForgeAuctionDB = {
+  ["packed"] = {
+    ["market"] = "${b64}",
+  },
+}
+`;
+    const prices = parseForeverForgeAuction(lua);
+    expect(prices.size).toBe(0);
+  });
 });

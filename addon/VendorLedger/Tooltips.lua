@@ -5,7 +5,60 @@ local function extractItemIdFromLink(link)
   return tonumber(link:match("item:(%d+)"))
 end
 
-local function appendVendorLedgerLines(tooltip, itemId, itemLink)
+local function detectTooltipSlotContext(tooltip, itemId, data)
+  local count, isBound, quality = 1, false, nil
+  local owner = tooltip and tooltip.GetOwner and tooltip:GetOwner() or nil
+  if owner then
+    if owner.hasItem and type(owner.info) == "table" and owner.info.itemID == itemId then
+      return owner.info.stackCount or 1, owner.info.isBound == true, owner.info.quality
+    end
+    local bag, slot
+    if type(owner.GetBagID) == "function" and type(owner.GetID) == "function" then
+      bag = owner:GetBagID()
+      slot = owner:GetID()
+    elseif type(owner.bagID) == "number" and type(owner.GetID) == "function" then
+      bag = owner.bagID
+      slot = owner:GetID()
+    elseif type(owner.GetName) == "function" and type(owner.GetID) == "function" then
+      local oName = owner:GetName()
+      if type(oName) == "string" then
+        if oName:match("^BankFrameItem%d+$") then
+          bag = (Enum and Enum.BagIndex and Enum.BagIndex.Bank) or BANK_CONTAINER or -1
+          slot = owner:GetID()
+        elseif oName:match("^ContainerFrame%d+Item%d+$") then
+          local parent = owner.GetParent and owner:GetParent()
+          bag = parent and parent.GetID and parent:GetID() or nil
+          slot = owner:GetID()
+        end
+      end
+    end
+    if bag ~= nil and slot ~= nil then
+      if C_Container and C_Container.GetContainerItemInfo then
+        local info = C_Container.GetContainerItemInfo(bag, slot)
+        if type(info) == "table" and info.itemID == itemId then
+          return info.stackCount or 1, info.isBound == true, info.quality
+        end
+      elseif GetContainerItemInfo then
+        local _, c, _, q, _, _, _, _, _, id, b = GetContainerItemInfo(bag, slot)
+        if id == itemId then
+          return c or 1, b == true, q
+        end
+      end
+    end
+  end
+  if type(data) == "table" and type(data.lines) == "table" and ITEM_SOULBOUND then
+    for i = 1, math.min(#data.lines, 8) do
+      local line = data.lines[i]
+      if type(line) == "table" and line.leftText == ITEM_SOULBOUND then
+        isBound = true
+        break
+      end
+    end
+  end
+  return count, isBound, quality
+end
+
+local function appendVendorLedgerLines(tooltip, itemId, itemLink, data)
   if not tooltip or not tooltip.AddDoubleLine or not itemId or itemId <= 0 then return end
   local itemKey = itemLink or itemId
   if tooltip._vlLastItemKey == itemKey and tooltip._vlLastFrame == GetTime() then
@@ -15,8 +68,8 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
   tooltip._vlLastFrame = GetTime()
 
   local ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
-  local rare = ns.Data.RareSpawnsById[itemId]
-  local vendor = ns.Data.Vendors[itemId]
+  local rare = ns.Data and ns.Data.RareSpawnsById and ns.Data.RareSpawnsById[itemId] or nil
+  local vendor = ns.Data and ns.Data.Vendors and ns.Data.Vendors[itemId] or nil
   local sellback = ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId) or ns:GetItemSellPrice(itemId)
   local deValue, deMeta = nil, nil
   if ns.GetDisenchantPrice then
@@ -108,7 +161,8 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink)
 
   -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
   if ns.AnalyzeItemExit then
-    local verdictInfo = ns:AnalyzeItemExit(itemId, 1, false, nil, itemLink)
+    local slotCount, slotBound, slotQuality = detectTooltipSlotContext(tooltip, itemId, data)
+    local verdictInfo = ns:AnalyzeItemExit(itemId, slotCount, slotBound, slotQuality, itemLink)
     if verdictInfo then
       ensureHeader()
       tooltip:AddDoubleLine("Verdict: " .. verdictInfo.badge, "|cffc5cbd6" .. verdictInfo.reason .. "|r")
@@ -122,7 +176,7 @@ local function handleTooltipData(tooltip, data)
   if tooltip.GetItem then _, itemLink = tooltip:GetItem() end
   local itemId = extractItemIdFromLink(itemLink) or data.id
   if itemId then
-    appendVendorLedgerLines(tooltip, tonumber(itemId), itemLink)
+    appendVendorLedgerLines(tooltip, tonumber(itemId), itemLink, data)
   end
 end
 

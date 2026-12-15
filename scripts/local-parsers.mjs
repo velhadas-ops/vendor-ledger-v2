@@ -39,14 +39,17 @@ function decodeCborText(value) {
   return value instanceof Uint8Array ? textDecoder.decode(value) : String(value ?? "");
 }
 
+const MAX_INFLATE_BYTES = 64 * 1024 * 1024;
+
 function decodePackedCborBlob(base64) {
   const raw = Buffer.from(base64, "base64");
   if (!raw.length) return null;
   let inflated;
   try {
-    inflated = inflateRawSync(raw);
-  } catch {
-    inflated = inflateSync(raw);
+    inflated = inflateRawSync(raw, { maxOutputLength: MAX_INFLATE_BYTES });
+  } catch (err) {
+    if (err && err.code === "ERR_BUFFER_TOO_LARGE") throw err;
+    inflated = inflateSync(raw, { maxOutputLength: MAX_INFLATE_BYTES });
   }
   return decodeCbor(new Uint8Array(inflated.buffer, inflated.byteOffset, inflated.byteLength));
 }
@@ -54,14 +57,14 @@ function decodePackedCborBlob(base64) {
 function isHordeMarketKey(key) {
   const s = String(key ?? "").trim();
   if (!s) return false;
-  if (/\b(alliance|neutral)\b/i.test(s)) return false;
+  if (/(?:^|[\s_-])(alliance|neutral|pve|normal|rp|rppvp|us)(?:$|[\s_-])/i.test(s)) return false;
   return /(?:^|[\s_-])horde$/i.test(s);
 }
 
 function isEuPvpHordeRealmKey(key) {
   const s = String(key ?? "").trim();
   if (!s) return false;
-  if (/\b(alliance|neutral)\b/i.test(s)) return false;
+  if (/(?:^|[\s_-])(alliance|neutral|pve|normal|rp|rppvp|us)(?:$|[\s_-])/i.test(s)) return false;
   return /pvp/i.test(s) && /horde/i.test(s);
 }
 
@@ -151,10 +154,11 @@ function ingestPlainLuaMarketItems(text, prices, fallbackTsSec) {
     let match;
     while ((match = realmRegex.exec(marketBlock)) !== null) {
       const realmKey = match[1];
-      if (!isHordeMarketKey(realmKey)) continue;
       const realmOpen = marketBlock.indexOf("{", match.index + match[0].length - 1);
       const realmBlock = extractBalancedBlock(marketBlock, realmOpen);
       if (!realmBlock) continue;
+      realmRegex.lastIndex = realmOpen + realmBlock.block.length;
+      if (!isHordeMarketKey(realmKey)) continue;
 
       const itemsMatch = realmBlock.block.match(/\["items"\]\s*=\s*\{/);
       if (!itemsMatch || itemsMatch.index === undefined) continue;
@@ -165,11 +169,12 @@ function ingestPlainLuaMarketItems(text, prices, fallbackTsSec) {
       const itemRegex = /\[(\d+)\]\s*=\s*\{/g;
       let itemMatch;
       while ((itemMatch = itemRegex.exec(itemsBlock.block)) !== null) {
-        const id = Number(itemMatch[1]);
-        if (!Number.isSafeInteger(id) || id <= 0) continue;
         const entryOpen = itemsBlock.block.indexOf("{", itemMatch.index + itemMatch[0].length - 1);
         const entryBlock = extractBalancedBlock(itemsBlock.block, entryOpen);
         if (!entryBlock) continue;
+        itemRegex.lastIndex = entryOpen + entryBlock.block.length;
+        const id = Number(itemMatch[1]);
+        if (!Number.isSafeInteger(id) || id <= 0) continue;
 
         const lowMatch = entryBlock.block.match(/\["(?:low|rate)"\]\s*=\s*(\d+)/);
         const price = lowMatch ? Number(lowMatch[1]) : 0;
@@ -280,8 +285,8 @@ export function parseForeverForgeAuction(input, options = {}) {
         try {
           const pricesObj = decodePackedCborBlob(wholePricesMatch[1]);
           if (pricesObj && typeof pricesObj === "object") {
-            for (const realmMap of Object.values(pricesObj)) {
-              if (!realmMap || typeof realmMap !== "object") continue;
+            for (const [realmKey, realmMap] of Object.entries(pricesObj)) {
+              if (!isHordeMarketKey(realmKey) || !realmMap || typeof realmMap !== "object") continue;
               for (const [itemKey, dayMap] of Object.entries(realmMap)) {
                 if (!/^\d+$/.test(itemKey) || !dayMap || typeof dayMap !== "object") continue;
                 let maxUnixDay = -1;
@@ -431,10 +436,11 @@ export function parseTsmAppHelper(input, options = {}) {
             const realmRegex = /\["([^"]+)"\]\s*=\s*\{/g;
             let realmMatch;
             while ((realmMatch = realmRegex.exec(dataExtracted.block)) !== null) {
-              if (!isEuPvpHordeRealmKey(realmMatch[1])) continue;
               const rOpen = dataExtracted.block.indexOf("{", realmMatch.index + realmMatch[0].length - 1);
               const rBlock = extractBalancedBlock(dataExtracted.block, rOpen);
               if (!rBlock) continue;
+              realmRegex.lastIndex = rOpen + rBlock.block.length;
+              if (!isEuPvpHordeRealmKey(realmMatch[1])) continue;
               const entryRegex = /\[(\d+)\]\s*=\s*\{([^{}]+)\}/g;
               let eMatch;
               while ((eMatch = entryRegex.exec(rBlock.block)) !== null) {

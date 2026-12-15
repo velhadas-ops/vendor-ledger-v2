@@ -99,9 +99,13 @@ export interface CopilotContext {
   actions: CopilotNavigationActions;
 }
 
+export type ProxyStatusState = "ready" | "unconfigured" | "unavailable" | "error";
+
 export interface ProxyStatus {
   available: boolean;
   configured: boolean;
+  status: ProxyStatusState;
+  error?: string;
   defaultModel?: string;
 }
 
@@ -183,7 +187,7 @@ export const GEMINI_TOOL_DECLARATIONS = [
         },
         profession: {
           type: "STRING",
-          description: "Optional profession (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, cooking, first-aid, smelting)."
+          description: "Optional profession (alchemy, blacksmithing, enchanting, engineering, leatherworking, tailoring, cooking, first-aid, mining)."
         },
         category: {
           type: "STRING",
@@ -305,6 +309,40 @@ export const GEMINI_TOOL_DECLARATIONS = [
     }
   }
 ];
+
+const VALID_CRAFTING_CATEGORIES = new Set<string>([
+  "all",
+  "armor",
+  "weapon",
+  "bag",
+  "consumable",
+  "trade-goods",
+  "enchant",
+  "other"
+]);
+
+const VALID_CRAFTING_SLOTS = new Set<string>([
+  "all",
+  "head",
+  "shoulder",
+  "chest",
+  "wrist",
+  "hands",
+  "waist",
+  "legs",
+  "feet",
+  "back",
+  "offhand",
+  "weapon-1h",
+  "weapon-2h",
+  "ranged",
+  "jewelry",
+  "bag",
+  "consumable",
+  "trade-goods",
+  "enchant",
+  "other"
+]);
 
 const VIEW_LABELS: Record<ViewId, string> = {
   trade: "Flips",
@@ -711,11 +749,11 @@ export function executeCopilotTool(
         ? args.craftingMode
         : undefined;
     const craftingCategory =
-      typeof args.craftingCategory === "string"
+      typeof args.craftingCategory === "string" && VALID_CRAFTING_CATEGORIES.has(args.craftingCategory)
         ? (args.craftingCategory as "all" | CraftingCategory)
         : undefined;
     const craftingSlot =
-      typeof args.craftingSlot === "string"
+      typeof args.craftingSlot === "string" && VALID_CRAFTING_SLOTS.has(args.craftingSlot)
         ? (args.craftingSlot as "all" | CraftingSlot)
         : undefined;
     const lookupQuery = typeof args.lookupQuery === "string" ? args.lookupQuery.trim() : undefined;
@@ -767,15 +805,62 @@ export function executeCopilotTool(
 export async function checkProxyStatus(fetchImpl: typeof fetch = fetch): Promise<ProxyStatus> {
   try {
     const res = await fetchImpl("/api/gemini", { cache: "no-store" });
-    if (!res.ok) return { available: false, configured: false };
-    const data = (await res.json()) as { ok?: boolean; configured?: boolean; defaultModel?: string };
+    if (!res.ok) {
+      return {
+        available: false,
+        configured: false,
+        status: "unavailable",
+        error: `Proxy returned HTTP ${res.status}`
+      };
+    }
+    let data: { ok?: boolean; configured?: boolean; defaultModel?: string } | null = null;
+    if (typeof res.text === "function") {
+      const rawText = await res.text();
+      try {
+        data = rawText ? (JSON.parse(rawText) as { ok?: boolean; configured?: boolean; defaultModel?: string }) : null;
+      } catch {
+        return {
+          available: false,
+          configured: false,
+          status: "unavailable",
+          error: "Proxy endpoint returned non-JSON response"
+        };
+      }
+    } else if (typeof res.json === "function") {
+      data = (await res.json()) as { ok?: boolean; configured?: boolean; defaultModel?: string };
+    }
+    if (!data || typeof data !== "object") {
+      return {
+        available: false,
+        configured: false,
+        status: "unavailable",
+        error: "Proxy endpoint returned empty response"
+      };
+    }
+    const available = Boolean(data.ok);
+    const configured = Boolean(data.configured);
+    if (!available) {
+      return {
+        available: false,
+        configured,
+        status: "unavailable",
+        error: "Proxy reported unavailable",
+        defaultModel: data.defaultModel
+      };
+    }
     return {
-      available: Boolean(data.ok),
-      configured: Boolean(data.configured),
+      available: true,
+      configured,
+      status: configured ? "ready" : "unconfigured",
       defaultModel: data.defaultModel
     };
-  } catch {
-    return { available: false, configured: false };
+  } catch (err) {
+    return {
+      available: false,
+      configured: false,
+      status: "error",
+      error: err instanceof Error ? err.message : "Failed to reach proxy"
+    };
   }
 }
 
@@ -794,7 +879,13 @@ interface GeminiContent {
 interface GeminiApiResponse {
   candidates?: Array<{
     content?: GeminiContent;
+    finishReason?: string;
+    finishMessage?: string;
   }>;
+  promptFeedback?: {
+    blockReason?: string;
+    blockReasonMessage?: string;
+  };
   error?: { message?: string } | string;
 }
 
@@ -841,7 +932,7 @@ async function callGeminiEndpoint(
 ): Promise<GeminiApiResponse> {
   const trimmedKey = apiKey?.trim();
   const endpoint = trimmedKey
-    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(trimmedKey)}`
+    ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
     : useProxy
       ? "/api/gemini"
       : null;
@@ -852,28 +943,49 @@ async function callGeminiEndpoint(
     );
   }
 
+  const headers: Record<string, string> = { "Content-Type": "application/json" };
+  if (trimmedKey) {
+    headers["x-goog-api-key"] = trimmedKey;
+  }
+
+  const signal =
+    typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
+      ? AbortSignal.timeout(25_000)
+      : undefined;
+
   const requestBody = trimmedKey ? payload : { ...payload, model };
   const res = await fetchImpl(endpoint, {
     method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(requestBody)
+    headers,
+    body: JSON.stringify(requestBody),
+    ...(signal ? { signal } : {})
   });
 
   let data: GeminiApiResponse = {};
-  if (typeof res.json === "function") {
-    try {
-      data = (await res.json()) as GeminiApiResponse;
-    } catch {
-      data = {};
-    }
-  } else if (typeof res.text === "function") {
+  if (typeof res.text === "function") {
     const rawText = await res.text();
-    if (rawText) {
+    if (!rawText) {
+      if (res.ok) {
+        throw new Error(`Gemini endpoint returned an empty non-JSON response (HTTP ${res.status}).`);
+      }
+    } else {
       try {
         data = JSON.parse(rawText) as GeminiApiResponse;
       } catch {
-        data = { error: rawText.slice(0, 160) };
+        if (res.ok) {
+          throw new Error(`Gemini endpoint returned non-JSON response (HTTP ${res.status}).`);
+        }
+        data = {};
       }
+    }
+  } else if (typeof res.json === "function") {
+    try {
+      data = (await res.json()) as GeminiApiResponse;
+    } catch {
+      if (res.ok) {
+        throw new Error(`Gemini endpoint returned non-JSON response (HTTP ${res.status}).`);
+      }
+      data = {};
     }
   }
 
@@ -928,7 +1040,8 @@ export async function runCopilotTurn({
       fetchImpl
     );
 
-    const modelContent = response.candidates?.[0]?.content;
+    const candidate = response.candidates?.[0];
+    const modelContent = candidate?.content;
     const parts = modelContent?.parts ?? [];
     const calls = parts.filter(p => p.functionCall);
 
@@ -938,8 +1051,25 @@ export async function runCopilotTurn({
         .map(p => p.text ?? "")
         .join("")
         .trim();
+      if (!replyText) {
+        const blockReason = response.promptFeedback?.blockReason;
+        const blockMsg = response.promptFeedback?.blockReasonMessage;
+        const finishReason = candidate?.finishReason;
+        const finishMsg = candidate?.finishMessage;
+        if (blockReason) {
+          throw new Error(
+            `Gemini blocked the request (${blockReason}${blockMsg ? `: ${blockMsg}` : ""}).`
+          );
+        }
+        if (finishReason && finishReason !== "STOP") {
+          throw new Error(
+            `Gemini stopped before replying (${finishReason}${finishMsg ? `: ${finishMsg}` : ""}).`
+          );
+        }
+        throw new Error("Gemini returned an empty response.");
+      }
       return {
-        text: replyText || "Done.",
+        text: replyText,
         toolsUsed: [...new Set(toolsUsed)],
         actions,
         model
@@ -1050,9 +1180,9 @@ function parseGoldValue(rawVal: string, unit: string): number {
 }
 
 function extractThresholds(text: string) {
-  const maxMatch = text.match(/\b(?:under|below|max|less\s+than|cheaper\s+than|<=?)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
-  const minMatch = text.match(/\b(?:over|above|min|at\s+least|>=?)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
-  const stockMatch = text.match(/\b(?:<=?|under|within|max)\s*(\d+)\s*(?:d|day|days)\b/i);
+  const maxMatch = text.match(/(?:<=?|\b(?:under|below|max|less\s+than|cheaper\s+than)\b)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
+  const minMatch = text.match(/(?:>=?|\b(?:over|above|min|at\s+least)\b)\s*(\d+(?:\.\d+)?)\s*(g|gold|s|silver)\b/i);
+  const stockMatch = text.match(/(?:<=?|\b(?:under|within|max)\b)\s*(\d+)\s*(?:d|day|days)\b/i);
   return {
     maxCostGold: maxMatch ? parseGoldValue(maxMatch[1], maxMatch[2]) : undefined,
     minProfitGold: minMatch ? parseGoldValue(minMatch[1], minMatch[2]) : undefined,
@@ -1146,10 +1276,10 @@ export function runLocalCopilotTurn(
     let eventsTab: "darkmoon" | "durotar" | undefined;
     let lookupQuery: string | undefined;
 
-    if (/\bcraft|tailor|alch|bs|blacksmith|enchant|engineer|lw|leatherwork|cook|smelt|cooldown|de\b/i.test(lower) && !/\bsniper\b/i.test(lower)) {
+    if (/\b(?:craft\w*|tailor\w*|alch\w*|bs|blacksmith\w*|enchant\w*|engineer\w*|lw|leatherwork\w*|cook\w*|smelt\w*|cooldowns?|de)\b/i.test(lower) && !/\bsniper\b/i.test(lower)) {
       view = "crafting";
-      if (/\bcooldown|cd\b/i.test(lower)) craftingMode = "cooldowns";
-      else if (/\bde|disenchant|salvager\b/i.test(lower)) craftingMode = "de";
+      if (/\b(?:cooldowns?|cd)\b/i.test(lower)) craftingMode = "cooldowns";
+      else if (/\b(?:de|disenchant\w*|salvager)\b/i.test(lower)) craftingMode = "de";
       else craftingMode = "ah";
     } else if (/\bcross|blackwater|\bbw\b|neutral|arb/i.test(lower)) {
       view = "cross";

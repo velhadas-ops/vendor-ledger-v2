@@ -201,23 +201,29 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
   // Probe /api/gemini once on first drawer open
   useEffect(() => {
     if (!open || probedOnceRef.current) return;
-    probedOnceRef.current = true;
     let active = true;
     setProbingProxy(true);
-    void checkProxyStatus().then(status => {
-      if (!active) return;
-      setProxyStatus(status);
-      setProbingProxy(false);
-      if (
-        status.defaultModel &&
-        VALID_MODEL_IDS.has(status.defaultModel) &&
-        !readStoredString(GEMINI_MODEL_STORAGE)
-      ) {
-        setModel(status.defaultModel as CopilotModelId);
-      }
-    });
+    void checkProxyStatus()
+      .then(status => {
+        if (!active) return;
+        probedOnceRef.current = true;
+        setProxyStatus(status);
+        setProbingProxy(false);
+        if (
+          status.defaultModel &&
+          VALID_MODEL_IDS.has(status.defaultModel) &&
+          !readStoredString(GEMINI_MODEL_STORAGE)
+        ) {
+          setModel(status.defaultModel as CopilotModelId);
+        }
+      })
+      .catch(() => {
+        if (!active) return;
+        setProbingProxy(false);
+      });
     return () => {
       active = false;
+      setProbingProxy(false);
     };
   }, [open]);
 
@@ -377,11 +383,29 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
           cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
           dot: "bg-[#7fd693]"
         }
-      : {
-          label: probingProxy ? "Checking…" : "Built-in Local Mode",
-          cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
-          dot: "bg-[#7fd693]"
-        };
+      : probingProxy
+        ? {
+            label: "Checking…",
+            cls: "bg-[#5fb9ee]/14 border-[#5fb9ee]/42 text-[#9ad9ff]",
+            dot: "bg-[#5fb9ee]"
+          }
+        : proxyStatus?.status === "error"
+          ? {
+              label: "Local Mode (Proxy Error)",
+              cls: "bg-[#e8a855]/12 border-[#e8a855]/42 text-[#f3c95f]",
+              dot: "bg-[#e8a855]"
+            }
+          : proxyStatus?.status === "unconfigured"
+            ? {
+                label: "Local Mode (Proxy Unconfigured)",
+                cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
+                dot: "bg-[#7fd693]"
+              }
+            : {
+                label: "Built-in Local Mode",
+                cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
+                dot: "bg-[#7fd693]"
+              };
 
   return (
     <>
@@ -490,6 +514,16 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
                   ? "Optional personal Google AI Studio Key (Vercel proxy already active)"
                   : "Built-in Local Mode active ($0, instant). Optionally add a free Google AI Studio key:"}
               </label>
+              {!hasBrowserKey && proxyStatus?.status === "unconfigured" && (
+                <div className="text-[10.5px] text-[#c9a36b] font-ui">
+                  Server proxy reachable, but GEMINI_API_KEY is not configured — using Local Mode.
+                </div>
+              )}
+              {!hasBrowserKey && (proxyStatus?.status === "error" || proxyStatus?.status === "unavailable") && proxyStatus.error && (
+                <div className="text-[10.5px] text-[#e8a855] font-ui">
+                  Proxy {proxyStatus.status}: {proxyStatus.error}. Using Local Mode.
+                </div>
+              )}
               <div className="flex items-center gap-1.5">
                 <input
                   id="copilot-api-key"

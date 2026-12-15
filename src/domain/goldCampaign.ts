@@ -296,6 +296,8 @@ export function buildGoldCampaign(
     });
   }
 
+  const playCdGroup = new Map<string, string>();
+
   // 2. Crafting & Cooldowns (skill-level gated + unlock hints)
   for (const deal of sources.craftingDeals) {
     if (ignored?.has(deal.id)) continue;
@@ -331,9 +333,11 @@ export function buildGoldCampaign(
     if (dailyProfit <= 0) continue;
 
     const charProfSkill = hasExplicitSkills ? activeSkills.get(deal.profession) ?? 0 : maxSkillCap;
-    if (deal.skill !== null && deal.skill > charProfSkill) {
+    const skillBlocked =
+      deal.skill !== null ? deal.skill > charProfSkill : charProfSkill < 300;
+    if (skillBlocked) {
       filteredBySkillCount++;
-      if (hasExplicitSkills && deal.skill <= maxSkillCap) {
+      if (hasExplicitSkills && deal.skill !== null && deal.skill <= maxSkillCap) {
         unlockCandidates.push({
           profession: deal.profession,
           requiredSkill: deal.skill,
@@ -349,9 +353,23 @@ export function buildGoldCampaign(
       continue;
     }
 
-    const ahReagents = deal.materials.filter(m => m.priceSource !== "vendor").map(m => m.name);
+    const ahReagentsSet = new Set<string>();
+    for (const m of deal.materials) {
+      if (m.priceSource === "craft" && m.craftIngredients && m.craftIngredients.length > 0) {
+        for (const ing of m.craftIngredients) {
+          if (ing.priceSource !== "vendor") ahReagentsSet.add(ing.name);
+        }
+      } else if (m.priceSource !== "vendor") {
+        ahReagentsSet.add(m.name);
+      }
+    }
+    const ahReagents = [...ahReagentsSet];
+    const playKey = `craft-${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`;
+    const cdGroup = sharedCooldownGroupFor(deal);
+    if (cdGroup) playCdGroup.set(playKey, cdGroup);
+
     pools.crafting.push({
-      key: `craft-${deal.profession}-${deal.spell ?? deal.recipeId ?? deal.id}`,
+      key: playKey,
       strategy: "crafting",
       itemId: deal.id,
       name: deal.name,
@@ -380,31 +398,6 @@ export function buildGoldCampaign(
       vendorLabel: null,
       vendorNpc: null,
       shoppingTerms: ahReagents
-    });
-  }
-
-  // Deduplicate mutually exclusive shared cooldown crafts (e.g. Alchemy transmutes share 1 timer:
-  // keep ONLY the #1 highest-dailyProfit transmute instead of stacking Arcanite + Legionite + Essences!)
-  const bestSharedCdByGroup = new Map<string, CampaignPlay>();
-  for (const play of pools.crafting) {
-    const srcDeal = sources.craftingDeals.find(
-      d => `craft-${d.profession}-${d.spell ?? d.recipeId ?? d.id}` === play.key
-    );
-    const cdGroup = srcDeal ? sharedCooldownGroupFor(srcDeal) : null;
-    if (!cdGroup) continue;
-    const prev = bestSharedCdByGroup.get(cdGroup);
-    if (!prev || play.dailyProfit > prev.dailyProfit) {
-      bestSharedCdByGroup.set(cdGroup, play);
-    }
-  }
-  if (bestSharedCdByGroup.size > 0) {
-    const winningKeys = new Set([...bestSharedCdByGroup.values()].map(p => p.key));
-    pools.crafting = pools.crafting.filter(play => {
-      const srcDeal = sources.craftingDeals.find(
-        d => `craft-${d.profession}-${d.spell ?? d.recipeId ?? d.id}` === play.key
-      );
-      const cdGroup = srcDeal ? sharedCooldownGroupFor(srcDeal) : null;
-      return !cdGroup || winningKeys.has(play.key);
     });
   }
 
@@ -561,6 +554,7 @@ export function buildGoldCampaign(
 
   const selected: CampaignPlay[] = [];
   const usedItems = new Set<number>();
+  const usedSharedCdGroups = new Set<string>();
   const cursors: Record<CampaignStrategy, number> = {
     vendor: 0,
     crafting: 0,
@@ -571,14 +565,18 @@ export function buildGoldCampaign(
   let spentSoFar = 0;
 
   // Round-robin pass guarantees diversification first, then fills remaining slots with highest daily profit
+  // Enforces one-per-sharedCooldownGroup at selection time so budget constraints fall back to an affordable transmute.
   const tryPickFrom = (strategy: CampaignStrategy): boolean => {
     const list = pools[strategy];
     while (cursors[strategy] < list.length) {
       const candidate = list[cursors[strategy]++];
       if (usedItems.has(candidate.itemId)) continue;
+      const cdGroup = playCdGroup.get(candidate.key);
+      if (cdGroup && usedSharedCdGroups.has(cdGroup)) continue;
       if (spentSoFar + candidate.dailySpend > capitalBudgetCopper) continue;
       selected.push(candidate);
       usedItems.add(candidate.itemId);
+      if (cdGroup) usedSharedCdGroups.add(cdGroup);
       spentSoFar += candidate.dailySpend;
       return true;
     }
@@ -603,9 +601,12 @@ export function buildGoldCampaign(
     for (const candidate of leftovers) {
       if (selected.length >= maxPlays) break;
       if (usedItems.has(candidate.itemId)) continue;
+      const cdGroup = playCdGroup.get(candidate.key);
+      if (cdGroup && usedSharedCdGroups.has(cdGroup)) continue;
       if (spentSoFar + candidate.dailySpend > capitalBudgetCopper) continue;
       selected.push(candidate);
       usedItems.add(candidate.itemId);
+      if (cdGroup) usedSharedCdGroups.add(cdGroup);
       spentSoFar += candidate.dailySpend;
     }
   }

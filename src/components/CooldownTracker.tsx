@@ -143,6 +143,8 @@ export function CooldownTracker({
                         <div className="text-[10.5px] tabular mt-0.5">
                           {hasBwSavings ? (
                             <span className="text-[#e5be67] font-medium">Best w/ BW</span>
+                          ) : cd.usesBhOnlyMats ? (
+                            <span className="text-[#e5be67] font-medium">BW mats only</span>
                           ) : (
                             <span className="text-[#6e6354]">Horde mats</span>
                           )}

@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  fetchAhPriceEuPvpHorde,
+  fetchAhPriceEuPvpHordeResult,
   mergeAhPriceOverlay,
   type AhPriceOverlayState,
   type AhPriceRow
@@ -40,6 +40,12 @@ interface HouseIndexSet {
   houses: Record<HouseKey, number>;
 }
 
+export interface AhPriceStatusState {
+  state: "idle" | "loading" | "ok" | "timeout" | "network_error" | "http_error" | "aborted" | "invalid_csv";
+  error?: string;
+  rowCount?: number;
+}
+
 async function fetchJson<T>(url: string, cache: RequestCache = "no-store"): Promise<T> {
   const response = await fetch(url, { cache });
   if (!response.ok) {
@@ -66,6 +72,8 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const [rawOnlineScan, setRawOnlineScan] = useState<AuctionScan | null>(null);
   const [ahpriceRows, setAhpriceRows] = useState<AhPriceRow[]>([]);
+  const [ahpriceStatus, setAhpriceStatus] = useState<AhPriceStatusState>({ state: "idle" });
+  const [catalogWarning, setCatalogWarning] = useState<string>("");
   const [houseScans, setHouseScans] = useState<HouseScans | null>(null);
   const [historyFeed, setHistoryFeed] = useState<BulkHistoryFeed | null>(null);
   const [bwHistoryFeed, setBwHistoryFeed] = useState<BulkHistoryFeed | null>(null);
@@ -177,7 +185,11 @@ export function useMarketData(honoredDiscount: boolean) {
         housesMisalignedRef.current = !aligned;
         if (aligned || !houseScansRef.current) {
           // Keep the last aligned 3-house snapshot during mid-hour rollovers instead of wiping Cross-House deals.
-          setHouseScans({ alliance, horde, neutral });
+          const currentHorde =
+            onlineScanRef.current && onlineScanRef.current.ts === horde.ts
+              ? onlineScanRef.current
+              : horde;
+          setHouseScans({ alliance, horde: currentHorde, neutral });
         } else {
           setCrossError(
             "Auction houses are mid-rollover to the new hour. Keeping previous aligned 3-house prices and retrying in 2m."
@@ -246,6 +258,7 @@ export function useMarketData(honoredDiscount: boolean) {
 
   const loadStaticCatalogs = useCallback(async () => {
     const tasks: Promise<void>[] = [];
+    const failures: string[] = [];
     if (!vendorsRef.current) {
       tasks.push(
         fetchJson<VendorCatalog>("./vendor-items.json", "default")
@@ -253,7 +266,9 @@ export function useMarketData(honoredDiscount: boolean) {
             vendorsRef.current = data;
             setVendors(data);
           })
-          .catch(() => {})
+          .catch(err => {
+            failures.push(`vendor-items.json (${err instanceof Error ? err.message : String(err)})`);
+          })
       );
     }
     if (!sellbacksRef.current) {
@@ -263,7 +278,9 @@ export function useMarketData(honoredDiscount: boolean) {
             sellbacksRef.current = data;
             setSellbacks(data);
           })
-          .catch(() => {})
+          .catch(err => {
+            failures.push(`vendor-sell-values.json (${err instanceof Error ? err.message : String(err)})`);
+          })
       );
     }
     if (!itemCatalogRef.current) {
@@ -273,22 +290,38 @@ export function useMarketData(honoredDiscount: boolean) {
             itemCatalogRef.current = data;
             setItemCatalog(data);
           })
-          .catch(() => {})
+          .catch(err => {
+            failures.push(`item-catalog.json (${err instanceof Error ? err.message : String(err)})`);
+          })
       );
     }
     await Promise.all(tasks);
+    if (failures.length > 0) {
+      setCatalogWarning(`Static catalog load incomplete: ${failures.join("; ")}`);
+    } else if (vendorsRef.current && sellbacksRef.current && itemCatalogRef.current) {
+      setCatalogWarning("");
+    }
   }, []);
 
   const loadAhPriceOverlay = useCallback(async () => {
     if (ahpriceLoadingRef.current) return;
     ahpriceLoadingRef.current = true;
+    setAhpriceStatus({ state: "loading" });
     try {
-      const rows = await fetchAhPriceEuPvpHorde();
-      if (rows && rows.length > 0) {
-        setAhpriceRows(rows);
+      const result = await fetchAhPriceEuPvpHordeResult();
+      if (result.status === "ok") {
+        if (result.rows.length > 0) {
+          setAhpriceRows(result.rows);
+        }
+        setAhpriceStatus({ state: "ok", rowCount: result.rows.length });
+      } else {
+        setAhpriceStatus({ state: result.status, error: result.error });
       }
-    } catch {
-      // Non-fatal: ahprice.com overlay is a best-effort background freshness boost
+    } catch (err) {
+      setAhpriceStatus({
+        state: "network_error",
+        error: err instanceof Error ? err.message : String(err)
+      });
     } finally {
       ahpriceLoadingRef.current = false;
     }
@@ -349,13 +382,42 @@ export function useMarketData(honoredDiscount: boolean) {
     try {
       const url = new URL(companionEndpoint("/api/local-scan"), location.href);
       if (localVersionRef.current) url.searchParams.set("version", localVersionRef.current);
-      const response = await fetch(url, { cache: "no-store" });
+      let response: Response;
+      try {
+        response = await fetch(url, { cache: "no-store" });
+      } catch {
+        setCompanionOnline(false);
+        setLocalStatus(
+          runningLocally
+            ? "Local companion offline. Run `npm run companion` to auto-read Auctionator.lua."
+            : "Local companion offline. Run `npm run companion` with WOW_LEDGER_ORIGIN set to this URL."
+        );
+        return;
+      }
+
       if (response.status === 304) {
         setCompanionOnline(true);
         return;
       }
-      if (!response.ok) throw new Error(`Local companion returned ${response.status}`);
-      const payload = (await response.json()) as LocalScanPayload;
+      if (!response.ok) {
+        setCompanionOnline(false);
+        setLocalStatus(
+          response.status === 403
+            ? "Local companion rejected origin (HTTP 403). Check WOW_LEDGER_ORIGIN."
+            : `Local companion error (HTTP ${response.status}).`
+        );
+        return;
+      }
+
+      let payload: LocalScanPayload;
+      try {
+        payload = (await response.json()) as LocalScanPayload;
+      } catch {
+        setCompanionOnline(false);
+        setLocalStatus("Local companion returned invalid JSON.");
+        return;
+      }
+
       setCompanionOnline(true);
       if (!payload.available || !payload.prices || payload.latestDay == null || !payload.fileModified) {
         setLocalParsed(null);
@@ -382,13 +444,6 @@ export function useMarketData(honoredDiscount: boolean) {
       if (!sourceChosenRef.current && servedByCompanion) {
         setSourceState("local");
       }
-    } catch {
-      setCompanionOnline(false);
-      setLocalStatus(
-        runningLocally
-          ? "Local companion offline. Run `npm run companion` to auto-read Auctionator.lua."
-          : "Local companion offline. Run `npm run companion` with WOW_LEDGER_ORIGIN set to this URL."
-      );
     } finally {
       checkingLocalRef.current = false;
     }
@@ -446,6 +501,16 @@ export function useMarketData(honoredDiscount: boolean) {
       sse?.close();
     };
   }, [companionOnline, companionEndpoint, pollLocal]);
+
+  // Keep houseScans.horde aligned when ahprice overlay updates onlineScan
+  useEffect(() => {
+    if (!onlineScan) return;
+    setHouseScans(prev => {
+      if (!prev) return prev;
+      if (prev.horde === onlineScan || prev.horde.ts !== onlineScan.ts) return prev;
+      return { ...prev, horde: onlineScan };
+    });
+  }, [onlineScan]);
 
   // Periodic local scan poll when user selects local source or runs from companion
   useEffect(() => {
@@ -592,6 +657,8 @@ export function useMarketData(honoredDiscount: boolean) {
     recipeData,
     onlineScan,
     ahpriceOverlay,
+    ahpriceStatus,
+    catalogWarning,
     localScan,
     activeScan,
     houseScans,

@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
+import geminiHandler from "../api/gemini.mjs";
+import { fetchAhPriceEuPvpHordeResult } from "../src/domain/ahprice.ts";
 import {
+  GEMINI_TOOL_DECLARATIONS,
   checkProxyStatus,
   executeCopilotTool,
   formatCopperPlain,
@@ -953,12 +956,13 @@ describe("runCopilotTurn & checkProxyStatus", () => {
 
   it("runs multi-round tool loop in BYOK mode directly against Gemini endpoint", async () => {
     const { ctx } = makeContext();
-    const calls: Array<{ url: string; body: Record<string, unknown> }> = [];
+    const calls: Array<{ url: string; body: Record<string, unknown>; headers: Record<string, string>; hasSignal: boolean }> = [];
 
     const fetchMock: typeof fetch = vi.fn(async (input, init) => {
       const url = typeof input === "string" ? input : input.toString();
       const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
-      calls.push({ url, body });
+      const headers = (init?.headers ?? {}) as Record<string, string>;
+      calls.push({ url, body, headers, hasSignal: Boolean(init?.signal) });
 
       if (calls.length === 1) {
         return new Response(
@@ -1002,8 +1006,10 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     });
 
     expect(calls[0].url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent?key=AIzaSecretKey"
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
     );
+    expect(calls[0].headers["x-goog-api-key"]).toBe("AIzaSecretKey");
+    expect(calls[0].hasSignal).toBe(true);
     expect(calls[0].body).not.toHaveProperty("model");
     expect(result.toolsUsed).toEqual(["query_cross_house"]);
     expect(result.text).toBe("Black Lotus yields 5g 90s after AH cut.");
@@ -1057,7 +1063,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     ).rejects.toThrow("Gemini request failed (HTTP 502)");
   });
 
-  it("checkProxyStatus parses healthy responses and handles failures gracefully", async () => {
+  it("checkProxyStatus parses healthy responses and preserves distinct failure/unconfigured states", async () => {
     const okFetch: typeof fetch = vi.fn(async () =>
       new Response(
         JSON.stringify({ ok: true, configured: true, defaultModel: "gemini-2.5-flash" }),
@@ -1067,7 +1073,30 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     await expect(checkProxyStatus(okFetch)).resolves.toEqual({
       available: true,
       configured: true,
+      status: "ready",
       defaultModel: "gemini-2.5-flash"
+    });
+
+    const unconfiguredFetch: typeof fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({ ok: true, configured: false, defaultModel: "gemini-2.5-flash" }),
+        { status: 200 }
+      )
+    ) as unknown as typeof fetch;
+    await expect(checkProxyStatus(unconfiguredFetch)).resolves.toEqual({
+      available: true,
+      configured: false,
+      status: "unconfigured",
+      defaultModel: "gemini-2.5-flash"
+    });
+
+    const htmlFallbackFetch: typeof fetch = vi.fn(async () =>
+      new Response("<!doctype html><html><body>SPA</body></html>", { status: 200 })
+    ) as unknown as typeof fetch;
+    await expect(checkProxyStatus(htmlFallbackFetch)).resolves.toMatchObject({
+      available: false,
+      configured: false,
+      status: "unavailable"
     });
 
     const failFetch: typeof fetch = vi.fn(async () => {
@@ -1075,7 +1104,9 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     }) as unknown as typeof fetch;
     await expect(checkProxyStatus(failFetch)).resolves.toEqual({
       available: false,
-      configured: false
+      configured: false,
+      status: "error",
+      error: "offline"
     });
   });
 
@@ -1176,5 +1207,284 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     // 12. Graceful unknown query fallback
     const unknownRes = runLocalCopilotTurn("zzzznotanitem", ctx);
     expect(unknownRes.text).toContain("No items matched");
+  });
+
+  it("prevents navigation regex misroutes on trade/horde/herbs/tabs/deals/deck and parses <= / >= thresholds", () => {
+    const { ctx, spies } = makeContext();
+
+    // "open trade" and "go to horde flips" must go to trade, NOT crafting
+    runLocalCopilotTurn("open trade", ctx);
+    expect(spies.navigateView).toHaveBeenLastCalledWith("trade");
+    expect(spies.setCraftingFilters).not.toHaveBeenCalled();
+
+    runLocalCopilotTurn("go to horde flips", ctx);
+    expect(spies.navigateView).toHaveBeenLastCalledWith("trade");
+    expect(spies.setCraftingFilters).not.toHaveBeenCalled();
+
+    runLocalCopilotTurn("open herbs", ctx);
+    expect(spies.navigateView).toHaveBeenLastCalledWith("trade");
+
+    runLocalCopilotTurn("open tabs", ctx);
+    expect(spies.navigateView).toHaveBeenLastCalledWith("trade");
+
+    // "deals" and "deck" must not trigger DE mode inside crafting
+    runLocalCopilotTurn("open crafting deals", ctx);
+    expect(spies.navigateView).toHaveBeenLastCalledWith("crafting");
+    expect(spies.setCraftingFilters).toHaveBeenLastCalledWith({
+      mode: "ah",
+      category: undefined,
+      slot: undefined
+    });
+
+    // Symbolic <= 5g, >= 20s, <= 7d thresholds
+    const craftRes = runLocalCopilotTurn("Best tailoring bags <= 5g", ctx);
+    expect(craftRes.text).toContain("Runecloth Bag");
+    const tightCraftRes = runLocalCopilotTurn("Best tailoring bags <= 1g", ctx);
+    expect(tightCraftRes.text).toContain("No profitable **AH** recipes matched");
+
+    const flipRes = runLocalCopilotTurn("Best flips >= 20s <= 7d", ctx);
+    expect(flipRes.text).toContain("Gray Dye");
+    const highMinFlip = runLocalCopilotTurn("Best flips >= 50g <= 7d", ctx);
+    expect(highMinFlip.text).toContain("No matching **fast** flips found");
+  });
+
+  it("uses mining in GEMINI_TOOL_DECLARATIONS and validates craftingCategory/craftingSlot in navigate_app", () => {
+    const { ctx, spies } = makeContext();
+    const craftingTool = GEMINI_TOOL_DECLARATIONS.find(t => t.name === "query_crafting");
+    const props = craftingTool?.parameters.properties as
+      | Record<string, { description?: string }>
+      | undefined;
+    const profDesc = String(props?.profession?.description ?? "");
+    expect(profDesc).toContain("mining");
+    expect(profDesc).not.toContain("smelting");
+
+    executeCopilotTool(
+      "navigate_app",
+      { view: "crafting", craftingCategory: "invalid-cat", craftingSlot: "invalid-slot" },
+      ctx
+    );
+    expect(spies.setCraftingFilters).not.toHaveBeenCalled();
+  });
+
+  it("surfaces explicit errors for non-JSON 200 responses and Gemini safety blocks instead of returning 'Done.'", async () => {
+    const { ctx } = makeContext();
+
+    const spaFallbackFetch: typeof fetch = vi.fn(async () =>
+      new Response("<!doctype html><html><body>Index</body></html>", { status: 200 })
+    ) as unknown as typeof fetch;
+
+    await expect(
+      runCopilotTurn({
+        history: [],
+        userText: "Best flips",
+        ctx,
+        model: "gemini-2.5-flash",
+        useProxy: true,
+        fetchImpl: spaFallbackFetch
+      })
+    ).rejects.toThrow(/non-JSON/i);
+
+    const safetyFinishFetch: typeof fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          candidates: [{ finishReason: "SAFETY", content: { role: "model", parts: [] } }]
+        }),
+        { status: 200 }
+      )
+    ) as unknown as typeof fetch;
+
+    await expect(
+      runCopilotTurn({
+        history: [],
+        userText: "Best flips",
+        ctx,
+        model: "gemini-2.5-flash",
+        useProxy: true,
+        fetchImpl: safetyFinishFetch
+      })
+    ).rejects.toThrow(/SAFETY/);
+
+    const promptBlockFetch: typeof fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          promptFeedback: { blockReason: "PROHIBITED_CONTENT" },
+          candidates: []
+        }),
+        { status: 200 }
+      )
+    ) as unknown as typeof fetch;
+
+    await expect(
+      runCopilotTurn({
+        history: [],
+        userText: "Best flips",
+        ctx,
+        model: "gemini-2.5-flash",
+        useProxy: true,
+        fetchImpl: promptBlockFetch
+      })
+    ).rejects.toThrow(/PROHIBITED_CONTENT/);
+  });
+
+  it("fetchAhPriceEuPvpHordeResult distinguishes ok, timeout, http_error, network_error, aborted, and invalid_csv", async () => {
+    const okFetch = (async () =>
+      new Response(
+        "item_id,name,latest_floor_copper,last_seen_at\n25,Worn Shortsword,5500,2026-12-14T20:10:00Z\n",
+        { status: 200 }
+      )) as typeof fetch;
+    const okRes = await fetchAhPriceEuPvpHordeResult({ fetchImpl: okFetch });
+    expect(okRes.status).toBe("ok");
+    if (okRes.status === "ok") expect(okRes.rows).toHaveLength(1);
+
+    const httpFetch = (async () => new Response("down", { status: 503 })) as typeof fetch;
+    await expect(fetchAhPriceEuPvpHordeResult({ fetchImpl: httpFetch })).resolves.toMatchObject({
+      status: "http_error",
+      httpStatus: 503
+    });
+
+    const netFetch = (async () => {
+      throw new TypeError("Failed to fetch");
+    }) as typeof fetch;
+    await expect(fetchAhPriceEuPvpHordeResult({ fetchImpl: netFetch })).resolves.toMatchObject({
+      status: "network_error"
+    });
+
+    const badCsvFetch = (async () =>
+      new Response("<html>Cloudflare challenge</html>", { status: 200 })) as typeof fetch;
+    await expect(fetchAhPriceEuPvpHordeResult({ fetchImpl: badCsvFetch })).resolves.toMatchObject({
+      status: "invalid_csv"
+    });
+
+    const slowFetch = ((_input: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          reject(new DOMException("Timed out", "AbortError"));
+        });
+      })) as typeof fetch;
+    await expect(
+      fetchAhPriceEuPvpHordeResult({ fetchImpl: slowFetch, timeoutMs: 15 })
+    ).resolves.toMatchObject({ status: "timeout" });
+
+    const externalAbort = new AbortController();
+    externalAbort.abort();
+    await expect(
+      fetchAhPriceEuPvpHordeResult({ fetchImpl: okFetch, signal: externalAbort.signal })
+    ).resolves.toMatchObject({ status: "aborted" });
+  });
+
+  it("api/gemini.mjs enforces origin, validates tools, forwards x-goog-api-key, reads string body, and sanitizes 502 errors", async () => {
+    const makeRes = () => {
+      const headers: Record<string, string> = {};
+      let body = "";
+      return {
+        statusCode: 200,
+        headers,
+        setHeader(k: string, v: string) {
+          headers[k.toLowerCase()] = v;
+        },
+        end(chunk = "") {
+          body = chunk;
+        },
+        json() {
+          return JSON.parse(body || "{}");
+        }
+      };
+    };
+
+    const nodeProcess = (globalThis as unknown as {
+      process: { env: Record<string, string | undefined> };
+    }).process;
+    const prevKey = nodeProcess.env.GEMINI_API_KEY;
+    const prevFetch = globalThis.fetch;
+    nodeProcess.env.GEMINI_API_KEY = "AIzaTestProxySecret123456";
+
+    try {
+      // 0. OPTIONS CORS preflight: allowed origin -> 204 + headers; disallowed origin -> 403
+      const okPreflight = makeRes();
+      await geminiHandler(
+        {
+          method: "OPTIONS",
+          headers: { origin: "https://velhadas-ops.github.io", host: "vendor-ledger-v2.vercel.app" }
+        },
+        okPreflight
+      );
+      expect(okPreflight.statusCode).toBe(204);
+      expect(okPreflight.headers["access-control-allow-origin"]).toBe("https://velhadas-ops.github.io");
+      expect(okPreflight.headers["access-control-allow-methods"]).toContain("POST");
+
+      const badPreflight = makeRes();
+      await geminiHandler(
+        {
+          method: "OPTIONS",
+          headers: { origin: "https://evil.example.com", host: "vendor-ledger-v2.vercel.app" }
+        },
+        badPreflight
+      );
+      expect(badPreflight.statusCode).toBe(403);
+
+      // 1. Disallowed origin -> 403
+      const badOriginRes = makeRes();
+      await geminiHandler(
+        {
+          method: "POST",
+          headers: { origin: "https://evil.example.com", host: "vendor-ledger-v2.vercel.app" },
+          body: { contents: [{ role: "user", parts: [{ text: "hi" }] }] }
+        },
+        badOriginRes
+      );
+      expect(badOriginRes.statusCode).toBe(403);
+
+      // 2. Disallowed tool (googleSearch) -> 400
+      const badToolsRes = makeRes();
+      await geminiHandler(
+        {
+          method: "POST",
+          headers: { origin: "https://vendor-ledger-v2.vercel.app", host: "vendor-ledger-v2.vercel.app" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+            tools: [{ googleSearch: {} }]
+          })
+        },
+        badToolsRes
+      );
+      expect(badToolsRes.statusCode).toBe(400);
+
+      // 3. Valid string body + x-goog-api-key header + clean URL + sanitized 502 error
+      let seenUrl = "";
+      let seenHeaderKey = "";
+      globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        seenUrl = String(input);
+        seenHeaderKey = ((init?.headers ?? {}) as Record<string, string>)["x-goog-api-key"] ?? "";
+        throw new Error(
+          "connect failed to https://generativelanguage.googleapis.com/v1beta?key=AIzaTestProxySecret123456"
+        );
+      }) as unknown as typeof fetch;
+
+      const errRes = makeRes();
+      await geminiHandler(
+        {
+          method: "POST",
+          headers: { host: "localhost:3000" },
+          socket: { remoteAddress: "10.0.0.55" },
+          body: JSON.stringify({
+            contents: [{ role: "user", parts: [{ text: "hi" }] }],
+            tools: [{ functionDeclarations: [{ name: "search_items" }] }]
+          })
+        },
+        errRes
+      );
+      expect(seenUrl).toBe(
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+      );
+      expect(seenHeaderKey).toBe("AIzaTestProxySecret123456");
+      expect(errRes.statusCode).toBe(502);
+      const errBody = errRes.json() as { error: string };
+      expect(errBody.error).not.toContain("AIzaTestProxySecret123456");
+      expect(errBody.error).not.toContain("generativelanguage.googleapis.com");
+    } finally {
+      globalThis.fetch = prevFetch;
+      if (prevKey === undefined) delete nodeProcess.env.GEMINI_API_KEY;
+      else nodeProcess.env.GEMINI_API_KEY = prevKey;
+    }
   });
 });

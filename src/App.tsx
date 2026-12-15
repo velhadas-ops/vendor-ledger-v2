@@ -60,7 +60,7 @@ import {
   HOUSE_ICONS,
   WowIcon
 } from "./components/WowIcon.tsx";
-import type { CraftingCategory, CraftingSlot } from "./domain/types.ts";
+import type { CraftingCategory, CraftingSlot, PriceSourceKey } from "./domain/types.ts";
 import { useMarketData } from "./hooks/useMarketData.ts";
 import { useTraderPrefs } from "./hooks/useTraderPrefs.ts";
 import { FlipsView, type FlipsTab } from "./views/FlipsView.tsx";
@@ -268,6 +268,8 @@ export function App() {
   } = useTraderPrefs();
 
   const market = useMarketData(prefs.honoredDiscount);
+  const usingLocalScan = Boolean(market.source === "local" && market.localScan);
+  const effectiveSource: PriceSourceKey = usingLocalScan ? "local" : "api";
 
   const [view, setView] = useState<ViewId>(initialViewFromHash);
   const [eventsRequestedTab, setEventsRequestedTab] = useState<EventsSubTab | null>(() =>
@@ -359,7 +361,10 @@ export function App() {
         setEventsRequestedTab("durotar");
       }
       const mapped = HASH_TO_VIEW[location.hash];
-      if (mapped) setView(mapped);
+      if (mapped) {
+        if (mapped !== "crafting") setCraftingRequestedMode(undefined);
+        setView(mapped);
+      }
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
@@ -401,15 +406,20 @@ export function App() {
   const hordeCraftingDeals = useMemo(() => {
     if (!market.recipeData) return [];
     try {
-      return buildCraftingDeals(market.recipeData, market.activeScan ?? market.onlineScan, "horde", {
-        itemCatalog: market.itemCatalog,
-        vendors: market.vendors,
-        sellbacks: market.sellbacks,
-        historyMap: market.historyMap,
-        houseFloors: market.houseFloors,
-        useVendorReagents: prefs.useVendorReagents,
-        honoredDiscount: prefs.honoredDiscount
-      });
+      return buildCraftingDeals(
+        market.recipeData,
+        market.activeScan ?? market.onlineScan,
+        usingLocalScan ? "local" : "horde",
+        {
+          itemCatalog: market.itemCatalog,
+          vendors: market.vendors,
+          sellbacks: market.sellbacks,
+          historyMap: market.historyMap,
+          houseFloors: market.houseFloors,
+          useVendorReagents: prefs.useVendorReagents,
+          honoredDiscount: prefs.honoredDiscount
+        }
+      );
     } catch {
       return [];
     }
@@ -417,6 +427,7 @@ export function App() {
     market.recipeData,
     market.activeScan,
     market.onlineScan,
+    usingLocalScan,
     market.itemCatalog,
     market.vendors,
     market.sellbacks,
@@ -434,6 +445,23 @@ export function App() {
         ignoredIds: ignoredSet
       }).length,
     [market.opportunities, prefs.hideSpikes, prefs.hideAllianceVendors, ignoredSet]
+  );
+
+  const vendorCatalogCount = useMemo(
+    () =>
+      market.opportunities.filter(
+        i =>
+          !ignoredSet.has(i.id) &&
+          i.demand >= 1 &&
+          (!prefs.hideSpikes || i.anomaly.level !== "spike") &&
+          (!prefs.hideAllianceVendors || !i.allianceOnlyVendor)
+      ).length,
+    [market.opportunities, ignoredSet, prefs.hideSpikes, prefs.hideAllianceVendors]
+  );
+
+  const reverseFlipsCount = useMemo(
+    () => market.reverseOpportunities.filter(r => !ignoredSet.has(r.id)).length,
+    [market.reverseOpportunities, ignoredSet]
   );
 
   const profitableCraftingCount = useMemo(
@@ -835,7 +863,7 @@ export function App() {
         hideAllianceVendors: prefs.hideAllianceVendors
       },
       snapshotMeta: {
-        source: market.source,
+        source: effectiveSource,
         ts: (market.activeScan ?? market.onlineScan)?.ts ?? null,
         trackedCount: trackedItemsCount
       },
@@ -867,6 +895,7 @@ export function App() {
       prefs.hideSpikes,
       prefs.hideAllianceVendors,
       market.source,
+      effectiveSource,
       market.activeScan,
       market.onlineScan,
       trackedItemsCount,
@@ -879,7 +908,7 @@ export function App() {
   const liveDealsCount =
     fastFlipsCount + profitableCraftingCount + realisticCrossHouseCount + hotSniperCount;
 
-  const deskProfitableCount =
+  const deskProfitableCount: number | null =
     view === "crafting"
       ? profitableCraftingCount
       : view === "cross"
@@ -888,9 +917,15 @@ export function App() {
           ? hotSniperCount
           : view === "events"
             ? darkmoonReport.buyNowCount
-            : isFlipsView
-              ? fastFlipsCount
-              : profitableCraftingCount;
+            : view === "timing"
+              ? seasonalityReport.swings.length
+              : view === "reverse"
+                ? reverseFlipsCount
+                : view === "opportunities"
+                  ? vendorCatalogCount
+                  : view === "trade"
+                    ? fastFlipsCount
+                    : null;
 
   const activeBrowseBadge = useMemo(() => {
     if (view !== "crafting") return null;
@@ -917,8 +952,47 @@ export function App() {
     }
     if (!market.onlineScan) return market.loading ? "CONNECTING…" : "NO SNAPSHOT";
     const ageMin = Math.max(0, Math.floor((nowMs - market.onlineScan.ts * 1000) / 60_000));
-    return `BLIZZARD UPDATE · ${ageMin < 1 ? "just now" : `${ageMin}m ago`}`;
-  }, [market.marketError, market.source, market.localModified, market.onlineScan, market.loading, nowMs]);
+    const base = `BLIZZARD UPDATE · ${ageMin < 1 ? "just now" : `${ageMin}m ago`}`;
+    if (market.ahpriceOverlay.count > 0) {
+      return `${base} · +${market.ahpriceOverlay.count.toLocaleString()} LIVE`;
+    }
+    if (
+      market.ahpriceStatus.state !== "idle" &&
+      market.ahpriceStatus.state !== "loading" &&
+      market.ahpriceStatus.state !== "ok"
+    ) {
+      return `${base} · AHPRICE ${market.ahpriceStatus.state.toUpperCase()}`;
+    }
+    return base;
+  }, [
+    market.marketError,
+    market.source,
+    market.localModified,
+    market.onlineScan,
+    market.loading,
+    market.ahpriceOverlay.count,
+    market.ahpriceStatus.state,
+    nowMs
+  ]);
+
+  const telemetryDetail = useMemo(() => {
+    const parts = [freshness.detail];
+    if (market.source === "api") {
+      if (market.ahpriceOverlay.count > 0) {
+        parts.push(`ahprice.com overlay: +${market.ahpriceOverlay.count.toLocaleString()} fresher floors`);
+      } else if (
+        market.ahpriceStatus.state !== "idle" &&
+        market.ahpriceStatus.state !== "loading" &&
+        market.ahpriceStatus.state !== "ok"
+      ) {
+        parts.push(`ahprice.com ${market.ahpriceStatus.state}: ${market.ahpriceStatus.error ?? "unavailable"}`);
+      }
+    }
+    if (market.catalogWarning) {
+      parts.push(`Catalog warning: ${market.catalogWarning}`);
+    }
+    return parts.filter(Boolean).join(" | ");
+  }, [freshness.detail, market.source, market.ahpriceOverlay.count, market.ahpriceStatus, market.catalogWarning]);
 
   const hordeRowCount = (market.activeScan ?? market.onlineScan)?.rows.length ?? 0;
   const allianceRowCount = market.houseScans?.alliance?.rows.length ?? 0;
@@ -1706,14 +1780,14 @@ export function App() {
                     PROFITABLE
                   </div>
                   <div className="font-mono-num text-[15px] font-semibold text-[#7fd693] leading-tight mt-0.5">
-                    {deskProfitableCount.toLocaleString()}
+                    {deskProfitableCount !== null ? deskProfitableCount.toLocaleString() : "—"}
                   </div>
                 </div>
               </div>
 
               <div
                 className="mt-2 pt-1.5 border-t border-[rgba(214,177,120,0.14)] flex items-center gap-2 text-[10px] font-ui font-semibold tracking-[0.06em] uppercase text-[#cdbfa7]"
-                title={freshness.detail}
+                title={telemetryDetail}
               >
                 <span className="relative flex h-2 w-2 shrink-0">
                   {!market.marketError && !freshness.stale && (
@@ -1810,7 +1884,7 @@ export function App() {
                 onSetRareVendorCheck={setRareVendorCheck}
                 arcaneSalvager={prefs.arcaneSalvager}
                 onToggleArcaneSalvager={toggleArcaneSalvager}
-                isLocalLiveScan={market.source === "local"}
+                isLocalLiveScan={usingLocalScan}
                 onLoadAuctionatorFile={market.loadAuctionatorFile}
               />
             )}
@@ -1868,7 +1942,7 @@ export function App() {
                 recipeError={market.recipeError}
                 onlineScan={market.onlineScan}
                 activeScan={market.activeScan}
-                isLocalLiveScan={market.source === "local"}
+                isLocalLiveScan={usingLocalScan}
                 houseScans={market.houseScans}
                 houseFloors={market.houseFloors}
                 historyMap={market.historyMap}
@@ -1954,8 +2028,8 @@ export function App() {
                 goalCheckedSet={goalCheckedSet}
                 onToggleGoalChecked={toggleGoalChecked}
                 onClearGoalChecked={clearGoalChecked}
-                priceSource={market.source}
-                snapshotTs={market.activeScan?.ts ?? market.onlineScan?.ts ?? null}
+                priceSource={effectiveSource}
+                snapshotTs={(market.activeScan ?? market.onlineScan)?.ts ?? null}
                 lastUpdatedMs={market.lastUpdatedMs}
                 loadingPrices={market.loading}
                 onRefreshPrices={() => (market.source === "local" ? market.pollLocal() : market.loadMarket(true))}

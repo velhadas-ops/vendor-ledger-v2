@@ -157,7 +157,9 @@ function fetchOrderBook(
         { headers: { Accept: "application/json" } }
       );
       if (!res.ok) {
-        orderBookCache.set(key, { data: null, expiresAt: Date.now() + CACHE_TTL_MS });
+        if (res.status === 404) {
+          orderBookCache.set(key, { data: null, expiresAt: Date.now() + CACHE_TTL_MS });
+        }
         return null;
       }
       const json = (await res.json()) as ForeverAhResponse;

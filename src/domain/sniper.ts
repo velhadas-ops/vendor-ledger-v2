@@ -121,8 +121,9 @@ export function buildSniperDeals(
     const histMed14d = hist && hist.daysCovered >= 5 && hist.med14d ? hist.med14d : 0;
 
     // Require at least 2 active auctions on Horde unless backed by >= 5 days of 14d Horde history
-    // (prevents lone-listing fake walls while still catching genuine 1-listing Epic/Twink Blue snipes)
-    if (auctions < 2 && histMed14d <= 0) continue;
+    // (or local Auctionator scan depth where auction count `n` is 0 and qty >= 2).
+    const allowLocalDepth = (hordeScan.source === "local" || auctions === 0) && qty >= 2;
+    if (auctions < 2 && !allowLocalDepth && histMed14d <= 0) continue;
 
     // Liquidity gate: steady sales for rares/uncommons; epics move slower but carry larger margins
     const isLiquid =
@@ -153,14 +154,18 @@ export function buildSniperDeals(
       return capped;
     };
 
+    const saneMarket = capWithGuards(market);
     const saneMed = median > 0 ? capWithGuards(median) : 0;
     const saneHist14 = histMed14d > 0 ? capWithGuards(histMed14d) : 0;
     const yesterday =
       change24 <= -15 && change24 > -90
         ? Math.round(floor / (1 + change24 / 100))
         : 0;
-    const saneYesterday = yesterday > 0 ? capWithGuards(yesterday) : 0;
-    const saneMarket = capWithGuards(market);
+    const rawSaneYesterday = yesterday > 0 ? capWithGuards(yesterday) : 0;
+    const saneYesterday =
+      histMed14d === 0 && allyRef === 0
+        ? Math.min(rawSaneYesterday, Math.max(saneMarket, saneMed))
+        : rawSaneYesterday;
 
     const targetResale = Math.max(saneMarket, saneMed, saneHist14, saneYesterday);
     if (targetResale <= floor) continue;

@@ -715,7 +715,7 @@ function ns:RefreshRareTab()
   end
 
   local list = {}
-  for _, r in ipairs(ns.Data.RareSpawns) do
+  for _, r in ipairs((ns.Data and ns.Data.RareSpawns) or {}) do
     if selectedHub == "All" or r.hub == selectedHub then
       local ah = ns:GetAHPrice(r.id)
       local buy = ns:EffectiveVendorCost(r.cost)
@@ -839,7 +839,8 @@ function ns:RefreshCooldownsTab()
   -- Update Cooldowns rows
   for _, row in ipairs(cdRows) do row:Hide() end
   local rowH = 44
-  for idx, cd in ipairs(ns.Data.Cooldowns) do
+  local cooldowns = (ns.Data and ns.Data.Cooldowns) or {}
+  for idx, cd in ipairs(cooldowns) do
     local row = cdRows[idx]
     if not row then
       row = CreateFrame("Frame", nil, child, "BackdropTemplate")
@@ -904,7 +905,7 @@ function ns:RefreshCooldownsTab()
     end)
     row:Show()
   end
-  child:SetHeight(math.max(1, #ns.Data.Cooldowns * rowH))
+  child:SetHeight(math.max(1, #cooldowns * rowH))
 end
 
 function ns:RefreshUI()
