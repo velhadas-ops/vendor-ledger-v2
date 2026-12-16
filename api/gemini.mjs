@@ -1,12 +1,12 @@
 const ALLOWED_MODELS = new Set([
-  "gemini-3.8-flash",
   "gemini-3.5-flash-lite",
-  "gemini-3.1-pro-preview"
+  "gemini-3.8-flash",
+  "gemini-3-flash-preview"
 ]);
 
-const DEFAULT_MODEL = "gemini-3.8-flash";
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 const MAX_BODY_CHARS = 120_000;
-const UPSTREAM_TIMEOUT_MS = 25_000;
+const UPSTREAM_TIMEOUT_MS = 45_000;
 const RATE_LIMIT_WINDOW_MS = 60_000;
 const RATE_LIMIT_MAX = 25;
 
@@ -112,7 +112,8 @@ function sanitizeErrorText(msg) {
   return String(msg || "")
     .replace(/https?:\/\/\S+/gi, "[redacted-url]")
     .replace(/([?&]key=)[^&\s]+/gi, "$1[redacted]")
-    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[redacted-key]");
+    .replace(/AIza[0-9A-Za-z_-]{10,}/g, "[redacted-key]")
+    .replace(/AQ\.[0-9A-Za-z._-]{10,}/g, "[redacted-key]");
 }
 
 function validateTools(rawTools) {
@@ -204,7 +205,7 @@ export default async function handler(req, res) {
     return sendJson(res, 429, { error: "Too many requests. Please wait a minute before retrying." });
   }
 
-  const apiKey = process.env.GEMINI_API_KEY;
+  const apiKey = (process.env.GEMINI_API_KEY || "").trim();
   if (!apiKey) {
     return sendJson(res, 503, {
       error: "Server GEMINI_API_KEY not configured. Add a personal key in Copilot Settings or set GEMINI_API_KEY on Vercel."

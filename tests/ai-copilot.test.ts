@@ -999,14 +999,14 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       history: [{ id: "1", role: "user", text: "hi" }],
       userText: "Top BW to Horde arb",
       ctx,
-      model: "gemini-3.1-pro-preview",
+      model: "gemini-3-flash-preview",
       apiKey: "AIzaSecretKey",
       useProxy: false,
       fetchImpl: fetchMock
     });
 
     expect(calls[0].url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent"
     );
     expect(calls[0].headers["x-goog-api-key"]).toBe("AIzaSecretKey");
     expect(calls[0].hasSignal).toBe(true);
@@ -1066,7 +1066,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
   it("checkProxyStatus parses healthy responses and preserves distinct failure/unconfigured states", async () => {
     const okFetch: typeof fetch = vi.fn(async () =>
       new Response(
-        JSON.stringify({ ok: true, configured: true, defaultModel: "gemini-3.8-flash" }),
+        JSON.stringify({ ok: true, configured: true, defaultModel: "gemini-3.5-flash-lite" }),
         { status: 200 }
       )
     ) as unknown as typeof fetch;
@@ -1074,12 +1074,12 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       available: true,
       configured: true,
       status: "ready",
-      defaultModel: "gemini-3.8-flash"
+      defaultModel: "gemini-3.5-flash-lite"
     });
 
     const unconfiguredFetch: typeof fetch = vi.fn(async () =>
       new Response(
-        JSON.stringify({ ok: true, configured: false, defaultModel: "gemini-3.8-flash" }),
+        JSON.stringify({ ok: true, configured: false, defaultModel: "gemini-3.5-flash-lite" }),
         { status: 200 }
       )
     ) as unknown as typeof fetch;
@@ -1087,7 +1087,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       available: true,
       configured: false,
       status: "unconfigured",
-      defaultModel: "gemini-3.8-flash"
+      defaultModel: "gemini-3.5-flash-lite"
     });
 
     const htmlFallbackFetch: typeof fetch = vi.fn(async () =>
@@ -1432,11 +1432,11 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       );
       expect(badPreflight.statusCode).toBe(403);
 
-      // 0b. GET returns configured status and active defaultModel ("gemini-3.8-flash")
+      // 0b. GET returns configured status and active defaultModel ("gemini-3.5-flash-lite")
       const getRes = makeRes();
       await geminiHandler({ method: "GET", headers: { host: "vendor-ledger-v2.vercel.app" } }, getRes);
       expect(getRes.statusCode).toBe(200);
-      expect(getRes.json()).toEqual({ ok: true, configured: true, defaultModel: "gemini-3.8-flash" });
+      expect(getRes.json()).toEqual({ ok: true, configured: true, defaultModel: "gemini-3.5-flash-lite" });
 
       // 1. Disallowed origin -> 403
       const badOriginRes = makeRes();
@@ -1465,14 +1465,14 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       );
       expect(badToolsRes.statusCode).toBe(400);
 
-      // 3. Valid string body + x-goog-api-key header + clean URL + sanitized 502 error
+      // 3. Valid string body + x-goog-api-key header + clean URL + sanitized 502 error (redacts AIza... & AQ....)
       let seenUrl = "";
       let seenHeaderKey = "";
       globalThis.fetch = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
         seenUrl = String(input);
         seenHeaderKey = ((init?.headers ?? {}) as Record<string, string>)["x-goog-api-key"] ?? "";
         throw new Error(
-          "connect failed to https://generativelanguage.googleapis.com/v1beta?key=AIzaTestProxySecret123456"
+          "connect failed to https://generativelanguage.googleapis.com/v1beta?key=AIzaTestProxySecret123456 with AQ.DummySecretToken987654321"
         );
       }) as unknown as typeof fetch;
 
@@ -1483,7 +1483,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
           headers: { host: "localhost:3000" },
           socket: { remoteAddress: "10.0.0.55" },
           body: JSON.stringify({
-            model: "gemini-2.5-flash", // deprecated model must fall back to gemini-3.8-flash
+            model: "gemini-2.5-flash", // deprecated model must fall back to gemini-3.5-flash-lite
             contents: [{ role: "user", parts: [{ text: "hi" }] }],
             tools: [{ functionDeclarations: [{ name: "search_items" }] }]
           })
@@ -1491,12 +1491,13 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         errRes
       );
       expect(seenUrl).toBe(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent"
       );
       expect(seenHeaderKey).toBe("AIzaTestProxySecret123456");
       expect(errRes.statusCode).toBe(502);
       const errBody = errRes.json() as { error: string };
       expect(errBody.error).not.toContain("AIzaTestProxySecret123456");
+      expect(errBody.error).not.toContain("AQ.DummySecretToken987654321");
       expect(errBody.error).not.toContain("generativelanguage.googleapis.com");
     } finally {
       globalThis.fetch = prevFetch;

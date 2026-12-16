@@ -32,9 +32,9 @@ export const GEMINI_KEY_STORAGE = "vl_gemini_api_key";
 export const GEMINI_MODEL_STORAGE = "vl_gemini_model";
 
 export const COPILOT_MODELS = [
-  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Default · Free Tier)" },
-  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Fast · Free Tier)" },
-  { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview (Deep)" }
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Fast · Default)" },
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Smart)" },
+  { id: "gemini-3-flash-preview", label: "Gemini 3 Flash Preview" }
 ] as const;
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]["id"];
@@ -950,7 +950,7 @@ async function callGeminiEndpoint(
 
   const signal =
     typeof AbortSignal !== "undefined" && typeof AbortSignal.timeout === "function"
-      ? AbortSignal.timeout(25_000)
+      ? AbortSignal.timeout(45_000)
       : undefined;
 
   const requestBody = trimmedKey ? payload : { ...payload, model };
