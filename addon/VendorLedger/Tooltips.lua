@@ -71,8 +71,19 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink, data)
   local rare = ns.Data and ns.Data.RareSpawnsById and ns.Data.RareSpawnsById[itemId] or nil
   local vendor = ns.Data and ns.Data.Vendors and ns.Data.Vendors[itemId] or nil
   local sellback = ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId) or ns:GetItemSellPrice(itemId)
+  local slotCount, slotBound, slotQuality
+  if ns.AnalyzeItemExit then
+    slotCount, slotBound, slotQuality = detectTooltipSlotContext(tooltip, itemId, data)
+  end
+  if slotQuality == nil then
+    local getInfo = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+    if getInfo then
+      local _, _, q = getInfo(itemLink or itemId)
+      slotQuality = q
+    end
+  end
   local deValue, deMeta = nil, nil
-  if ns.GetDisenchantPrice then
+  if ns.GetDisenchantPrice and (slotQuality == nil or slotQuality >= 2) then
     deValue, deMeta = ns:GetDisenchantPrice(itemId, itemLink)
   end
   local ppNeed = ns.GetProfPlannerNeedForItem and ns:GetProfPlannerNeedForItem(itemId) or nil
@@ -161,8 +172,7 @@ local function appendVendorLedgerLines(tooltip, itemId, itemLink, data)
 
   -- Instant Bag/Bank Verdict: tells you right away whether to SELL ON AH, DISENCHANT, VENDOR IT, or KEEP!
   if ns.AnalyzeItemExit then
-    local slotCount, slotBound, slotQuality = detectTooltipSlotContext(tooltip, itemId, data)
-    local verdictInfo = ns:AnalyzeItemExit(itemId, slotCount, slotBound, slotQuality, itemLink)
+    local verdictInfo = ns:AnalyzeItemExit(itemId, slotCount or 1, slotBound == true, slotQuality, itemLink)
     if verdictInfo then
       ensureHeader()
       tooltip:AddDoubleLine("Verdict: " .. verdictInfo.badge, "|cffc5cbd6" .. verdictInfo.reason .. "|r")

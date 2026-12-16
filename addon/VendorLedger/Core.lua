@@ -73,10 +73,13 @@ local function isAuctionatorStandIn(addon)
   return type(addon) == "table" and rawget(addon, "ForeverForgeStandIn") == true
 end
 
-function ns:GetAHPrice(itemId, itemLink)
-  if type(itemId) ~= "number" or itemId <= 0 then
-    return nil, nil, nil
-  end
+local ahPriceCache = {}
+
+function ns:InvalidatePriceCache()
+  ahPriceCache = {}
+end
+
+local function computeAHPrice(itemId, itemLink)
   local variant = isVariantLink(itemId, itemLink)
 
   -- 1. ForeverForge_Auction live market/floor API (supports exact random suffixes).
@@ -163,6 +166,21 @@ function ns:GetAHPrice(itemId, itemLink)
     end
   end
   return nil, nil, nil
+end
+
+function ns:GetAHPrice(itemId, itemLink)
+  if type(itemId) ~= "number" or itemId <= 0 then
+    return nil, nil, nil
+  end
+  local cacheKey = itemLink or itemId
+  local now = GetTime()
+  local cached = ahPriceCache[cacheKey]
+  if cached and (now - cached.at) < 30 then
+    return cached.p, cached.s, cached.a
+  end
+  local p, s, a = computeAHPrice(itemId, itemLink)
+  ahPriceCache[cacheKey] = { p = p, s = s, a = a, at = now }
+  return p, s, a
 end
 
 function ns:GetPriceSourceName()

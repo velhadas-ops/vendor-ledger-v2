@@ -133,18 +133,27 @@ function ns:InvalidateInventoryCache()
   itemPriceCache = {}
   itemPriceCacheGen = itemPriceCacheGen + 1
   ns._vlCacheGen = itemPriceCacheGen
+  if ns.InvalidatePriceCache then ns:InvalidatePriceCache() end
 end
 ns._vlCacheGen = itemPriceCacheGen
 
-local function getCachedItemEconomics(itemId, knownQuality, itemLink)
+local function getCachedItemEconomics(itemId, knownQuality, itemLink, needAH)
   local now = GetTime()
   local cacheKey = itemLink or itemId
   local c = itemPriceCache[cacheKey]
-  if c and (now - c.at) < 30 then
-    if type(knownQuality) == "number" and c.quality ~= knownQuality then
-      c.quality = knownQuality
+  if c then
+    local ttl = c.hasInfo and 30 or 5
+    if (now - c.at) < ttl then
+      if type(knownQuality) == "number" and c.quality ~= knownQuality then
+        c.quality = knownQuality
+      end
+      local wantAH = (needAH ~= false) and (c.quality ~= 0)
+      if wantAH and not c.ahChecked then
+        c.ahPrice, c.ahSource, c.ahAgeDays = ns:GetAHPrice(itemId, itemLink)
+        c.ahChecked = true
+      end
+      return c
     end
-    return c
   end
 
   local name, quality, classID, subClassID, hasInfo = getItemDetails(itemId, itemLink)
@@ -152,7 +161,11 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
 
   local sellback = (ns.GetBestSellbackPrice and ns:GetBestSellbackPrice(itemId))
     or (ns.GetItemSellPrice and ns:GetItemSellPrice(itemId)) or 0
-  local ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
+  local wantAH = (needAH ~= false) and (quality ~= 0)
+  local ahPrice, ahSource, ahAgeDays = nil, nil, nil
+  if wantAH then
+    ahPrice, ahSource, ahAgeDays = ns:GetAHPrice(itemId, itemLink)
+  end
   local deValue, deMeta = nil, nil
   if quality and quality >= 2 and ns.GetDisenchantPrice then
     deValue, deMeta = ns:GetDisenchantPrice(itemId, itemLink)
@@ -164,17 +177,17 @@ local function getCachedItemEconomics(itemId, knownQuality, itemLink)
     quality = quality,
     classID = classID,
     subClassID = subClassID,
+    hasInfo = hasInfo,
     sellback = sellback,
     ahPrice = ahPrice,
     ahSource = ahSource,
     ahAgeDays = ahAgeDays,
+    ahChecked = wantAH,
     deValue = deValue,
     deSalvager = deMeta and deMeta.salvager or false,
     at = now
   }
-  if hasInfo then
-    itemPriceCache[cacheKey] = c
-  end
+  itemPriceCache[cacheKey] = c
   return c
 end
 
@@ -184,7 +197,8 @@ function ns:AnalyzeItemExit(itemId, count, isBound, knownQuality, itemLink)
   if type(itemId) ~= "number" or itemId <= 0 then return nil end
   count = math.max(1, tonumber(count) or 1)
 
-  local eco = getCachedItemEconomics(itemId, knownQuality, itemLink)
+  local needAH = (not isBound) and (knownQuality ~= 0)
+  local eco = getCachedItemEconomics(itemId, knownQuality, itemLink, needAH)
   local name = eco.name
   local quality = eco.quality
   local classID = eco.classID

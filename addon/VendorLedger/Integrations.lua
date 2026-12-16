@@ -534,6 +534,10 @@ function ns:InitIntegrations()
     ppNeedCacheAt = 0
     sellbackCache = nil
     sellbackCacheAt = 0
-    if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+    if ns.InvalidateInventoryCache then
+      ns:InvalidateInventoryCache()
+    elseif ns.InvalidatePriceCache then
+      ns:InvalidatePriceCache()
+    end
   end)
 end

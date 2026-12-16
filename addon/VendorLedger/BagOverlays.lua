@@ -230,6 +230,15 @@ local function updateBagBrotherButton(button)
     hideOverlay(button)
     return
   end
+  local count = info.stackCount or 1
+  local isBound = info.isBound == true
+  local fastKey = tostring(info.hyperlink or info.itemID) .. ":" .. tostring(count) .. ":" .. (isBound and "1" or "0") .. ":" .. tostring(info.quality or "") .. ":" .. tostring(ns._vlCacheGen or 1)
+  if button._vlKey == fastKey and button._vlOverlay then
+    if not overlayTicker and button.IsVisible and button:IsVisible() then
+      ensureOverlayTicker()
+    end
+    return
+  end
   local bag = button.bag or (button.GetBag and button:GetBag())
   local slot = button.GetID and button:GetID()
   if bag ~= nil and slot ~= nil and ns.IsBagSlotQuestItem and ns:IsBagSlotQuestItem(bag, slot) then
@@ -239,8 +248,8 @@ local function updateBagBrotherButton(button)
   ns:ApplyBagSlotOverlay(
     button,
     info.itemID,
-    info.stackCount or 1,
-    info.isBound == true,
+    count,
+    isBound,
     info.quality,
     info.hasNoValue == true,
     info.hyperlink
@@ -307,6 +316,7 @@ function ns:RefreshAllBagOverlays(forceFullRedraw)
       local BB = rawget(_G, addonName)
       if type(BB) == "table" and BB.Frames and type(BB.Frames.Update) == "function" then
         pcall(BB.Frames.Update, BB.Frames)
+        break
       end
     end
   end
