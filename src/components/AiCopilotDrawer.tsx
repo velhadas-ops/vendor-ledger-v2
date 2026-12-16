@@ -379,7 +379,7 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
       }
     : hasProxy
       ? {
-          label: "Vercel Proxy Active",
+          label: "Gemini AI Live",
           cls: "bg-[#7fd693]/12 border-[#7fd693]/38 text-[#8fe2a3]",
           dot: "bg-[#7fd693]"
         }
@@ -511,8 +511,8 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
             <div className="space-y-1">
               <label htmlFor="copilot-api-key" className="block text-[11px] text-[#978a73]">
                 {hasProxy
-                  ? "Optional personal Google AI Studio Key (Vercel proxy already active)"
-                  : "Built-in Local Mode active ($0, instant). Optionally add a free Google AI Studio key:"}
+                  ? "Shared Gemini AI proxy is live for all visitors (key stored server-side only). Optional: paste your own Google AI Studio key to override."
+                  : "Built-in Local Mode active ($0, instant). Set GEMINI_API_KEY in Vercel Environment Variables for shared Gemini AI, or paste a personal local-only key below:"}
               </label>
               {!hasBrowserKey && proxyStatus?.status === "unconfigured" && (
                 <div className="text-[10.5px] text-[#c9a36b] font-ui">
@@ -536,7 +536,7 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
                       handleSaveKey();
                     }
                   }}
-                  placeholder={hasProxy ? "Optional (Vercel proxy is active)" : "AIza..."}
+                  placeholder={hasProxy ? "Optional (Shared Gemini AI is live)" : "AIza..."}
                   autoComplete="off"
                   className="fv-input flex-1 min-w-0 font-mono-num text-[11.5px]"
                 />
@@ -592,7 +592,9 @@ export function AiCopilotDrawer({ open, onClose, ctx }: AiCopilotDrawerProps) {
                   Live EU PvP Market Intelligence
                 </div>
                 <p className="text-xs text-[#cdbfa7] leading-relaxed">
-                  Ask for material prices, flips, Craft → DE shuffles, Blackwater arbitrage, underpriced BoE snipes, or open any desk instantly — works right now in Built-in Local Mode ($0, no API key needed).
+                  {hasBrowserKey || hasProxy
+                    ? "Ask for material prices, flips, Craft → DE shuffles, Blackwater arbitrage, underpriced BoE snipes, or open any desk — switch Gemini models anytime in ⚙️ Settings."
+                    : "Ask for material prices, flips, Craft → DE shuffles, Blackwater arbitrage, underpriced BoE snipes, or open any desk instantly — works right now in Built-in Local Mode ($0, no API key needed)."}
                 </p>
               </div>
 

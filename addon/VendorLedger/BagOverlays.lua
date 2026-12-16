@@ -18,6 +18,47 @@ local _, ns = ...
 local C = C_Container
 local hookedBagAddons = {}
 local overlayRegistry = setmetatable({}, { __mode = "k" })
+local overlayTicker = nil
+
+local function hasVisibleOverlayOrBagsTab()
+  for btn in pairs(overlayRegistry) do
+    if btn.IsVisible and btn:IsVisible() then return true end
+  end
+  local curTab = (ns.GetActiveTab and ns:GetActiveTab()) or ns.activeTab
+  return (ns.mainFrame and ns.mainFrame:IsShown() and curTab == "bags") or false
+end
+
+local function stopOverlayTicker()
+  if overlayTicker and overlayTicker.Cancel then
+    overlayTicker:Cancel()
+  end
+  overlayTicker = nil
+end
+
+local function ensureOverlayTicker()
+  if overlayTicker or not (C_Timer and C_Timer.NewTicker) then return end
+  if not hasVisibleOverlayOrBagsTab() then return end
+  overlayTicker = C_Timer.NewTicker(30, function()
+    if InCombatLockdown and InCombatLockdown() then return end
+    local visible = false
+    for btn in pairs(overlayRegistry) do
+      if btn.IsVisible and btn:IsVisible() then visible = true break end
+    end
+    local curTab = (ns.GetActiveTab and ns:GetActiveTab()) or ns.activeTab
+    local bagsTabOpen = ns.mainFrame and ns.mainFrame:IsShown() and curTab == "bags"
+    if not visible and not bagsTabOpen then
+      stopOverlayTicker()
+      return
+    end
+    if visible then
+      if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
+      ns:RefreshAllBagOverlays(true)
+    end
+    if bagsTabOpen and ns.RefreshBagsTab then
+      ns:RefreshBagsTab()
+    end
+  end)
+end
 
 local function getOrCreateSlotOverlay(button)
   if not button then return nil end
@@ -84,6 +125,9 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
   -- Fast skip if this exact button already rendered this exact item+stack+cache generation
   local key = tostring(itemLink or itemId) .. ":" .. tostring(count or 1) .. ":" .. (isBound and "1" or "0") .. ":" .. tostring(quality or "") .. ":" .. tostring(ns._vlCacheGen or 1)
   if button._vlKey == key and button._vlOverlay then
+    if not overlayTicker and button.IsVisible and button:IsVisible() then
+      ensureOverlayTicker()
+    end
     return
   end
   button._vlKey = key
@@ -96,6 +140,9 @@ function ns:ApplyBagSlotOverlay(button, itemId, count, isBound, quality, hasNoVa
 
   local ov = getOrCreateSlotOverlay(button)
   if not ov then return end
+  if button.IsVisible and button:IsVisible() then
+    ensureOverlayTicker()
+  end
 
   if info.verdict == "AH" then
     local goldTier = info.ahPrice and info.ahPrice >= 10000
@@ -290,26 +337,6 @@ end
 function ns:InitBagOverlays()
   hookBagBrother()
 
-  -- Auctionator can finish a scan while bags remain open. Its database and our
-  -- 30-second economics cache must be checked again even if the AH stays open.
-  if C_Timer and C_Timer.NewTicker then
-    C_Timer.NewTicker(30, function()
-      if InCombatLockdown and InCombatLockdown() then return end
-      local visible = false
-      for btn in pairs(overlayRegistry) do
-        if btn:IsVisible() then visible = true break end
-      end
-      if visible then
-        if ns.InvalidateInventoryCache then ns:InvalidateInventoryCache() end
-        ns:RefreshAllBagOverlays(true)
-      end
-      local curTab = (ns.GetActiveTab and ns:GetActiveTab()) or ns.activeTab
-      if ns.mainFrame and ns.mainFrame:IsShown() and curTab == "bags" and ns.RefreshBagsTab then
-        ns:RefreshBagsTab()
-      end
-    end)
-  end
-
   -- Blizzard Classic ContainerFrame_Update
   if ContainerFrame_Update then
     hooksecurefunc("ContainerFrame_Update", updateBlizzardContainerFrame)
@@ -348,6 +375,7 @@ function ns:InitBagOverlays()
       -- Refresh overlays once after AH scan/closing so new prices show up
       C_Timer.After(0.5, function()
         ns:RefreshAllBagOverlays(true)
+        ensureOverlayTicker()
       end)
     end
   end)

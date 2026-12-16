@@ -3,9 +3,11 @@ import geminiHandler from "../api/gemini.mjs";
 import { fetchAhPriceEuPvpHordeResult } from "../src/domain/ahprice.ts";
 import {
   GEMINI_TOOL_DECLARATIONS,
+  VERCEL_GEMINI_PROXY_URL,
   checkProxyStatus,
   executeCopilotTool,
   formatCopperPlain,
+  resolveGeminiProxyUrl,
   runCopilotTurn,
   runLocalCopilotTurn,
   type CopilotContext
@@ -932,14 +934,14 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       history: [],
       userText: "Best fast flips right now",
       ctx,
-      model: "gemini-2.5-flash",
+      model: "gemini-3.8-flash",
       useProxy: true,
       fetchImpl: fetchMock
     });
 
     expect(calls).toHaveLength(2);
     expect(calls[0].url).toBe("/api/gemini");
-    expect(calls[0].body.model).toBe("gemini-2.5-flash");
+    expect(calls[0].body.model).toBe("gemini-3.8-flash");
 
     const round2Contents = calls[1].body.contents as Array<{ role: string; parts: Array<Record<string, unknown>> }>;
     expect(round2Contents).toHaveLength(3);
@@ -999,14 +1001,14 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       history: [{ id: "1", role: "user", text: "hi" }],
       userText: "Top BW to Horde arb",
       ctx,
-      model: "gemini-2.5-pro",
+      model: "gemini-3.1-pro-preview",
       apiKey: "AIzaSecretKey",
       useProxy: false,
       fetchImpl: fetchMock
     });
 
     expect(calls[0].url).toBe(
-      "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-pro:generateContent"
+      "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-pro-preview:generateContent"
     );
     expect(calls[0].headers["x-goog-api-key"]).toBe("AIzaSecretKey");
     expect(calls[0].hasSignal).toBe(true);
@@ -1024,7 +1026,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         useProxy: false,
         fetchImpl: unusedFetch
       })
@@ -1040,7 +1042,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         apiKey: "bad-key",
         useProxy: false,
         fetchImpl: errorFetch
@@ -1056,17 +1058,23 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         useProxy: true,
         fetchImpl: htmlErrorFetch
       })
     ).rejects.toThrow("Gemini request failed (HTTP 502)");
   });
 
+  it("resolveGeminiProxyUrl routes GitHub Pages visitors to Vercel proxy and keeps same-origin elsewhere", () => {
+    expect(resolveGeminiProxyUrl("velhadas-ops.github.io")).toBe(VERCEL_GEMINI_PROXY_URL);
+    expect(resolveGeminiProxyUrl("vendor-ledger-v2.vercel.app")).toBe("/api/gemini");
+    expect(resolveGeminiProxyUrl("localhost")).toBe("/api/gemini");
+  });
+
   it("checkProxyStatus parses healthy responses and preserves distinct failure/unconfigured states", async () => {
     const okFetch: typeof fetch = vi.fn(async () =>
       new Response(
-        JSON.stringify({ ok: true, configured: true, defaultModel: "gemini-2.5-flash" }),
+        JSON.stringify({ ok: true, configured: true, defaultModel: "gemini-3.8-flash" }),
         { status: 200 }
       )
     ) as unknown as typeof fetch;
@@ -1074,12 +1082,12 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       available: true,
       configured: true,
       status: "ready",
-      defaultModel: "gemini-2.5-flash"
+      defaultModel: "gemini-3.8-flash"
     });
 
     const unconfiguredFetch: typeof fetch = vi.fn(async () =>
       new Response(
-        JSON.stringify({ ok: true, configured: false, defaultModel: "gemini-2.5-flash" }),
+        JSON.stringify({ ok: true, configured: false, defaultModel: "gemini-3.8-flash" }),
         { status: 200 }
       )
     ) as unknown as typeof fetch;
@@ -1087,7 +1095,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       available: true,
       configured: false,
       status: "unconfigured",
-      defaultModel: "gemini-2.5-flash"
+      defaultModel: "gemini-3.8-flash"
     });
 
     const htmlFallbackFetch: typeof fetch = vi.fn(async () =>
@@ -1278,7 +1286,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         useProxy: true,
         fetchImpl: spaFallbackFetch
       })
@@ -1298,7 +1306,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         useProxy: true,
         fetchImpl: safetyFinishFetch
       })
@@ -1319,7 +1327,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         history: [],
         userText: "Best flips",
         ctx,
-        model: "gemini-2.5-flash",
+        model: "gemini-3.8-flash",
         useProxy: true,
         fetchImpl: promptBlockFetch
       })
@@ -1422,6 +1430,12 @@ describe("runCopilotTurn & checkProxyStatus", () => {
       );
       expect(badPreflight.statusCode).toBe(403);
 
+      // 0b. GET returns configured status and active defaultModel ("gemini-3.8-flash")
+      const getRes = makeRes();
+      await geminiHandler({ method: "GET", headers: { host: "vendor-ledger-v2.vercel.app" } }, getRes);
+      expect(getRes.statusCode).toBe(200);
+      expect(getRes.json()).toEqual({ ok: true, configured: true, defaultModel: "gemini-3.8-flash" });
+
       // 1. Disallowed origin -> 403
       const badOriginRes = makeRes();
       await geminiHandler(
@@ -1467,6 +1481,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
           headers: { host: "localhost:3000" },
           socket: { remoteAddress: "10.0.0.55" },
           body: JSON.stringify({
+            model: "gemini-2.5-flash", // deprecated model must fall back to gemini-3.8-flash
             contents: [{ role: "user", parts: [{ text: "hi" }] }],
             tools: [{ functionDeclarations: [{ name: "search_items" }] }]
           })
@@ -1474,7 +1489,7 @@ describe("runCopilotTurn & checkProxyStatus", () => {
         errRes
       );
       expect(seenUrl).toBe(
-        "https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent"
+        "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent"
       );
       expect(seenHeaderKey).toBe("AIzaTestProxySecret123456");
       expect(errRes.statusCode).toBe(502);

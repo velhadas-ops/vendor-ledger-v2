@@ -30,14 +30,24 @@ import type {
 
 export const GEMINI_KEY_STORAGE = "vl_gemini_api_key";
 export const GEMINI_MODEL_STORAGE = "vl_gemini_model";
+export const VERCEL_GEMINI_PROXY_URL = "https://vendor-ledger-v2.vercel.app/api/gemini";
 
 export const COPILOT_MODELS = [
-  { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash (Fast)" },
-  { id: "gemini-2.5-flash-lite", label: "Gemini 2.5 Flash-Lite" },
-  { id: "gemini-2.5-pro", label: "Gemini 2.5 Pro (Deep)" }
+  { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Default · Free Tier)" },
+  { id: "gemini-3.5-flash-lite", label: "Gemini 3.5 Flash-Lite (Fast · Free Tier)" },
+  { id: "gemini-3.1-pro-preview", label: "Gemini 3.1 Pro Preview (Deep)" }
 ] as const;
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]["id"];
+
+export function resolveGeminiProxyUrl(hostname?: string): string {
+  const host = (
+    hostname ?? (typeof window !== "undefined" ? window.location.hostname : "")
+  )
+    .trim()
+    .toLowerCase();
+  return host === "velhadas-ops.github.io" ? VERCEL_GEMINI_PROXY_URL : "/api/gemini";
+}
 
 export interface CopilotAction {
   label: string;
@@ -802,9 +812,12 @@ export function executeCopilotTool(
   return { result: { error: `Unknown tool: ${name}` } };
 }
 
-export async function checkProxyStatus(fetchImpl: typeof fetch = fetch): Promise<ProxyStatus> {
+export async function checkProxyStatus(
+  fetchImpl: typeof fetch = fetch,
+  proxyUrl: string = resolveGeminiProxyUrl()
+): Promise<ProxyStatus> {
   try {
-    const res = await fetchImpl("/api/gemini", { cache: "no-store" });
+    const res = await fetchImpl(proxyUrl, { cache: "no-store" });
     if (!res.ok) {
       return {
         available: false,
@@ -928,13 +941,14 @@ async function callGeminiEndpoint(
   model: CopilotModelId,
   apiKey: string | undefined,
   useProxy: boolean,
-  fetchImpl: typeof fetch
+  fetchImpl: typeof fetch,
+  proxyUrl: string = resolveGeminiProxyUrl()
 ): Promise<GeminiApiResponse> {
   const trimmedKey = apiKey?.trim();
   const endpoint = trimmedKey
     ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
     : useProxy
-      ? "/api/gemini"
+      ? proxyUrl
       : null;
 
   if (!endpoint) {
