@@ -30,7 +30,6 @@ import type {
 
 export const GEMINI_KEY_STORAGE = "vl_gemini_api_key";
 export const GEMINI_MODEL_STORAGE = "vl_gemini_model";
-export const VERCEL_GEMINI_PROXY_URL = "https://vendor-ledger-v2.vercel.app/api/gemini";
 
 export const COPILOT_MODELS = [
   { id: "gemini-3.8-flash", label: "Gemini 3.8 Flash (Default · Free Tier)" },
@@ -39,15 +38,6 @@ export const COPILOT_MODELS = [
 ] as const;
 
 export type CopilotModelId = (typeof COPILOT_MODELS)[number]["id"];
-
-export function resolveGeminiProxyUrl(hostname?: string): string {
-  const host = (
-    hostname ?? (typeof window !== "undefined" ? window.location.hostname : "")
-  )
-    .trim()
-    .toLowerCase();
-  return host === "velhadas-ops.github.io" ? VERCEL_GEMINI_PROXY_URL : "/api/gemini";
-}
 
 export interface CopilotAction {
   label: string;
@@ -812,12 +802,9 @@ export function executeCopilotTool(
   return { result: { error: `Unknown tool: ${name}` } };
 }
 
-export async function checkProxyStatus(
-  fetchImpl: typeof fetch = fetch,
-  proxyUrl: string = resolveGeminiProxyUrl()
-): Promise<ProxyStatus> {
+export async function checkProxyStatus(fetchImpl: typeof fetch = fetch): Promise<ProxyStatus> {
   try {
-    const res = await fetchImpl(proxyUrl, { cache: "no-store" });
+    const res = await fetchImpl("/api/gemini", { cache: "no-store" });
     if (!res.ok) {
       return {
         available: false,
@@ -941,14 +928,13 @@ async function callGeminiEndpoint(
   model: CopilotModelId,
   apiKey: string | undefined,
   useProxy: boolean,
-  fetchImpl: typeof fetch,
-  proxyUrl: string = resolveGeminiProxyUrl()
+  fetchImpl: typeof fetch
 ): Promise<GeminiApiResponse> {
   const trimmedKey = apiKey?.trim();
   const endpoint = trimmedKey
     ? `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`
     : useProxy
-      ? proxyUrl
+      ? "/api/gemini"
       : null;
 
   if (!endpoint) {

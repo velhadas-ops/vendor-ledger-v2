@@ -3,11 +3,9 @@ import geminiHandler from "../api/gemini.mjs";
 import { fetchAhPriceEuPvpHordeResult } from "../src/domain/ahprice.ts";
 import {
   GEMINI_TOOL_DECLARATIONS,
-  VERCEL_GEMINI_PROXY_URL,
   checkProxyStatus,
   executeCopilotTool,
   formatCopperPlain,
-  resolveGeminiProxyUrl,
   runCopilotTurn,
   runLocalCopilotTurn,
   type CopilotContext
@@ -1065,12 +1063,6 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     ).rejects.toThrow("Gemini request failed (HTTP 502)");
   });
 
-  it("resolveGeminiProxyUrl routes GitHub Pages visitors to Vercel proxy and keeps same-origin elsewhere", () => {
-    expect(resolveGeminiProxyUrl("velhadas-ops.github.io")).toBe(VERCEL_GEMINI_PROXY_URL);
-    expect(resolveGeminiProxyUrl("vendor-ledger-v2.vercel.app")).toBe("/api/gemini");
-    expect(resolveGeminiProxyUrl("localhost")).toBe("/api/gemini");
-  });
-
   it("checkProxyStatus parses healthy responses and preserves distinct failure/unconfigured states", async () => {
     const okFetch: typeof fetch = vi.fn(async () =>
       new Response(
@@ -1407,18 +1399,28 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     nodeProcess.env.GEMINI_API_KEY = "AIzaTestProxySecret123456";
 
     try {
-      // 0. OPTIONS CORS preflight: allowed origin -> 204 + headers; disallowed origin -> 403
+      // 0. OPTIONS CORS preflight: allowed Vercel origin -> 204 + headers; GitHub Pages & evil origin -> 403
       const okPreflight = makeRes();
+      await geminiHandler(
+        {
+          method: "OPTIONS",
+          headers: { origin: "https://vendor-ledger-v2-exp.vercel.app", host: "vendor-ledger-v2.vercel.app" }
+        },
+        okPreflight
+      );
+      expect(okPreflight.statusCode).toBe(204);
+      expect(okPreflight.headers["access-control-allow-origin"]).toBe("https://vendor-ledger-v2-exp.vercel.app");
+      expect(okPreflight.headers["access-control-allow-methods"]).toContain("POST");
+
+      const ghPagesPreflight = makeRes();
       await geminiHandler(
         {
           method: "OPTIONS",
           headers: { origin: "https://velhadas-ops.github.io", host: "vendor-ledger-v2.vercel.app" }
         },
-        okPreflight
+        ghPagesPreflight
       );
-      expect(okPreflight.statusCode).toBe(204);
-      expect(okPreflight.headers["access-control-allow-origin"]).toBe("https://velhadas-ops.github.io");
-      expect(okPreflight.headers["access-control-allow-methods"]).toContain("POST");
+      expect(ghPagesPreflight.statusCode).toBe(403);
 
       const badPreflight = makeRes();
       await geminiHandler(

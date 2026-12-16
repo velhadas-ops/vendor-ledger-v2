@@ -17,7 +17,6 @@ function isAllowedHostname(hostname) {
   return (
     h === "localhost" ||
     h === "127.0.0.1" ||
-    h === "velhadas-ops.github.io" ||
     /^vendor-ledger-v2[^.]*\.vercel\.app$/i.test(h)
   );
 }
