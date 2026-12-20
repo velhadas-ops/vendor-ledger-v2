@@ -6,7 +6,7 @@ local _, ns = ...
 -- Zero AH UI clutter, zero full-DB scanning, zero shopping list side effects.
 -- Purely feeds O(1) read-only data into BagOverlays, Inventory, Tooltips,
 -- and Merchant highlights:
---   * ForeverForge_Auction Market & Auctionator v1 read-only price/DE lookup
+--   * Ledger Sniper / ForeverForge Horde-only material prices for DE
 --   * Classic / WoW Forever DE brackets with Arcane Salvager (+0.5 Dust/Essence)
 --   * ProfPlannerDB.needs O(1) cached map (protects leveling mats as KEEP/RT)
 --   * Cache invalidation when Auction House closes after a scan
@@ -89,17 +89,18 @@ for _, id in pairs(DE_SHARD) do
   DE_SHARD_IDS[id] = true
 end
 
-local ESSENCE_PAIR = {}
-for _, pair in ipairs({
+local DE_MIN_UNITS = {}
+for _, id in pairs(DE_DUST) do DE_MIN_UNITS[id] = 3 end
+for _, id in pairs(DE_ESSENCE) do DE_MIN_UNITS[id] = 2 end
+for _, id in pairs(DE_SHARD) do DE_MIN_UNITS[id] = 1 end
+
+local ESSENCE_PAIRS = {
   { DE_ESSENCE.lmagic, DE_ESSENCE.gmagic },
   { DE_ESSENCE.lastral, DE_ESSENCE.gastral },
   { DE_ESSENCE.lmystic, DE_ESSENCE.gmystic },
   { DE_ESSENCE.lnether, DE_ESSENCE.gnether },
   { DE_ESSENCE.leternal, DE_ESSENCE.geternal },
-}) do
-  ESSENCE_PAIR[pair[1]] = { pair[2], 1 / 3 }
-  ESSENCE_PAIR[pair[2]] = { pair[1], 3 }
-end
+}
 
 -- Exact Classic / WoW Forever green DE brackets:
 -- { upperIlvl, { dustId, min, max }, { essId, min, max }, { shardId, min, max } or nil, armorDustPct, armorEssPct, armorShardPct }
@@ -177,66 +178,82 @@ local function getForgeHordeBook(forge)
   return nil
 end
 
-local function isForgeNeutralBookOpen()
-  local ffMarket = ForeverForgeAuction and ForeverForgeAuction.Market
-  if not (ffMarket and ffMarket.Book) then return false end
-  local ok, book = pcall(ffMarket.Book)
-  return ok and type(book) == "table" and book.neutral == true
+local HORDE_MAX_AGE = 86400
+local deCache
+
+local function positiveInt(n)
+  return type(n) == "number" and n > 0 and n < math.huge and n == math.floor(n)
 end
 
-local function getDirectHordeMaterialPrice(matId)
-  local nowSec = time and time() or 0
-  local best, bestAt = nil, 0
+local function fresh(at, now)
+  return positiveInt(at) and at <= now and now - at < HORDE_MAX_AGE
+end
 
-  -- 1. Fresh LedgerSniper saved Horde city quote (< 60m old).
-  local lsScan = type(LedgerSniperDB) == "table" and LedgerSniperDB.hordeScan or nil
-  if type(lsScan) == "table" and lsScan.market == "EU-PvP-Horde" and type(lsScan.items) == "table"
-     and type(lsScan.at) == "number" and lsScan.at <= nowSec and (nowSec - lsScan.at) < 3600 then
-    local row = lsScan.items[matId] or lsScan.items[tostring(matId)]
-    if type(row) == "table" and type(row.price) == "number" and row.price > 0 then
-      best, bestAt = math.floor(row.price + 0.5), lsScan.at
+-- Match Ledger Sniper. Only visit the 24 material IDs. The active AH,
+-- Auctionator imports and shared timestamps cannot establish Horde resale.
+local function readMaterials(items, at, isForge)
+  local prices, count = {}, 0
+  for id, minimum in pairs(DE_MIN_UNITS) do
+    local row = items[tostring(id)] or items[id]
+    if type(row) == "table" then
+      local price, units
+      if isForge then
+        if row.cheapAt == at then price, units = row.cheapRate, row.cheap end
+        if not row.src and row.t == at and positiveInt(row.low) then
+          price = positiveInt(price) and math.min(price, row.low) or row.low
+          units = units or row.qty
+        end
+      else
+        price, units = row.price, row.units
+      end
+      if positiveInt(price) and positiveInt(units) and units >= minimum then
+        prices[id] = price
+        count = count + 1
+      end
     end
   end
+  return prices, count
+end
 
-  -- 2. Explicit ForeverForge Horde book (never the active Neutral book).
+local function hordeMaterials()
+  if not GetCurrentRegion or GetCurrentRegion() ~= 3 or not UnitFactionGroup
+      or UnitFactionGroup("player") ~= "Horde" then return nil end
+  local rules = Enum and Enum.GameRule
+  if C_GameRules and C_GameRules.IsGameRuleActive and rules and rules.PvPRuleset then
+    if not C_GameRules.IsGameRuleActive(rules.PvPRuleset)
+        or (rules.RPRuleset and C_GameRules.IsGameRuleActive(rules.RPRuleset)) then return nil end
+  end
+  local now = time()
+  local saved = type(LedgerSniperDB) == "table" and LedgerSniperDB.hordeScan
+  if type(saved) ~= "table" or saved.market ~= "EU-PvP-Horde" or type(saved.items) ~= "table"
+      or not fresh(saved.at, now) then saved = nil end
   local book = getForgeHordeBook(ForeverForgeAuction)
-  if book then
-    local e = book.items[tostring(matId)] or book.items[matId]
-    if type(e) == "table" then
-      local p, t = nil, nil
-      if type(book.ownFull) == "number" and book.ownFull > 0 and e.cheapAt == book.ownFull
-         and type(e.cheapRate) == "number" and e.cheapRate > 0 then
-        p, t = e.cheapRate, book.ownFull
-      elseif not e.src and type(e.low) == "number" and e.low > 0 and type(e.t) == "number" and e.t > 0 then
-        p, t = e.low, e.t
-      end
-      if p and t and t <= nowSec and math.floor(math.max(0, nowSec - t) / 86400) <= 1 and t >= bestAt then
-        best, bestAt = math.floor(p + 0.5), t
-      end
-    end
+  if book and not fresh(book.ownFull, now) then book = nil end
+  if not saved and not book then return nil end
+  local cityAt, forgeAt = saved and saved.at or 0, book and book.ownFull or 0
+  local cityItems, forgeItems = saved and saved.items, book and book.items
+  if deCache and deCache.cityItems == cityItems and deCache.forgeItems == forgeItems
+      and deCache.cityAt == cityAt and deCache.forgeAt == forgeAt then
+    return deCache.prices
   end
 
-  if best and best > 0 then return best end
-
-  -- 3. Only fall back to generic GetAHPrice when NOT standing at a Neutral/Blackwater book.
-  if not isForgeNeutralBookOpen() then
-    local p = ns:GetAHPrice(matId)
-    if p and p > 0 then return p end
+  -- Use the newest complete snapshot. If both are partial, keep the one
+  -- with more usable rows. Never fill gaps from a different snapshot.
+  local prices, count = {}, 0
+  if cityItems then prices, count = readMaterials(cityItems, cityAt, false) end
+  if forgeItems and (count < 12 or forgeAt >= cityAt) then
+    local other, otherCount = readMaterials(forgeItems, forgeAt, true)
+    if (forgeAt >= cityAt and (otherCount >= 12 or otherCount >= count))
+        or (count < 12 and otherCount > count) then prices = other end
   end
-  return nil
-end
-
-local function getMaterialAHPrice(matId)
-  local p = getDirectHordeMaterialPrice(matId)
-  if p and p > 0 then return p end
-  local pair = ESSENCE_PAIR[matId]
-  if pair then
-    local alt = getDirectHordeMaterialPrice(pair[1])
-    if alt and alt > 0 then
-      return math.floor(alt * pair[2] + 0.5)
-    end
+  for _, pair in ipairs(ESSENCE_PAIRS) do
+    local lesser, greater = pair[1], pair[2]
+    local l, g = prices[lesser], prices[greater]
+    if g then prices[lesser] = math.min(l or math.huge, math.floor(g / 3)) end
+    if l then prices[greater] = math.min(g or math.huge, l * 3) end
   end
-  return nil
+  deCache = { cityItems = cityItems, forgeItems = forgeItems, cityAt = cityAt, forgeAt = forgeAt, prices = prices }
+  return prices
 end
 
 local function findBracketRow(rows, ilvl, ownUpper)
@@ -329,50 +346,23 @@ function ns:GetDisenchantPrice(itemId, itemLink)
 
   local salvagerOn = ns:IsArcaneSalvagerEnabled()
   local outcomes, canDE = getBracketOutcomes(itemId, itemLink)
-  if not canDE then
+  if not canDE or not outcomes then
     return nil, nil
   end
 
-  if outcomes then
-    local ev = 0
-    local missingPrice = false
-    for _, o in ipairs(outcomes) do
-      local pct, matId, minQ, maxQ = o[1], o[2], o[3], o[4]
-      if pct > 0 then
-        local matPrice = getMaterialAHPrice(matId)
-        if not matPrice or matPrice <= 0 then
-          missingPrice = true
-          break
-        end
-        local baseMean = (minQ + maxQ) / 2
-        local bonus = (salvagerOn and not DE_SHARD_IDS[matId]) and 0.5 or 0
-        ev = ev + (pct / 100) * (baseMean + bonus) * (matPrice * 0.95)
-      end
-    end
-    if not missingPrice and ev > 0 then
-      return math.floor(ev + 0.5), { salvager = salvagerOn, source = "brackets" }
+  local prices = hordeMaterials()
+  if not prices then return nil, nil end
+  local gross = 0
+  for _, o in ipairs(outcomes) do
+    local pct, matId, minQ, maxQ = o[1], o[2], o[3], o[4]
+    if pct > 0 then
+      local matPrice = prices[matId]
+      if not matPrice or matPrice <= 0 then return nil, nil end
+      local bonus = (salvagerOn and not DE_SHARD_IDS[matId]) and 0.5 or 0
+      gross = gross + (pct / 100) * ((minQ + maxQ) / 2 + bonus) * matPrice
     end
   end
-
-  -- Fallback 1: ForeverForgeAuction.Market DisenchantSpread if available (skip when at Blackwater/Neutral book).
-  local ffMarket = ForeverForgeAuction and ForeverForgeAuction.Market
-  if ffMarket and ffMarket.DisenchantSpread and not isForgeNeutralBookOpen() then
-    local okS, spread = pcall(ffMarket.DisenchantSpread, ffMarket, itemId, itemLink, { salvager = salvagerOn })
-    if okS and type(spread) == "table" and type(spread.avg) == "number" and spread.avg > 0
-       and (type(spread.missing) ~= "table" or #spread.missing == 0) then
-      return math.floor(spread.avg + 0.5), { salvager = salvagerOn, source = "ForeverForge" }
-    end
-  end
-
-  -- Fallback 2: Auctionator v1 Disenchant EV when material prices aren't known.
-  local api = getAuctionatorV1()
-  if api and api.GetDisenchantPriceByItemID then
-    local ok, val = pcall(api.GetDisenchantPriceByItemID, ns.ADDON_NAME, itemId)
-    if ok and type(val) == "number" and val > 0 then
-      return math.floor(val * 0.95 + 0.5), { salvager = false, source = "Auctionator" }
-    end
-  end
-  return nil, nil
+  return math.floor(gross * 95 / 100), { salvager = salvagerOn, source = "brackets" }
 end
 
 -- True NPC vendor sellback price (what the NPC pays YOU when selling an item).
@@ -608,6 +598,7 @@ function ns:InitIntegrations()
   local f = CreateFrame("Frame")
   f:RegisterEvent("AUCTION_HOUSE_CLOSED")
   f:SetScript("OnEvent", function()
+    deCache = nil
     ppNeedCache = nil
     ppNeedCacheAt = 0
     sellbackCache = nil
