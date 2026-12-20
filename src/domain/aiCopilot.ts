@@ -78,6 +78,7 @@ export interface CopilotContext {
   crossHouseDeals: CrossHouseDeal[];
   sniperDeals: SniperDeal[];
   disenchantSnipes: DisenchantDeal[];
+  bwDisenchantSnipes?: DisenchantDeal[];
   rareVendorSpawns: RareVendorSpawnRow[];
   durotarSupplyReport: DurotarSupplyReport | null;
   darkmoonReport: DarkmoonMarketReport | null;
@@ -226,7 +227,7 @@ export const GEMINI_TOOL_DECLARATIONS = [
   {
     name: "query_sniper",
     description:
-      "Query live Sniper deals: underpriced BoE gear snipes, AH->Disenchant flips, or Limited-Stock Rare Vendor spawns with /way coordinates.",
+      "Query live Sniper deals: underpriced BoE gear snipes, AH->Disenchant flips (Horde and Blackwater->Horde at 5% Horde mat cut), or Limited-Stock Rare Vendor spawns with /way coordinates.",
     parameters: {
       type: "OBJECT",
       properties: {
@@ -234,6 +235,11 @@ export const GEMINI_TOOL_DECLARATIONS = [
           type: "STRING",
           enum: ["gear", "de", "rare_vendors"],
           description: "'gear' = BoE snipes, 'de' = AH->DE gear flips, 'rare_vendors' = rare limited-stock vendor recipes."
+        },
+        house: {
+          type: "STRING",
+          enum: ["all", "horde", "blackwater"],
+          description: "For kind='de': filter buy auction house ('all', 'horde', or 'blackwater' buying BW gear and selling DE mats on Horde)."
         },
         minProfitGold: { type: "NUMBER", description: "Minimum net profit in gold." },
         minDiscountPct: { type: "NUMBER", description: "Minimum discount percentage (for BoE gear snipes)." },
@@ -595,7 +601,22 @@ export function executeCopilotTool(
     const limit = clampLimit(args.limit, 8, 15);
 
     if (kind === "de") {
-      const rows = ctx.disenchantSnipes
+      const rawHouse = typeof args.house === "string" ? args.house.toLowerCase() : "all";
+      const houseFilter =
+        rawHouse === "horde" || rawHouse === "blackwater" || rawHouse === "neutral"
+          ? rawHouse === "neutral"
+            ? "blackwater"
+            : rawHouse
+          : "all";
+      const combined = [
+        ...(houseFilter === "blackwater"
+          ? []
+          : ctx.disenchantSnipes.map(d => ({ ...d, buyHouse: "horde" as const }))),
+        ...(houseFilter === "horde"
+          ? []
+          : (ctx.bwDisenchantSnipes ?? []).map(d => ({ ...d, buyHouse: "neutral" as const })))
+      ];
+      const rows = combined
         .filter(d => {
           if (d.profit < minProfitCopper) return false;
           if (query && !d.name.toLowerCase().includes(query)) return false;
@@ -607,6 +628,8 @@ export function executeCopilotTool(
           id: d.id,
           name: d.name,
           ilvl: d.itemLevel,
+          buyHouse: d.buyHouse === "neutral" ? "blackwater" : "horde",
+          route: d.buyHouse === "neutral" ? "Blackwater -> Horde (5% cut)" : "Horde -> Horde (5% cut)",
           buyout: formatCopperPlain(d.cost),
           expectedDeNet: formatCopperPlain(d.expectedDeNet),
           profit: formatCopperPlain(d.profit),
@@ -614,7 +637,15 @@ export function executeCopilotTool(
           primaryMat: d.primaryMatName,
           arcaneSalvager: Boolean(d.arcaneSalvager)
         }));
-      return { result: { kind: "de", salvagerActive: ctx.prefs.arcaneSalvager, count: rows.length, deals: rows } };
+      return {
+        result: {
+          kind: "de",
+          house: houseFilter,
+          salvagerActive: ctx.prefs.arcaneSalvager,
+          count: rows.length,
+          deals: rows
+        }
+      };
     }
 
     if (kind === "rare_vendors") {
@@ -1462,8 +1493,11 @@ export function runLocalCopilotTurn(
     };
   }
 
-  // 5. Cross-House / Blackwater Arbitrage
-  if (/\b(?:cross[\s-]*house|blackwater|booty\s*bay|\bbw\b|neutral|arb|arbitrage)\b/i.test(lower)) {
+  // 5. Cross-House / Blackwater Arbitrage (skip when user specifically asked for DE / Disenchant snipes)
+  if (
+    /\b(?:cross[\s-]*house|blackwater|booty\s*bay|\bbw\b|neutral|arb|arbitrage)\b/i.test(lower) &&
+    !/\b(?:de|disenchant)\b/i.test(lower)
+  ) {
     const direction =
       /\bhorde\s*(?:->|to)\s*(?:bw|blackwater|neutral)\b/i.test(lower)
         ? "horde_to_bw"
@@ -1540,8 +1574,17 @@ export function runLocalCopilotTurn(
       : /\b(?:de|disenchant)\b/i.test(lower)
         ? "de"
         : "gear";
+    const house =
+      kind === "de"
+        ? /\b(?:blackwater|booty\s*bay|\bbw\b|neutral)\b/i.test(lower)
+          ? "blackwater"
+          : /\bhorde\b/i.test(lower)
+            ? "horde"
+            : "all"
+        : undefined;
     const res = runTool("query_sniper", {
       kind,
+      ...(house ? { house } : {}),
       minProfitGold: thresholds.minProfitGold,
       limit: 6
     });
@@ -1566,12 +1609,12 @@ export function runLocalCopilotTurn(
     const deals = (res.deals as Array<Record<string, unknown>> | undefined) ?? [];
     const lines = deals.map(d =>
       kind === "de"
-        ? `- **${d.name}** (iLvl ${d.ilvl}) — Buy \`${d.buyout}\` → DE Net \`${d.expectedDeNet}\` · **+${d.profit}** (\`${d.roiPct}%\` ROI · ${d.primaryMat})`
+        ? `- **${d.name}** (iLvl ${d.ilvl} · \`${d.buyHouse === "blackwater" ? "BW → Horde 5%" : "Horde 5%"}\`) — Buy \`${d.buyout}\` → DE Net \`${d.expectedDeNet}\` · **+${d.profit}** (\`${d.roiPct}%\` ROI · ${d.primaryMat})`
         : `- **${d.name}** (iLvl ${d.ilvl}) — Buy \`${d.buyout}\` (Wall \`${d.fairValue}\`, \`-${d.discountPct}%\`) · **+${d.profit}** (\`${d.salesPerDay}/d\`)`
     );
     return {
       text: deals.length
-        ? `**Top Sniper Deals (${kind === "de" ? "AH → DE" : "BoE Gear"})**\n\n${lines.join("\n")}`
+        ? `**Top Sniper Deals (${kind === "de" ? `AH → DE${house && house !== "all" ? ` · ${house === "blackwater" ? "Blackwater → Horde" : "Horde"}` : ""}` : "BoE Gear"})**\n\n${lines.join("\n")}`
         : "No matching Sniper deals found right now.",
       toolsUsed: [...new Set(toolsUsed)],
       actions,

@@ -148,12 +148,90 @@ function ns:IsArcaneSalvagerEnabled()
   return (not VendorLedgerDB) or (VendorLedgerDB.arcaneSalvager ~= false)
 end
 
+local function separateForgeBooks(forge)
+  if not forge then return false end
+  if forge.Get then
+    local ok, split = pcall(forge.Get, "market.neutralBook", true)
+    if not ok or split == false then return false end
+  end
+  return true
+end
+
+local function getForgeHordeBook(forge)
+  if not (separateForgeBooks(forge) and forge.DB) then return nil end
+  local ok, data = pcall(forge.DB)
+  local books = ok and type(data) == "table" and data.market
+  if type(books) ~= "table" then return nil end
+  local book = books["PvP-Horde"]
+  if not book and books["Unknown-Horde"] then
+    for key in pairs(books) do
+      if type(key) == "string" and key:match("%-Horde$") and key ~= "Unknown-Horde" then
+        return nil
+      end
+    end
+    book = books["Unknown-Horde"]
+  end
+  if type(book) == "table" and not book.neutral and type(book.items) == "table" then
+    return book
+  end
+  return nil
+end
+
+local function isForgeNeutralBookOpen()
+  local ffMarket = ForeverForgeAuction and ForeverForgeAuction.Market
+  if not (ffMarket and ffMarket.Book) then return false end
+  local ok, book = pcall(ffMarket.Book)
+  return ok and type(book) == "table" and book.neutral == true
+end
+
+local function getDirectHordeMaterialPrice(matId)
+  local nowSec = time and time() or 0
+  local best, bestAt = nil, 0
+
+  -- 1. Fresh LedgerSniper saved Horde city quote (< 60m old).
+  local lsScan = type(LedgerSniperDB) == "table" and LedgerSniperDB.hordeScan or nil
+  if type(lsScan) == "table" and lsScan.market == "EU-PvP-Horde" and type(lsScan.items) == "table"
+     and type(lsScan.at) == "number" and lsScan.at <= nowSec and (nowSec - lsScan.at) < 3600 then
+    local row = lsScan.items[matId] or lsScan.items[tostring(matId)]
+    if type(row) == "table" and type(row.price) == "number" and row.price > 0 then
+      best, bestAt = math.floor(row.price + 0.5), lsScan.at
+    end
+  end
+
+  -- 2. Explicit ForeverForge Horde book (never the active Neutral book).
+  local book = getForgeHordeBook(ForeverForgeAuction)
+  if book then
+    local e = book.items[tostring(matId)] or book.items[matId]
+    if type(e) == "table" then
+      local p, t = nil, nil
+      if type(book.ownFull) == "number" and book.ownFull > 0 and e.cheapAt == book.ownFull
+         and type(e.cheapRate) == "number" and e.cheapRate > 0 then
+        p, t = e.cheapRate, book.ownFull
+      elseif not e.src and type(e.low) == "number" and e.low > 0 and type(e.t) == "number" and e.t > 0 then
+        p, t = e.low, e.t
+      end
+      if p and t and t <= nowSec and math.floor(math.max(0, nowSec - t) / 86400) <= 1 and t >= bestAt then
+        best, bestAt = math.floor(p + 0.5), t
+      end
+    end
+  end
+
+  if best and best > 0 then return best end
+
+  -- 3. Only fall back to generic GetAHPrice when NOT standing at a Neutral/Blackwater book.
+  if not isForgeNeutralBookOpen() then
+    local p = ns:GetAHPrice(matId)
+    if p and p > 0 then return p end
+  end
+  return nil
+end
+
 local function getMaterialAHPrice(matId)
-  local p = ns:GetAHPrice(matId)
+  local p = getDirectHordeMaterialPrice(matId)
   if p and p > 0 then return p end
   local pair = ESSENCE_PAIR[matId]
   if pair then
-    local alt = ns:GetAHPrice(pair[1])
+    local alt = getDirectHordeMaterialPrice(pair[1])
     if alt and alt > 0 then
       return math.floor(alt * pair[2] + 0.5)
     end
@@ -276,9 +354,9 @@ function ns:GetDisenchantPrice(itemId, itemLink)
     end
   end
 
-  -- Fallback 1: ForeverForgeAuction.Market DisenchantSpread if available.
+  -- Fallback 1: ForeverForgeAuction.Market DisenchantSpread if available (skip when at Blackwater/Neutral book).
   local ffMarket = ForeverForgeAuction and ForeverForgeAuction.Market
-  if ffMarket and ffMarket.DisenchantSpread then
+  if ffMarket and ffMarket.DisenchantSpread and not isForgeNeutralBookOpen() then
     local okS, spread = pcall(ffMarket.DisenchantSpread, ffMarket, itemId, itemLink, { salvager = salvagerOn })
     if okS and type(spread) == "table" and type(spread.avg) == "number" and spread.avg > 0
        and (type(spread.missing) ~= "table" or #spread.missing == 0) then

@@ -1248,6 +1248,43 @@ describe("runCopilotTurn & checkProxyStatus", () => {
     expect(highMinFlip.text).toContain("No matching **fast** flips found");
   });
 
+  it("includes Blackwater -> Horde DE snipes (5% Horde cut) in query_sniper and local Copilot", () => {
+    const { ctx } = makeContext();
+    const bwDeal: DisenchantDeal = {
+      ...ctx.disenchantSnipes[0],
+      id: 8176,
+      name: "Nightscape Headband",
+      buyHouse: "neutral",
+      cost: 15_000,
+      expectedDeNet: 29_000,
+      profit: 14_000,
+      roi: 14_000 / 15_000,
+      primaryMatName: "Vision Dust"
+    };
+    ctx.bwDisenchantSnipes = [bwDeal];
+
+    const bwOnly = executeCopilotTool("query_sniper", { kind: "de", house: "blackwater" }, ctx).result;
+    const bwRows = bwOnly.deals as Array<Record<string, unknown>>;
+    expect(bwRows).toHaveLength(1);
+    expect(bwRows[0].name).toBe("Nightscape Headband");
+    expect(bwRows[0].buyHouse).toBe("blackwater");
+    expect(bwRows[0].route).toBe("Blackwater -> Horde (5% cut)");
+
+    const hordeOnly = executeCopilotTool("query_sniper", { kind: "de", house: "horde" }, ctx).result;
+    const hordeRows = hordeOnly.deals as Array<Record<string, unknown>>;
+    expect(hordeRows.every(r => r.buyHouse === "horde")).toBe(true);
+    expect(hordeRows.some(r => r.name === "Nightscape Headband")).toBe(false);
+
+    const allRes = executeCopilotTool("query_sniper", { kind: "de", house: "all" }, ctx).result;
+    const allRows = allRes.deals as Array<Record<string, unknown>>;
+    expect(allRows.some(r => r.buyHouse === "blackwater")).toBe(true);
+    expect(allRows.some(r => r.buyHouse === "horde")).toBe(true);
+
+    const localRes = runLocalCopilotTurn("best blackwater de snipes", ctx);
+    expect(localRes.text).toContain("Nightscape Headband");
+    expect(localRes.text).toContain("BW → Horde 5%");
+  });
+
   it("uses mining in GEMINI_TOOL_DECLARATIONS and validates craftingCategory/craftingSlot in navigate_app", () => {
     const { ctx, spies } = makeContext();
     const craftingTool = GEMINI_TOOL_DECLARATIONS.find(t => t.name === "query_crafting");
